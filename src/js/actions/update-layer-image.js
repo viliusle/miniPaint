@@ -78,7 +78,7 @@ export class Update_layer_image_action extends Base_action {
 				this.new_image_id = await image_store.add(canvas_data_url);
 			}
 		} catch (error) {
-			console.log(error);
+			console.error(error);
 			requestAnimationFrame(() => {
 				app.State.free(0, this.database_estimate || 1)
 			});

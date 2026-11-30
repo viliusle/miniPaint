@@ -1,6 +1,5 @@
 import app from './../app.js';
 import config from './../config.js';
-import zoomView from './../libs/zoomView.js';
 import Base_tools_class from './../core/base-tools.js';
 import Base_selection_class from './../core/base-selection.js';
 import Base_layers_class from './../core/base-layers.js';

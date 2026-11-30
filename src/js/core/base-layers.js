@@ -60,6 +60,7 @@ class Base_layers_class {
 		this.ctx_preview = document
 			.getElementById("canvas_preview")
 			.getContext("2d");
+		this.ctx_overlay = document.getElementById("canvas_minipaint_overlay").getContext("2d");
 		this.last_zoom = 1;
 		this.auto_increment = 1;
 		this.stable_dimensions = [];
@@ -87,7 +88,7 @@ class Base_layers_class {
 			},
 		};
 		this.Base_selection = new Base_selection_class(
-			this.ctx,
+			this.ctx_overlay,
 			sel_config,
 			"main"
 		);
@@ -110,6 +111,14 @@ class Base_layers_class {
 			config.WIDTH * config.ZOOM,
 			config.HEIGHT * config.ZOOM
 		);
+		this.ctx_overlay.reset();
+		this.ctx_overlay.clearRect(
+			0,
+			0,
+			this.ctx_overlay.canvas.width,
+			this.ctx_overlay.canvas.height
+		);
+		console.log('clear', this.ctx_overlay.canvas.width, this.ctx_overlay.canvas.height);
 	}
 
 	after_render() {
@@ -169,6 +178,14 @@ class Base_layers_class {
 			var layers_sorted = this.get_sorted_layers();
 
 			zoomView.apply();
+			this.ctx_overlay.translate(
+				(Math.max(this.ctx_overlay.canvas.width, this.ctx.canvas.width) - this.ctx.canvas.width) / 2,
+				(Math.max(this.ctx_overlay.canvas.height, this.ctx.canvas.height) - this.ctx.canvas.height) / 2
+			);
+			this.ctx_overlay.transform(
+				zoomView.matrix[0], zoomView.matrix[1], zoomView.matrix[2],
+				zoomView.matrix[3], zoomView.matrix[4], zoomView.matrix[5]
+			);
 
 			const newCanvas = this.create_new_canvas(
 				null,

@@ -654,6 +654,14 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	box-sizing: content-box;
 	font-kerning: normal !important;
 }
+.canvas_minipaint_overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+}
 .loaded .canvas_wrapper canvas{
 	border: 1px solid var(--border-color);
 }
