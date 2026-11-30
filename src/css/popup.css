@@ -249,8 +249,8 @@
 
 @media screen and (max-width:500px){
 	#popups .popup {
-		max-height: calc(80dvh - 20px); /* Backup support for older browsers */
-		max-height: calc(80vh - 20px); /* mobile phones has bottom menu */
+		max-height: calc(80vh - 20px); /* Backup support for older browsers */
+		max-height: calc(80dvh - 20px); /* mobile phones has bottom menu */
 	}
 	#popups .popup tr{
 		display: block;
