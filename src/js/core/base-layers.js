@@ -88,7 +88,7 @@ class Base_layers_class {
 			},
 		};
 		this.Base_selection = new Base_selection_class(
-			this.ctx_overlay,
+			this.ctx,
 			sel_config,
 			"main"
 		);
@@ -118,7 +118,6 @@ class Base_layers_class {
 			this.ctx_overlay.canvas.width,
 			this.ctx_overlay.canvas.height
 		);
-		console.log('clear', this.ctx_overlay.canvas.width, this.ctx_overlay.canvas.height);
 	}
 
 	after_render() {
