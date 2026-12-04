@@ -90,7 +90,9 @@ class Pencil_class extends Base_tools_class {
 		else {
 			//continue adding layer data, just register break
 			const new_data = JSON.parse(JSON.stringify(config.layer.data));
-			new_data.push(null);
+			if (new_data.length > 0) {
+				new_data.push(null);
+			}
 			app.State.do_action(
 				new app.Actions.Bundle_action('update_pencil_layer', 'Update Pencil Layer', [
 					new app.Actions.Update_layer_action(config.layer.id, {
@@ -169,7 +171,7 @@ class Pencil_class extends Base_tools_class {
 	render_aliased(ctx, layer) {
 		if (layer.data.length == 0)
 			return;
-
+	
 		var params = layer.params;
 		var data = layer.data;
 		var n = data.length;

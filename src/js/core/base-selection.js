@@ -33,7 +33,7 @@ class Base_selection_class {
 	 * @param {object} settings
 	 * @param {string|null} key
 	 */
-	constructor(ctx, settings, key = null) {
+	constructor(ctx, settings, key = null, ctx_overlay = null) {
 		if (key != null) {
 			settings_all[key] = settings;
 		}
@@ -45,6 +45,7 @@ class Base_selection_class {
 		instance = this;
 
 		this.ctx = ctx;
+		this.ctx_overlay = ctx_overlay;
 		this.mouse_lock = null;
 		this.selected_obj_positions = {};
 		this.selected_obj_rotate_position = {};
@@ -94,6 +95,17 @@ class Base_selection_class {
 		document.addEventListener('touchend', (event) => {
 			this.selected_object_actions(event);
 		});
+	}
+
+	/**
+	 * Stops the browser from starting a native drag & drop or text selection when a handle is grabbed.
+	 * Otherwise Chrome can start a native drag (shown with a "+" cursor, because the window accepts
+	 * file drops) and then stops sending mousemove events, so the resize freezes.
+	 */
+	prevent_native_drag(e) {
+		if (e.type == 'mousedown' && e.cancelable) {
+			e.preventDefault();
+		}
 	}
 
 	set_selection(x, y, width, height) {
@@ -160,6 +172,8 @@ class Base_selection_class {
 	 * marks object as selected, and draws corners
 	 */
 	draw_selection() {
+		const ctx = this.ctx_overlay || this.ctx;
+
 		var settings = this.find_settings();
 		var data = settings.data;
 
@@ -190,22 +204,22 @@ class Base_selection_class {
 		var corner_offset = (block_size / 2.4);
 		var middle_offset = (block_size / 1.9);
 
-		this.ctx.save();
-		this.ctx.globalAlpha = 1;
+		ctx.save();
+		ctx.globalAlpha = 1;
 		let isRotated = false;
 		if (data.rotate != null && data.rotate != 0) {
 			//rotate
 			isRotated = true;
-			this.ctx.translate(data.x + data.width / 2, data.y + data.height / 2);
-			this.ctx.rotate(data.rotate * Math.PI / 180);
+			ctx.translate(data.x + data.width / 2, data.y + data.height / 2);
+			ctx.rotate(data.rotate * Math.PI / 180);
 			x = Math.round(-data.width / 2);
 			y = Math.round(-data.height / 2);
 		}
 
 		//fill
 		if (settings.enable_background == true) {
-			this.ctx.fillStyle = "rgba(0, 255, 0, 0.3)";
-			this.ctx.fillRect(x, y, w, h);
+			ctx.fillStyle = "rgba(0, 255, 0, 0.3)";
+			ctx.fillRect(x, y, w, h);
 		}
 
 		const wholeLineWidth = 2 / config.ZOOM;
@@ -213,47 +227,47 @@ class Base_selection_class {
 
 		//borders
 		if (settings.enable_borders == true && (x != 0 || y != 0 || w != config.WIDTH || h != config.HEIGHT)) {
-			this.ctx.lineWidth = wholeLineWidth;
-			this.ctx.strokeStyle = 'rgb(255, 255, 255)';
-			this.ctx.strokeRect(x - halfLineWidth, y - halfLineWidth, w + wholeLineWidth, h + wholeLineWidth);
-			this.ctx.lineWidth = halfLineWidth;
-			this.ctx.strokeStyle = 'rgb(0, 0, 0)';
-			this.ctx.strokeRect(x - wholeLineWidth, y - wholeLineWidth, w + (wholeLineWidth * 2), h + (wholeLineWidth * 2));
+			ctx.lineWidth = wholeLineWidth;
+			ctx.strokeStyle = 'rgb(255, 255, 255)';
+			ctx.strokeRect(x - halfLineWidth, y - halfLineWidth, w + wholeLineWidth, h + wholeLineWidth);
+			ctx.lineWidth = halfLineWidth;
+			ctx.strokeStyle = 'rgb(0, 0, 0)';
+			ctx.strokeRect(x - wholeLineWidth, y - wholeLineWidth, w + (wholeLineWidth * 2), h + (wholeLineWidth * 2));
 		}
 
 		//show crop lines
 		if(settings.crop_lines === true){
 
 			for(var part = 1; part < 3; part++) {
-				this.ctx.lineWidth = wholeLineWidth;
-				this.ctx.strokeStyle = 'rgb(255, 255, 255)';
-				this.ctx.beginPath();
-				this.ctx.moveTo(x + w / 3 * part - halfLineWidth, y);
-				this.ctx.lineTo(x + w / 3 * part - halfLineWidth, y + h);
-				this.ctx.stroke();
+				ctx.lineWidth = wholeLineWidth;
+				ctx.strokeStyle = 'rgb(255, 255, 255)';
+				ctx.beginPath();
+				ctx.moveTo(x + w / 3 * part - halfLineWidth, y);
+				ctx.lineTo(x + w / 3 * part - halfLineWidth, y + h);
+				ctx.stroke();
 
-				this.ctx.lineWidth = halfLineWidth;
-				this.ctx.strokeStyle = 'rgb(0, 0, 0)';
-				this.ctx.beginPath();
-				this.ctx.moveTo(x + w / 3 * part - halfLineWidth, y);
-				this.ctx.lineTo(x + w / 3 * part - halfLineWidth, y + h);
-				this.ctx.stroke();
+				ctx.lineWidth = halfLineWidth;
+				ctx.strokeStyle = 'rgb(0, 0, 0)';
+				ctx.beginPath();
+				ctx.moveTo(x + w / 3 * part - halfLineWidth, y);
+				ctx.lineTo(x + w / 3 * part - halfLineWidth, y + h);
+				ctx.stroke();
 			}
 
 			for(var part = 1; part < 3; part++) {
-				this.ctx.lineWidth = wholeLineWidth;
-				this.ctx.strokeStyle = 'rgb(255, 255, 255)';
-				this.ctx.beginPath();
-				this.ctx.moveTo(x, y + h / 3 * part - halfLineWidth);
-				this.ctx.lineTo(x + w, y + h / 3 * part - halfLineWidth);
-				this.ctx.stroke();
+				ctx.lineWidth = wholeLineWidth;
+				ctx.strokeStyle = 'rgb(255, 255, 255)';
+				ctx.beginPath();
+				ctx.moveTo(x, y + h / 3 * part - halfLineWidth);
+				ctx.lineTo(x + w, y + h / 3 * part - halfLineWidth);
+				ctx.stroke();
 
-				this.ctx.lineWidth = halfLineWidth;
-				this.ctx.strokeStyle = 'rgb(0, 0, 0)';
-				this.ctx.beginPath();
-				this.ctx.moveTo(x, y + h / 3 * part - halfLineWidth);
-				this.ctx.lineTo(x + w, y + h / 3 * part - halfLineWidth);
-				this.ctx.stroke();
+				ctx.lineWidth = halfLineWidth;
+				ctx.strokeStyle = 'rgb(0, 0, 0)';
+				ctx.beginPath();
+				ctx.moveTo(x, y + h / 3 * part - halfLineWidth);
+				ctx.lineTo(x + w, y + h / 3 * part - halfLineWidth);
+				ctx.stroke();
 			}
 		}
 
@@ -270,22 +284,22 @@ class Base_selection_class {
 			}
 
 			if (settings.enable_controls == false || angle != 0) {
-				this.ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
-				this.ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+				ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
+				ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
 			}
 			else {
-				this.ctx.strokeStyle = "#000000";
-				this.ctx.fillStyle = "#ffffff";
+				ctx.strokeStyle = "#000000";
+				ctx.fillStyle = "#ffffff";
 			}
-			this.ctx.lineWidth = wholeLineWidth;
+			ctx.lineWidth = wholeLineWidth;
 
 			//create path
 			const circle = new Path2D();
 			circle.arc(x + dx * block_size, y + dy * block_size, block_size / 2, 0, 2 * Math.PI);
 
 			//draw
-			this.ctx.fill(circle);
-			this.ctx.stroke(circle);
+			ctx.fill(circle);
+			ctx.stroke(circle);
 
 			//register position
 			this.selected_obj_positions[drag_type] = {
@@ -310,17 +324,17 @@ class Base_selection_class {
 			var r_dx =  hitsRightEdge ? -0.5 : 0;
 			var r_dy = hitsTopEdge ? 0.5 : 0;
 
-			this.ctx.strokeStyle = "#000000";
-			this.ctx.fillStyle = "#d0d62a";
-			this.ctx.lineWidth = wholeLineWidth;
+			ctx.strokeStyle = "#000000";
+			ctx.fillStyle = "#d0d62a";
+			ctx.lineWidth = wholeLineWidth;
 
 			//create path
 			const circle = new Path2D();
 			circle.arc(r_x + r_dx * block_size, r_y + r_dy * block_size, block_size / 2, 0, 2 * Math.PI);
 
 			//draw
-			this.ctx.fill(circle);
-			this.ctx.stroke(circle);
+			ctx.fill(circle);
+			ctx.stroke(circle);
 
 			//register position
 			this.selected_obj_rotate_position = {
@@ -353,7 +367,7 @@ class Base_selection_class {
 		}
 
 		//restore
-		this.ctx.restore();
+		ctx.restore();
 	}
 
 	selected_object_actions(e) {
@@ -526,6 +540,7 @@ class Base_selection_class {
 						if (e.buttons == 1 || typeof e.buttons == "undefined") {
 							this.mouse_lock = 'selected_object_actions';
 							this.selected_object_drag_type = current_drag_type;
+							this.prevent_native_drag(e);
 						}
 					}
 					if (event_type == 'mousemove') {
@@ -542,6 +557,7 @@ class Base_selection_class {
 					if (e.buttons == 1 || typeof e.buttons == "undefined") {
 						this.mouse_lock = 'selected_object_actions';
 						this.selected_object_drag_type = "rotate";
+						this.prevent_native_drag(e);
 					}
 				}
 				if (event_type == 'mousemove') {

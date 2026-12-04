@@ -11,7 +11,7 @@ var instance = null;
 
 class Selection_class extends Base_tools_class {
 
-	constructor(ctx) {
+	constructor(ctx, ctx_overlay) {
 		super();
 
 		//singleton
@@ -48,7 +48,7 @@ class Selection_class extends Base_tools_class {
 			},
 		};
 		this.mousedown_selection = null;
-		this.Base_selection = new Base_selection_class(ctx, sel_config, this.name);
+		this.Base_selection = new Base_selection_class(ctx, sel_config, this.name, ctx_overlay);
 		this.GUI_tools = new GUI_tools_class();
 	}
 

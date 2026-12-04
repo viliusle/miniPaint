@@ -17,7 +17,8 @@
 	border: 1px solid var(--border-color);
 	width: 90vw;
 	max-width: 500px;
-	max-height: calc(80vh);
+	max-height: calc(80vh); /* Backup support for older browsers */
+	max-height: calc(80dvh);
 	margin:0px auto 0px auto;
 	padding: 4rem 0 5rem 0;
 	box-shadow: 0 0 0 4000px rgba(0,0,0,0.3), 0 0 20px rgba(0,0,0,0.5);
@@ -49,7 +50,8 @@
 }
 #popups .popup .dialog_content {
 	overflow-y: auto;
-	max-height: calc(80vh - 11rem);
+	max-height: calc(80vh - 11rem); /* Backup support for older browsers */
+	max-height: calc(80dvh - 11rem);
 	padding: 1rem;
 }
 #popups .popup .buttons{
@@ -247,7 +249,8 @@
 
 @media screen and (max-width:500px){
 	#popups .popup {
-		max-height: calc(80vh - 20px); /* mobile phones has bottom menu */
+		max-height: calc(80vh - 20px); /* Backup support for older browsers */
+		max-height: calc(80dvh - 20px); /* mobile phones has bottom menu */
 	}
 	#popups .popup tr{
 		display: block;

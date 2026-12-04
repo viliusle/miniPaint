@@ -7,7 +7,7 @@ class Edit_selection_class {
 
 	constructor() {
 		this.Base_layers = new Base_layers_class();
-		this.Selection = new Selection_class(this.Base_layers.ctx);
+		this.Selection = new Selection_class(this.Base_layers.ctx, this.Base_layers.ctx_overlay);
 	}
 
 	select_all() {

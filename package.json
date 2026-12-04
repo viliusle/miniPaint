@@ -1,6 +1,6 @@
 {
   "name": "miniPaint",
-  "version": "4.14.3",
+  "version": "4.15.0",
   "author": "Vilius L.",
   "description": "Online graphics editing tool lets create, edit images using HTML5 technologies.",
   "keywords": [
@@ -31,7 +31,7 @@
     "style-loader": "^2.0.0",
     "webpack": "^5.106.2",
     "webpack-cli": "^7.0.2",
-    "webpack-dev-server": "^5.2.3"
+    "webpack-dev-server": "^6.1.0"
   },
   "dependencies": {
     "@babel/runtime": "^7.14.5",
@@ -45,7 +45,7 @@
     "jquery": "^3.5.1",
     "pica": "^7.0.0",
     "semver-compare": "^1.0.0",
-    "uuid": "^8.3.2",
+    "uuid": "^14.0.3",
     "webfontloader": "^1.6.28"
   }
 }

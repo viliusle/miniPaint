@@ -240,6 +240,9 @@ class Base_gui_class {
 		var canvas = document.getElementById('canvas_minipaint');
 		var ctx = canvas.getContext("2d");
 
+		var overlay_canvas = document.getElementById('canvas_minipaint_overlay');
+		var overlay_ctx = canvas.getContext("2d");
+
 		var wrapper = document.getElementById('main_wrapper');
 		var page_w = wrapper.clientWidth;
 		var page_h = wrapper.clientHeight;
@@ -252,6 +255,10 @@ class Base_gui_class {
 
 		config.visible_width = w;
 		config.visible_height = h;
+
+		overlay_canvas.width = page_w;
+		overlay_canvas.height = page_h;
+		overlay_ctx.clearRect(0, 0, page_w, page_h);
 
 		if(config.ZOOM >= 1) {
 			ctx.imageSmoothingEnabled = false;
