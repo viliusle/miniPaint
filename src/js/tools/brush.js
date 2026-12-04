@@ -237,6 +237,9 @@ class Brush_class extends Base_tools_class {
 		else {
 			const new_data = JSON.parse(JSON.stringify(config.layer.data));
 			new_data.push([]);
+			index = new_data.length - 1;
+			this.data_index = index;
+			this.event_links[this.event_links.length - 1].index = index;
 			app.State.do_action(
 				new app.Actions.Bundle_action('update_brush_layer', 'Update Brush Layer', [
 					new app.Actions.Update_layer_action(config.layer.id, {
