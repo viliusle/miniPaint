@@ -97,6 +97,17 @@ class Base_selection_class {
 		});
 	}
 
+	/**
+	 * Stops the browser from starting a native drag & drop or text selection when a handle is grabbed.
+	 * Otherwise Chrome can start a native drag (shown with a "+" cursor, because the window accepts
+	 * file drops) and then stops sending mousemove events, so the resize freezes.
+	 */
+	prevent_native_drag(e) {
+		if (e.type == 'mousedown' && e.cancelable) {
+			e.preventDefault();
+		}
+	}
+
 	set_selection(x, y, width, height) {
 		var settings = this.find_settings();
 
@@ -529,6 +540,7 @@ class Base_selection_class {
 						if (e.buttons == 1 || typeof e.buttons == "undefined") {
 							this.mouse_lock = 'selected_object_actions';
 							this.selected_object_drag_type = current_drag_type;
+							this.prevent_native_drag(e);
 						}
 					}
 					if (event_type == 'mousemove') {
@@ -545,6 +557,7 @@ class Base_selection_class {
 					if (e.buttons == 1 || typeof e.buttons == "undefined") {
 						this.mouse_lock = 'selected_object_actions';
 						this.selected_object_drag_type = "rotate";
+						this.prevent_native_drag(e);
 					}
 				}
 				if (event_type == 'mousemove') {
