@@ -666,6 +666,13 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 .loaded .canvas_wrapper canvas{
 	border: 1px solid var(--border-color);
 }
+/* compare preview (e.g. save dialog): split line can be dragged */
+.main_wrapper.compare_preview #canvas_minipaint{
+	cursor: ew-resize !important;
+}
+.main_wrapper.compare_preview #mouse{
+	display: none;
+}
 #mouse{
 	position:absolute;
 	pointer-events:none;

@@ -29,6 +29,23 @@
 #popups .popup.wide{
 	max-width: 840px;
 }
+#popups.passthrough{
+	pointer-events: none;
+}
+#popups.passthrough .popup{
+	pointer-events: auto;
+}
+#popups .popup.no_overlay{
+	box-shadow: 0 0 20px rgba(0,0,0,0.5);
+}
+/* side panel: keeps canvas visible, e.g. save preview */
+#popups .popup.side_panel{
+	top: 10vh;
+	left: auto;
+	right: 20px;
+	transform: none;
+	max-width: 420px;
+}
 #popups .popup a{
 	color: var(--link-color);
 }

@@ -21,6 +21,8 @@
  *		on_change: function(params, canvas_preview, w, h){...},
  *		on_finish: function(params){...},
  *		on_cancel: function(params){...},
+ *		on_close: function(params){...}, //called on every close: ok, cancel, escape
+ *		overlay: true, //false - no dimmed background, canvas stays visible and can be zoomed
  * };
  * this.POP.show(settings);
  * 
@@ -72,6 +74,8 @@ class Dialog_class {
 		this.title = null;
 		this.onfinish = false;
 		this.oncancel = false;
+		this.onclose = false;
+		this.overlay = true;
 		this.preview = false;
 		this.preview_padding = 0;
 		this.onload = false;
@@ -108,6 +112,8 @@ class Dialog_class {
 		this.parameters = config.params || [];
 		this.onfinish = config.on_finish || false;
 		this.oncancel = config.on_cancel || false;
+		this.onclose = config.on_close || false;
+		this.overlay = config.overlay !== false;
 		this.preview = config.preview || false;
 		this.preview_padding = config.preview_padding || 0;
 		this.onchange = config.on_change || false;
@@ -140,9 +146,13 @@ class Dialog_class {
 		if (success === false && this.oncancel) {
 			this.oncancel(params);
 		}
+		if (this.onclose) {
+			this.onclose(params);
+		}
 		if (this.el && this.el.parentNode) {
 			this.el.parentNode.removeChild(this.el);
 		}
+		this.update_overlay_mode();
 		this.parameters = [];
 		this.active = false;
 		this.preview = false;
@@ -154,8 +164,24 @@ class Dialog_class {
 		this.comment = '';
 		this.onfinish = false;
 		this.oncancel = false;
+		this.onclose = false;
+		this.overlay = true;
 
 		this.remove_events();
+	}
+
+	/**
+	 * lets mouse events pass through to canvas, if all opened dialogs are without overlay
+	 */
+	update_overlay_mode() {
+		var container = document.getElementById('popups');
+		var total = container.querySelectorAll('.popup').length;
+		var without_overlay = container.querySelectorAll('.popup.no_overlay').length;
+
+		if (total > 0 && total == without_overlay)
+			container.classList.add('passthrough');
+		else
+			container.classList.remove('passthrough');
 	}
 
 	get_active_instances() {
@@ -389,6 +415,10 @@ class Dialog_class {
 		if (this.className) {
 			this.el.classList.add(this.className);
 		}
+		if (this.overlay == false) {
+			this.el.classList.add('no_overlay');
+		}
+		this.update_overlay_mode();
 
 		//replace color inputs
 		this.el.querySelectorAll('input[type="color"]').forEach((colorInput) => {
