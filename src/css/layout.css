@@ -315,6 +315,7 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 .sidebar_left .text:after{ background-image: url('images/icons/text.svg'); background-size: 16px auto; }
 .sidebar_left .gradient:after{ background-image: url('images/icons/gradient.png'); background-size: 18px 12px; filter: none; }
 .sidebar_left .clone:after{ background-image: url('images/icons/clone.svg'); }
+.sidebar_left .remove:after{ background-image: url('images/icons/remove.svg'); }
 .sidebar_left .crop:after{ background-image: url('images/icons/crop.svg'); }
 .sidebar_left .blur:after{ background-image: url('images/icons/blur.svg'); }
 .sidebar_left .sharpen:after{ background-image: url('images/icons/sharpen.svg'); }

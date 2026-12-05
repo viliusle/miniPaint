@@ -464,6 +464,13 @@ config.TOOLS = [
 		},
 	},
 	{
+		name: 'remove',
+		title: 'Remove Tool',
+		attributes: {
+			size: 40,
+		},
+	},
+	{
 		name: 'crop',
 		on_update: 'on_params_update',
 		on_leave: 'on_leave',

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+	<!-- bandage: object remove / heal tool -->
+	<g transform="rotate(-45 256 256)">
+		<path fill-rule="evenodd" d="M96,176h320a80,80 0 0 1 0,160H96a80,80 0 0 1 0,-160z M176,196v120h160V196z"/>
+		<circle cx="216" cy="226" r="14"/>
+		<circle cx="296" cy="226" r="14"/>
+		<circle cx="256" cy="256" r="14"/>
+		<circle cx="216" cy="286" r="14"/>
+		<circle cx="296" cy="286" r="14"/>
+	</g>
+</svg>
