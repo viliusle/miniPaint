@@ -1,0 +1,39 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+miniPaint is a browser-only image editor (layers, filters, tools) written in plain ES modules + jQuery, bundled with webpack/Babel. Everything runs client-side; nothing is sent to a server. `index.html` loads `dist/bundle.js`.
+
+## Commands
+
+- `npm run server` — webpack dev server (serves repo root, opens browser, live rebuild)
+- `npm run dev` — development build to `dist/`
+- `npm run build` — production build to `dist/bundle.js`
+
+There is no test suite and no linter. Verify changes by running the app. `dist/bundle.js` is committed and is only rebuilt for releases (commits titled `version x.y.z`), so don't commit rebuilt `dist/` files with ordinary changes unless asked.
+
+## Architecture
+
+**Entry and singletons.** `src/js/main.js` creates the core singletons (`Base_layers_class`, `Base_tools_class`, `Base_gui_class`, `Base_state_class`, `File_open`, `File_save`, `Base_search`) and registers them on `src/js/app.js`, the shared registry (`app.Layers`, `app.GUI`, `app.State`, `app.Actions`, ...). A few are also exposed on `window` for external or embed use. The core classes in `src/js/core/` follow a singleton pattern: their constructor returns the existing `instance`, so `new Base_layers_class()` anywhere gives back the same object.
+
+**Global mutable state** lives in `src/js/config.js` (`config.layers`, `config.layer` = the active layer, `config.WIDTH/HEIGHT`, `config.ZOOM`, `config.COLOR`, `config.TOOL`, `config.need_render`, ...). Most code imports `config` and reads or writes it directly.
+
+**Menu → modules.** `src/js/config-menu.js` defines the menu tree. Each item's `target` is `"<module path>.<method>"`, e.g. `file/open.open_file`. `Base_gui_class.load_modules()` uses `require.context` to auto-load every file under `src/js/modules/` and keys each one by its path without `.js` (`image/resize`, `effects/instagram/...`). The menu calls `modules[path][method](parameter)`. To add a menu feature, add a module class (default export) and a menu entry; no extra registration is needed.
+
+**Tools.** Every file under `src/js/tools/` (including `tools/shapes/`) is auto-loaded by `GUI_tools.load_plugins()` via `require.context`. Each one is keyed by its file name and constructed with the main canvas ctx; `load()` is called once to attach events. Tools extend `Base_tools_class` (`src/js/core/base-tools.js`), which provides mouse info, snapping and the shared shape drawing flow (`shape_mousedown/move/up`). For a tool to appear in the toolbar it also needs an entry in `config.TOOLS` (name, attributes shown in the tool settings bar, optional `on_activate`/`on_leave` hooks).
+
+**Layers and rendering.** `Base_layers_class` (`src/js/core/base-layers.js`) owns `config.layers`. Its header comment documents the layer object (`type`, `x/y/width/height`, `params`, `data`, `filters`, `render_function`, `is_vector`, ...). Rendering is pull-based: `render()` with no arguments only sets `config.need_render = true`, and a loop does the actual draw later. Each layer is drawn by the tool named in its `type` or `render_function`, by calling that tool object's `render(ctx, layer)`. So vector or shape layers stay editable, and each tool is responsible for drawing its own layer type.
+
+**Undo/redo via actions.** Every change to state that the user can undo must go through `app.State.do_action(new app.Actions.X_action(...))`. Actions live in `src/js/actions/`, extend `Base_action` (`do`, `undo`, `free`) and are exported from `actions/index.js`. Group several changes into one history step with `Bundle_action(id, description, [actions])`. Common ones: `Insert_layer_action`, `Update_layer_action`, `Update_layer_image_action`, `Delete_layer_action`, `Update_config_action`. Don't mutate layers directly when the change should be undoable. Wiki: https://github.com/viliusle/miniPaint/wiki/Undo-Redo-system
+
+**GUI.** `src/js/core/gui/` holds the panels (menu, tools, colors, layers, details, preview, information). `src/js/core/components/` holds custom widget components such as color, number and range inputs. Dialogs use `src/js/libs/popup.js`, and notifications use alertifyjs.
+
+**Translations.** UI strings are English in the source and are translated at runtime with `src/js/languages/*.json` (loaded by `modules/tools/translate.js`). Wrap strings that must not be translated in `//no-translate BEGIN` / `//no-translate END` comments, as done in `config.js`. `tools/translator/` is a separate PHP helper for generating and auto-translating language files. It is not part of the build.
+
+## Conventions
+
+- Tabs for indentation; classes are named `Something_class` (snake_case + `_class`); methods are snake_case.
+- Modules and tools must `export default` a class: the `require.context` loaders instantiate `default`.
+- Files ending in `.js.ignore` are excluded from git.
