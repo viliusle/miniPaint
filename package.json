@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@babel/runtime": "^7.14.5",
+    "@jsquash/avif": "^2.1.1",
     "alertifyjs": "^1.13.1",
     "blueimp-canvas-to-blob": "^3.28.0",
     "exif-js": "^2.3.0",

@@ -37,7 +37,7 @@ class File_save_class {
 		this.SAVE_TYPES = {
 			PNG: "Portable Network Graphics",
 			JPG: "JPG/JPEG Format",
-			//AVIF: "AV1 Image File Format", //just uncomment it in future to make it work
+			AVIF: "AV1 Image File Format",
 			JSON: "Full layers data",
 			WEBP: "Weppy File Format",
 			GIF: "Graphics Interchange Format",
@@ -46,6 +46,13 @@ class File_save_class {
 		};
 
 		this.default_extension = 'PNG';
+
+		//AVIF encoding: native browser encoder if available, otherwise WASM encoder in a worker
+		this.avif_native_support = null;
+		this.avif_worker = null;
+		this.avif_requests = {};
+		this.avif_request_id = 0;
+		this.last_save_type = null;
 	}
 
 	set_events() {
@@ -109,6 +116,8 @@ class File_save_class {
 		if(save_default == null){
 			save_default = Object.keys(file_types)[0];
 		}
+		var default_quality = (save_default == 'AVIF') ? 60 : 90;
+		this.last_save_type = save_default;
 		save_default = save_default + " - " + file_types[save_default];
 
 		var calc_size_value = false;
@@ -143,7 +152,7 @@ class File_save_class {
 			params: [
 				{name: "name", title: "File name:", value: file_name},
 				{name: "type", title: "Save as type:", values: save_types, value: save_default},
-				{name: "quality", title: "Quality:", value: 90, range: [1, 100]},
+				{name: "quality", title: "Quality:", value: default_quality, range: [1, 100]},
 				{title: "File size:", html: '<span id="file_size">-</span>'},
 				{title: "Resolution:",  value: resolution},
 				{name: "calc_size", title: "Show file size:", value: calc_size_value},
@@ -234,8 +243,13 @@ class File_save_class {
 	}
 
 	update_file_size(file_size) {
+		var target = document.getElementById('file_size');
+		if (target == null) {
+			//dialog already closed
+			return;
+		}
 		if (typeof file_size == 'string') {
-			document.getElementById('file_size').innerHTML = file_size;
+			target.innerHTML = file_size;
 			return;
 		}
 
@@ -245,17 +259,31 @@ class File_save_class {
 			file_size = this.Helper.number_format(file_size / 1024, 2) + ' KB';
 		else
 			file_size = (file_size) + ' B';
-		document.getElementById('file_size').innerHTML = file_size;
+		target.innerHTML = file_size;
 	}
 
 	/**
 	 * /activated on save dialog parameters change - used for calculating file size
 	 *
 	 * @param {boolean} calculate_file_size
+	 * @param {boolean} avif_calculate AVIF size is slow to calculate, so it is calculated only on click
 	 */
-	save_dialog_onchange(calculate_file_size) {
+	save_dialog_onchange(calculate_file_size, avif_calculate) {
 		var _this = this;
 		var user_response = this.POP.get_params();
+
+		//AVIF uses lower default quality, it looks similar to JPG/WEBP with higher quality
+		var type_key = user_response.type.split(" ")[0];
+		if (this.last_save_type != null && this.last_save_type != type_key) {
+			if (type_key == 'AVIF' && parseInt(user_response.quality) == 90) {
+				this.set_dialog_quality(60);
+			}
+			else if (this.last_save_type == 'AVIF' && parseInt(user_response.quality) == 60) {
+				this.set_dialog_quality(90);
+			}
+			user_response = this.POP.get_params();
+		}
+		this.last_save_type = type_key;
 
 		var quality = parseInt(user_response.quality);
 		if (quality > 100 || quality < 1 || isNaN(quality) == true)
@@ -267,7 +295,7 @@ class File_save_class {
 		var parts = type.split(" ");
 		type = parts[0];
 
-		if (type == 'JPG' || type == 'WEBP')
+		if (type == 'JPG' || type == 'WEBP' || type == 'AVIF')
 			document.getElementById('popup-tr-quality').style.display = '';
 		else
 			document.getElementById('popup-tr-quality').style.display = 'none';
@@ -299,13 +327,28 @@ class File_save_class {
 			}
 		}
 
+		if (type == 'AVIF' && avif_calculate !== true) {
+			if (user_response.layers == 'Separated' || user_response.layers == 'Separated (original types)') {
+				this.update_file_size('-');
+			}
+			else {
+				document.getElementById('file_size').innerHTML =
+					'<a href="#" id="avif_calc_size" class="trn">Calculate</a>';
+				document.getElementById('avif_calc_size').addEventListener('click', function (event) {
+					event.preventDefault();
+					_this.save_dialog_onchange(true, true);
+				});
+			}
+			return;
+		}
+
 		if(calculate_file_size == false){
 			return;
 		}
 
 		this.update_file_size('...');
 
-		if (user_response.calc_size == false || user_response.layers == 'Separated'
+		if ((user_response.calc_size == false && avif_calculate !== true) || user_response.layers == 'Separated'
 			|| user_response.layers == 'Separated (original types)') {
 
 			document.getElementById('file_size').innerHTML = '-';
@@ -387,17 +430,12 @@ class File_save_class {
 		}
 		else if (type == 'AVIF') {
 			//AVIF
-			var data_header = "image/avif";
-
-			//check support
-			if (this.check_format_support(canvas, data_header, false) == false) {
-				this.update_file_size('-');
-				return;
-			}
-
-			canvas.toBlob(function (blob) {
+			this.encode_avif(canvas, quality).then(function (blob) {
 				_this.update_file_size(blob.size);
-			}, data_header, quality);
+			}).catch(function (error) {
+				console.error(error);
+				_this.update_file_size('-');
+			});
 		}
 		else if (type == 'BMP') {
 			//bmp
@@ -543,15 +581,16 @@ class File_save_class {
 			//AVIF
 			if (this.Helper.strpos(fname, '.avif') == false)
 				fname = fname + ".avif";
-			var data_header = "image/avif";
 
-			//check support
-			if (this.check_format_support(canvas, data_header) == false)
-				return false;
-
-			canvas.toBlob(function (blob) {
+			var notice = alertify.message('Encoding AVIF...', 0);
+			this.encode_avif(canvas, quality).then(function (blob) {
+				notice.dismiss();
 				filesaver.saveAs(blob, fname);
-			}, data_header, quality);
+			}).catch(function (error) {
+				notice.dismiss();
+				console.error(error);
+				alertify.error('AVIF encoding is not available in this browser.');
+			});
 		}
 		else if (type == 'BMP') {
 			//bmp
@@ -625,6 +664,127 @@ class File_save_class {
 		}
 	}
 	
+	/**
+	 * sets quality value in save dialog
+	 *
+	 * @param {int} value
+	 */
+	set_dialog_quality(value) {
+		var input = document.getElementById('pop_data_quality');
+		if (input == null)
+			return;
+		input.value = value;
+		var value_cell = input.parentNode.nextElementSibling;
+		if (value_cell != null)
+			value_cell.innerHTML = value;
+	}
+
+	/**
+	 * encodes canvas to AVIF. Uses native browser encoder if supported,
+	 * otherwise WASM encoder (loaded on first use).
+	 *
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {number} quality 0-1
+	 * @returns {Promise<Blob>}
+	 */
+	encode_avif(canvas, quality) {
+		var _this = this;
+
+		if (this.avif_native_support === false) {
+			return this.encode_avif_wasm(canvas, quality);
+		}
+
+		return new Promise(function (resolve) {
+			canvas.toBlob(function (blob) {
+				//browsers without support silently return PNG
+				resolve(blob != null && blob.type == 'image/avif' ? blob : null);
+			}, 'image/avif', quality);
+		}).then(function (blob) {
+			_this.avif_native_support = (blob != null);
+			if (blob != null)
+				return blob;
+			return _this.encode_avif_wasm(canvas, quality);
+		});
+	}
+
+	/**
+	 * encodes canvas to AVIF using WASM encoder (libavif, @jsquash/avif) in web worker
+	 *
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {number} quality 0-1
+	 * @returns {Promise<Blob>}
+	 */
+	encode_avif_wasm(canvas, quality) {
+		var _this = this;
+
+		return new Promise(function (resolve, reject) {
+			var worker;
+			try {
+				worker = _this.get_avif_worker();
+			}
+			catch (error) {
+				reject(error);
+				return;
+			}
+
+			var image_data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+			var quality_value = Math.round(quality * 100);
+			var options = {
+				quality: quality_value,
+				speed: 6,
+				lossless: quality_value >= 100,
+			};
+			if (quality_value >= 90) {
+				//no chroma subsampling, keeps sharp colored edges and text
+				options.subsample = 3;
+			}
+
+			var id = ++_this.avif_request_id;
+			_this.avif_requests[id] = {resolve: resolve, reject: reject};
+			worker.postMessage({id: id, image_data: image_data, options: options}, [image_data.data.buffer]);
+		});
+	}
+
+	/**
+	 * returns AVIF encoder worker, creates it on first use
+	 *
+	 * @returns {Worker}
+	 */
+	get_avif_worker() {
+		var _this = this;
+
+		if (this.avif_worker != null) {
+			return this.avif_worker;
+		}
+
+		var worker = new Worker(new URL('./../../libs/avif/avif-worker.js', import.meta.url));
+		worker.onmessage = function (event) {
+			var request = _this.avif_requests[event.data.id];
+			if (request == undefined)
+				return;
+			delete _this.avif_requests[event.data.id];
+
+			if (event.data.error != undefined)
+				request.reject(new Error(event.data.error));
+			else
+				request.resolve(new Blob([event.data.buffer], {type: 'image/avif'}));
+		};
+		worker.onerror = function (event) {
+			//worker failed (e.g. could not load), reject pending requests, recreate worker next time
+			var error = new Error('AVIF worker error: ' + (event.message || 'unknown'));
+			for (var id in _this.avif_requests) {
+				_this.avif_requests[id].reject(error);
+			}
+			_this.avif_requests = {};
+			worker.terminate();
+			if (_this.avif_worker === worker)
+				_this.avif_worker = null;
+		};
+		this.avif_worker = worker;
+
+		return worker;
+	}
+
 	fillCanvasBackground(ctx, color, width = config.WIDTH, height = config.HEIGHT) {
 		ctx.beginPath();
 		ctx.rect(0, 0, width, height);

@@ -731,6 +731,10 @@ canvas{
 .alertify-notifier{
 	color: black;
 }
+.alertify-notifier .ajs-message{
+	/* plain alertify.message() has no background by default, typed ones (success, error, warning) override it */
+	background: rgba(255, 255, 255, 0.95);
+}
 .effectsPreview{
 	cursor: pointer;
 	background-color: #ddd;
