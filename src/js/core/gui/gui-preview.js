@@ -134,6 +134,8 @@ class GUI_preview_class {
 			}
 			wheel_accumulator += pixel_y;
 			if (Math.abs(wheel_accumulator) < 35) return;
+			_this.zoom_data.x = e.offsetX;
+			_this.zoom_data.y = e.offsetY;
 			_this.zoom(-Math.sign(wheel_accumulator), e);
 			wheel_accumulator = 0;
 		}, false);
