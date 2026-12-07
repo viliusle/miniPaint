@@ -669,6 +669,17 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 .main_wrapper.compare_preview #canvas_minipaint{
 	cursor: ew-resize !important;
 }
+.main_wrapper.space_pan,
+.main_wrapper.space_pan *{
+	cursor: grab !important;
+}
+.main_wrapper.space_panning,
+.main_wrapper.space_panning *{
+	cursor: grabbing !important;
+}
+.main_wrapper.space_pan #mouse{
+	display: none;
+}
 .main_wrapper.compare_preview #mouse{
 	display: none;
 }
