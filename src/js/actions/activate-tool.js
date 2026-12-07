@@ -77,6 +77,7 @@ export class Activate_tool_action extends Base_action {
 			}
 		}
 
+		app.GUI.prepare_canvas();
 		config.need_render = true;
 	}
 
