@@ -70,6 +70,7 @@ class GUI_preview_class {
 	set_events() {
 		var _this = this;
 		var is_touch = false;
+		var wheel_accumulator = 0;
 
 		document.addEventListener('mousedown', function (e) {
 			_this.mouse_pressed = true;
@@ -111,13 +112,30 @@ class GUI_preview_class {
 		document.getElementById('main_wrapper').addEventListener('wheel', function (e) {
 			//zoom with mouse scroll
 			e.preventDefault();
-			_this.zoom_data.x = e.offsetX;
-			_this.zoom_data.y = e.offsetY;
-			var delta = Math.max(-1, Math.min(1, (e.wheelDelta || -e.detail || -e.deltaY)));
-			if (delta > 0)
-				_this.zoom(+1, e);
-			else
-				_this.zoom(-1, e);
+			const pixel_step = 10;
+			const line_height = 40;
+			const page_height = 800;
+			let pixel_y = 0;
+			if ('deltaY' in e) {
+				pixel_y = e.deltaY;
+			} else {
+				let delta_y = 0;
+				if ('detail' in e) delta_y = e.detail;
+				if ('wheelDelta' in e) delta_y = -e.wheelDelta / 120;
+				if ('axis' in e && e.axis === e.HORIZONTAL_AXIS) delta_y = 0;
+				pixel_y = delta_y * pixel_step;
+			}
+			if (pixel_y && e.deltaMode) {
+				if (e.deltaMode == 1) {
+					pixel_y *= line_height;
+				} else if (e.deltaMode == 2) {
+					pixel_y *= page_height;
+				}
+			}
+			wheel_accumulator += pixel_y;
+			if (Math.abs(wheel_accumulator) < 35) return;
+			_this.zoom(-Math.sign(wheel_accumulator), e);
+			wheel_accumulator = 0;
 		}, false);
 		window.addEventListener('resize', function (e) {
 			//resize
