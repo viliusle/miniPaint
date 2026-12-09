@@ -49,6 +49,8 @@ class GUI_preview_class {
 		};
 
 		this.mouse_pressed = false;
+		this.space_pressed = false;
+		this.pan_data = null; //last mouse position while panning with spacebar
 		this.canvas_preview = null;
 		if (GUI_class != undefined) {
 			this.GUI = GUI_class;
@@ -68,6 +70,7 @@ class GUI_preview_class {
 	set_events() {
 		var _this = this;
 		var is_touch = false;
+		var wheel_accumulator = 0;
 
 		document.addEventListener('mousedown', function (e) {
 			_this.mouse_pressed = true;
@@ -109,13 +112,32 @@ class GUI_preview_class {
 		document.getElementById('main_wrapper').addEventListener('wheel', function (e) {
 			//zoom with mouse scroll
 			e.preventDefault();
+			const pixel_step = 10;
+			const line_height = 40;
+			const page_height = 800;
+			let pixel_y = 0;
+			if ('deltaY' in e) {
+				pixel_y = e.deltaY;
+			} else {
+				let delta_y = 0;
+				if ('detail' in e) delta_y = e.detail;
+				if ('wheelDelta' in e) delta_y = -e.wheelDelta / 120;
+				if ('axis' in e && e.axis === e.HORIZONTAL_AXIS) delta_y = 0;
+				pixel_y = delta_y * pixel_step;
+			}
+			if (pixel_y && e.deltaMode) {
+				if (e.deltaMode == 1) {
+					pixel_y *= line_height;
+				} else if (e.deltaMode == 2) {
+					pixel_y *= page_height;
+				}
+			}
+			wheel_accumulator += pixel_y;
+			if (Math.abs(wheel_accumulator) < 35) return;
 			_this.zoom_data.x = e.offsetX;
 			_this.zoom_data.y = e.offsetY;
-			var delta = Math.max(-1, Math.min(1, (e.wheelDelta || -e.detail || -e.deltaY)));
-			if (delta > 0)
-				_this.zoom(+1, e);
-			else
-				_this.zoom(-1, e);
+			_this.zoom(-Math.sign(wheel_accumulator), e);
+			wheel_accumulator = 0;
 		}, false);
 		window.addEventListener('resize', function (e) {
 			//resize
@@ -152,6 +174,105 @@ class GUI_preview_class {
 				return;
 			_this.set_zoom_position(e);
 		});
+
+		this.set_pan_events();
+	}
+
+	/**
+	 * Hold spacebar and drag with mouse to move the visible area of the canvas.
+	 * Listeners on window in capture phase run before the tools (registered on document),
+	 * so while panning tools do not receive mouse events.
+	 */
+	set_pan_events() {
+		var main_wrapper = document.getElementById('main_wrapper');
+
+		var is_editable = function (el) {
+			if (!el || el === document.body) {
+				return false;
+			}
+			if (el.isContentEditable) {
+				return true;
+			}
+			if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) {
+				return true;
+			}
+			return el.closest('#main_menu, #popups') != null;
+		};
+
+		var stop_pan = () => {
+			this.space_pressed = false;
+			this.pan_data = null;
+			main_wrapper.classList.remove('space_pan', 'space_panning');
+		};
+
+		document.addEventListener('keydown', (e) => {
+			if (e.code != 'Space' && e.key != ' ') {
+				return;
+			}
+			if (is_editable(e.target) || e.ctrlKey || e.metaKey || e.altKey) {
+				return;
+			}
+			e.preventDefault(); //no page scroll or focused button activation
+			if (this.space_pressed == false) {
+				this.space_pressed = true;
+				main_wrapper.classList.add('space_pan');
+			}
+		}, false);
+		document.addEventListener('keyup', (e) => {
+			if (e.code != 'Space' && e.key != ' ') {
+				return;
+			}
+			if (this.space_pressed) {
+				e.preventDefault();
+			}
+			stop_pan();
+		}, false);
+		window.addEventListener('blur', stop_pan, false);
+
+		window.addEventListener('mousedown', (e) => {
+			if (this.space_pressed == false || e.button !== 0) {
+				return;
+			}
+			if (e.target.closest == undefined || e.target.closest('#main_wrapper') == null) {
+				return;
+			}
+			e.preventDefault();
+			e.stopPropagation();
+			this.pan_data = {x: e.clientX, y: e.clientY};
+			main_wrapper.classList.add('space_panning');
+		}, true);
+		window.addEventListener('mousemove', (e) => {
+			if (this.pan_data == null) {
+				return;
+			}
+			e.stopPropagation();
+			var dx = e.clientX - this.pan_data.x;
+			var dy = e.clientY - this.pan_data.y;
+			if (dx == 0 && dy == 0) {
+				return;
+			}
+			this.pan_data = {x: e.clientX, y: e.clientY};
+
+			//top-left corner of visible area in world coords, including not yet rendered moves
+			var base = this.zoom_data.move_pos;
+			if (base == null) {
+				base = this.Base_layers.get_world_coords(0, 0);
+			}
+			this.zoom_data.move_pos = {
+				x: base.x - dx / config.ZOOM,
+				y: base.y - dy / config.ZOOM,
+			};
+			config.need_render = true;
+		}, true);
+		window.addEventListener('mouseup', (e) => {
+			if (this.pan_data == null) {
+				return;
+			}
+			e.stopPropagation();
+			this.pan_data = null;
+			this.mouse_pressed = false;
+			main_wrapper.classList.remove('space_panning');
+		}, true);
 	}
 
 	prepare_canvas() {

@@ -37,7 +37,7 @@ class File_save_class {
 		this.SAVE_TYPES = {
 			PNG: "Portable Network Graphics",
 			JPG: "JPG/JPEG Format",
-			//AVIF: "AV1 Image File Format", //just uncomment it in future to make it work
+			AVIF: "AV1 Image File Format",
 			JSON: "Full layers data",
 			WEBP: "Weppy File Format",
 			GIF: "Graphics Interchange Format",
@@ -46,6 +46,28 @@ class File_save_class {
 		};
 
 		this.default_extension = 'PNG';
+
+		//AVIF encoding: native browser encoder if available, otherwise WASM encoder in a worker
+		this.avif_native_support = null;
+		this.avif_worker = null;
+		this.avif_requests = {};
+		this.avif_request_id = 0;
+		this.last_save_type = null;
+
+		//preview on main canvas while save dialog is opened
+		this.LOSSY_TYPES = ['JPG', 'WEBP', 'AVIF'];
+		this.PREVIEW_TYPES = ['JPG', 'WEBP', 'AVIF', 'PNG', 'BMP', 'TIFF'];
+		this.save_dialog_key = null;
+		this.save_preview_request = 0;
+		this.save_preview_image_request = 0;
+		this.dialog_encodes_running = 0;
+		this.gui_blocker = null;
+		this.compare_handlers = null;
+		this.encode_timer = null;
+		this.encode_speed = {}; //ms per pixel, by type
+		this.save_cache = null;
+		this.save_cache_counter = 0;
+		this.save_cache_ids = new WeakMap(); //undo history action => id
 	}
 
 	set_events() {
@@ -109,14 +131,9 @@ class File_save_class {
 		if(save_default == null){
 			save_default = Object.keys(file_types)[0];
 		}
+		var default_quality = (save_default == 'AVIF') ? 60 : 90;
+		this.last_save_type = save_default;
 		save_default = save_default + " - " + file_types[save_default];
-
-		var calc_size_value = false;
-		var calc_size = false;
-		if (config.WIDTH * config.HEIGHT < 1000000) {
-			calc_size_value = true;
-			calc_size = true;
-		}
 
 		var file_name = config.layers[0].name;
 		var parts = file_name.split('.');
@@ -143,15 +160,28 @@ class File_save_class {
 			params: [
 				{name: "name", title: "File name:", value: file_name},
 				{name: "type", title: "Save as type:", values: save_types, value: save_default},
-				{name: "quality", title: "Quality:", value: 90, range: [1, 100]},
+				{name: "quality", title: "Quality:", value: default_quality, range: [1, 100]},
 				{title: "File size:", html: '<span id="file_size">-</span>'},
 				{title: "Resolution:",  value: resolution},
-				{name: "calc_size", title: "Show file size:", value: calc_size_value},
+				{name: "preview", title: "Preview:", value: true},
+				{name: "compare", title: "Compare:", value: 50, range: [0, 100]},
+				{title: "", html: '<button type="button" id="save_show_original" class="button trn"'
+					+ ' title="Hold \\ key">Hold to show original</button>'},
 				{name: "layers", title: "Save layers:", values: save_layers_types},
 				{name: "delay", title: "Gif delay:", value: 400},
 			],
+			className: 'side_panel',
+			overlay: false,
 			on_change: function (params, canvas_preview, w, h) {
-				_this.save_dialog_onchange(true);
+				_this.save_dialog_onchange();
+			},
+			on_close: function (params) {
+				_this.clear_save_preview();
+				_this.block_gui(false);
+				_this.compare_events(false);
+				_this.save_dialog_key = null;
+				clearTimeout(_this.encode_timer);
+				_this.save_cache = null;
 			},
 			on_finish: function (params) {
 				if (params.layers == 'Separated' || params.layers == 'Separated (original types)') {
@@ -187,16 +217,163 @@ class File_save_class {
 				}
 			},
 		};
+		this.save_dialog_key = null;
 		this.POP.show(settings);
+		this.block_gui(true);
+		this.compare_events(true);
 
 		document.getElementById("pop_data_name").select();
 
-		if (calc_size == true) {
-			//calc size once
-			this.save_dialog_onchange(true);
+		//move split line live, without encoding again
+		document.getElementById("pop_data_compare").addEventListener('input', function (event) {
+			_this.Base_layers.update_compare_preview({split: parseFloat(this.value) / 100});
+		});
+
+		//hold to show original
+		var show_original_button = document.getElementById("save_show_original");
+		var show_original = function (event) {
+			event.preventDefault();
+			_this.Base_layers.update_compare_preview({show_original: true});
+		};
+		var hide_original = function (event) {
+			_this.Base_layers.update_compare_preview({show_original: false});
+		};
+		show_original_button.addEventListener('mousedown', show_original);
+		show_original_button.addEventListener('touchstart', show_original);
+		show_original_button.addEventListener('mouseup', hide_original);
+		show_original_button.addEventListener('mouseleave', hide_original);
+		show_original_button.addEventListener('touchend', hide_original);
+		show_original_button.addEventListener('touchcancel', hide_original);
+
+		this.save_dialog_onchange();
+	}
+
+	/**
+	 * events for compare preview on canvas: drag split line, hold "\" key to show original
+	 *
+	 * @param {boolean} enable
+	 */
+	compare_events(enable) {
+		var _this = this;
+
+		if (enable == true && this.compare_handlers == null) {
+			var dragging = false;
+
+			this.compare_handlers = {
+				mousedown: function (event) {
+					if (_this.Base_layers.compare_preview == null || event.target.id != 'canvas_minipaint')
+						return;
+					if (event.type == 'mousedown' && event.button != 0)
+						return;
+					dragging = true;
+					event.preventDefault();
+					event.stopPropagation();
+					_this.set_compare_split_from_event(event);
+				},
+				mousemove: function (event) {
+					if (dragging == false)
+						return;
+					event.preventDefault();
+					event.stopPropagation();
+					_this.set_compare_split_from_event(event);
+				},
+				mouseup: function (event) {
+					dragging = false;
+				},
+				keydown: function (event) {
+					if (event.key != '\\' || _this.Base_layers.compare_preview == null)
+						return;
+					event.preventDefault();
+					if (event.repeat != true)
+						_this.Base_layers.update_compare_preview({show_original: true});
+				},
+				keyup: function (event) {
+					if (event.key != '\\')
+						return;
+					_this.Base_layers.update_compare_preview({show_original: false});
+				},
+				blur: function (event) {
+					dragging = false;
+					_this.Base_layers.update_compare_preview({show_original: false});
+				},
+			};
 		}
-		else{
-			this.save_dialog_onchange(false);
+		else if (enable == false && this.compare_handlers == null) {
+			return;
+		}
+
+		var handlers = this.compare_handlers;
+		var listeners = [
+			[window, 'mousedown', handlers.mousedown],
+			[window, 'touchstart', handlers.mousedown],
+			[window, 'mousemove', handlers.mousemove],
+			[window, 'touchmove', handlers.mousemove],
+			[window, 'mouseup', handlers.mouseup],
+			[window, 'touchend', handlers.mouseup],
+			[window, 'touchcancel', handlers.mouseup],
+			[document, 'keydown', handlers.keydown],
+			[document, 'keyup', handlers.keyup],
+			[window, 'blur', handlers.blur],
+		];
+		for (var i in listeners) {
+			var [target, type, listener] = listeners[i];
+			if (enable == true)
+				target.addEventListener(type, listener, {capture: true, passive: false});
+			else
+				target.removeEventListener(type, listener, {capture: true});
+		}
+		if (enable == false) {
+			this.compare_handlers = null;
+		}
+	}
+
+	/**
+	 * moves compare split line to mouse position
+	 *
+	 * @param {MouseEvent|TouchEvent} event
+	 */
+	set_compare_split_from_event(event) {
+		var point = event.changedTouches ? event.changedTouches[0] : event;
+		var canvas_offset = this.Base_layers.Base_gui.canvas_offset;
+		var world = this.Base_layers.get_world_coords(point.pageX - canvas_offset.x, point.pageY - canvas_offset.y);
+		var split = Math.min(1, Math.max(0, world.x / config.WIDTH));
+
+		this.Base_layers.update_compare_preview({split: split});
+		this.set_dialog_range('compare', Math.round(split * 100));
+	}
+
+	/**
+	 * while save dialog is opened, only dialog, zoom and canvas navigation can be used.
+	 * Canvas stays visible for preview, but tools and other panels must not change image.
+	 *
+	 * @param {boolean} enable
+	 */
+	block_gui(enable) {
+		var events = ['mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'];
+
+		if (enable == true && this.gui_blocker == null) {
+			this.gui_blocker = function (event) {
+				var target = event.target;
+				if (target.closest == undefined)
+					return;
+				if (target.closest('#popups, .canvas_preview_wrapper, .canvas_preview_details'))
+					return;
+
+				event.stopPropagation();
+				if (target.closest('#main_wrapper') == null) {
+					//other panels
+					event.preventDefault();
+				}
+			};
+			for (var i in events) {
+				window.addEventListener(events[i], this.gui_blocker, true);
+			}
+		}
+		else if (enable == false && this.gui_blocker != null) {
+			for (var i in events) {
+				window.removeEventListener(events[i], this.gui_blocker, true);
+			}
+			this.gui_blocker = null;
 		}
 	}
 
@@ -234,8 +411,13 @@ class File_save_class {
 	}
 
 	update_file_size(file_size) {
+		var target = document.getElementById('file_size');
+		if (target == null) {
+			//dialog already closed
+			return;
+		}
 		if (typeof file_size == 'string') {
-			document.getElementById('file_size').innerHTML = file_size;
+			target.innerHTML = file_size;
 			return;
 		}
 
@@ -245,17 +427,30 @@ class File_save_class {
 			file_size = this.Helper.number_format(file_size / 1024, 2) + ' KB';
 		else
 			file_size = (file_size) + ' B';
-		document.getElementById('file_size').innerHTML = file_size;
+		target.innerHTML = file_size;
 	}
 
 	/**
-	 * /activated on save dialog parameters change - used for calculating file size
+	 * activated on save dialog parameters change - calculates file size and shows preview on canvas
 	 *
-	 * @param {boolean} calculate_file_size
+	 * @param {boolean} manual encoding requested by user (slow encoding is not automatic)
 	 */
-	save_dialog_onchange(calculate_file_size) {
+	save_dialog_onchange(manual) {
 		var _this = this;
 		var user_response = this.POP.get_params();
+
+		//AVIF uses lower default quality, it looks similar to JPG/WEBP with higher quality
+		var type_key = user_response.type.split(" ")[0];
+		if (this.last_save_type != null && this.last_save_type != type_key) {
+			if (type_key == 'AVIF' && parseInt(user_response.quality) == 90) {
+				this.set_dialog_quality(60);
+			}
+			else if (this.last_save_type == 'AVIF' && parseInt(user_response.quality) == 60) {
+				this.set_dialog_quality(90);
+			}
+			user_response = this.POP.get_params();
+		}
+		this.last_save_type = type_key;
 
 		var quality = parseInt(user_response.quality);
 		if (quality > 100 || quality < 1 || isNaN(quality) == true)
@@ -267,7 +462,7 @@ class File_save_class {
 		var parts = type.split(" ");
 		type = parts[0];
 
-		if (type == 'JPG' || type == 'WEBP')
+		if (type == 'JPG' || type == 'WEBP' || type == 'AVIF')
 			document.getElementById('popup-tr-quality').style.display = '';
 		else
 			document.getElementById('popup-tr-quality').style.display = 'none';
@@ -299,139 +494,332 @@ class File_save_class {
 			}
 		}
 
-		if(calculate_file_size == false){
+		var separated = (user_response.layers == 'Separated' || user_response.layers == 'Separated (original types)');
+		var preview_enabled = user_response.preview == true && separated == false
+			&& this.PREVIEW_TYPES.indexOf(type) != -1;
+
+		document.getElementById('popup-tr-preview').style.display =
+			(this.PREVIEW_TYPES.indexOf(type) != -1 && separated == false) ? '' : 'none';
+		document.getElementById('popup-tr-compare').style.display = preview_enabled ? '' : 'none';
+		document.getElementById('save_show_original').closest('tr').style.display = preview_enabled ? '' : 'none';
+
+		//encode again only if result can change (not on compare slider change)
+		var key = [type, quality, user_response.layers, preview_enabled].join('|');
+		if (key == this.save_dialog_key && manual !== true) {
+			return;
+		}
+		var previous_layers = this.save_dialog_key != null ? this.save_dialog_key.split('|')[2] : null;
+		this.save_dialog_key = key;
+
+		if (preview_enabled == false || previous_layers != user_response.layers) {
+			//different image
+			this.clear_save_preview();
+		}
+
+		var lossy = this.LOSSY_TYPES.indexOf(type) != -1;
+
+		if (separated || type == 'GIF') {
+			this.save_preview_request++;
+			this.update_file_size('-');
+			return;
+		}
+		var label = type + (lossy ? ' ' + Math.round(quality * 100) + '%' : '');
+
+		if (preview_enabled && lossy == false) {
+			//lossless - pixels are same as canvas data, no need to wait for encoding
+			var data = this.build_save_canvas(type, user_response.layers);
+			this.save_preview_image_request++; //pending lossy results must not replace it
+			this.show_save_preview(data.canvas, data.x, data.y, label);
+		}
+
+		var pixels = config.WIDTH * config.HEIGHT;
+		if (type == 'JSON') {
+			//JSON contains all image layers
+			pixels = 0;
+			for (var i in config.layers) {
+				if (config.layers[i].type == 'image')
+					pixels += config.layers[i].width_original * config.layers[i].height_original;
+			}
+		}
+
+		if (manual !== true && this.is_slow_encoding(type, pixels)) {
+			//slow (AVIF, big images) - encode only on request. Old preview stays, its label shows its settings.
+			clearTimeout(this.encode_timer);
+			this.save_preview_request++;
+			if (this.dialog_encodes_running == 0) {
+				//no result is coming, remove "..." mark
+				this.restore_save_preview_label();
+			}
+			document.getElementById('file_size').innerHTML =
+				'<a href="#" id="save_calc_size" class="trn">Calculate</a>';
+			document.getElementById('save_calc_size').addEventListener('click', function (event) {
+				event.preventDefault();
+				_this.save_dialog_onchange(true);
+			});
 			return;
 		}
 
+		if (type == 'JSON') {
+			this.save_preview_request++;
+			var start = performance.now();
+			var blob = new Blob([this.export_as_json()], {type: "text/plain"});
+			this.encode_speed[type] = (performance.now() - start) / Math.max(pixels, 1);
+			this.update_file_size(blob.size);
+			return;
+		}
+
+		//encode after short delay, results of older requests are ignored
+		var request_id = ++this.save_preview_request;
+		var image_request_id = ++this.save_preview_image_request;
 		this.update_file_size('...');
+		if (preview_enabled && lossy) {
+			this.Base_layers.update_compare_preview({label_right: label + ' ...'});
+		}
+		var layers = user_response.layers;
+		var show_result = preview_enabled && lossy;
+		clearTimeout(this.encode_timer);
+		this.encode_timer = setTimeout(function () {
+			_this.encode_for_dialog(request_id, image_request_id, type, quality, layers, show_result, label);
+		}, manual === true ? 0 : 250);
+	}
 
-		if (user_response.calc_size == false || user_response.layers == 'Separated'
-			|| user_response.layers == 'Separated (original types)') {
-
-			document.getElementById('file_size').innerHTML = '-';
+	/**
+	 * encodes image for save dialog: file size and preview
+	 *
+	 * @param {int} request_id file size is shown only for latest request
+	 * @param {int} image_request_id preview is shown, if no newer preview was requested
+	 * @param {string} type
+	 * @param {number} quality 0-1
+	 * @param {string} layers
+	 * @param {boolean} show_result show decoded result on canvas
+	 * @param {string} label
+	 */
+	encode_for_dialog(request_id, image_request_id, type, quality, layers, show_result, label) {
+		var _this = this;
+		if (request_id != this.save_preview_request)
 			return;
+
+		var data = this.build_save_canvas(type, layers);
+		var pixels = data.canvas.width * data.canvas.height;
+		var start = performance.now();
+		var promise = this.encode(data.canvas, type, quality);
+		this.set_save_cache(type, quality, layers, promise);
+
+		this.dialog_encodes_running++;
+		promise.then(function (blob) {
+			//remember speed, to decide if next encoding can be automatic
+			_this.encode_speed[type] = (performance.now() - start) / pixels;
+
+			if (request_id == _this.save_preview_request) {
+				_this.update_file_size(blob.size);
+			}
+
+			if (show_result && image_request_id == _this.save_preview_image_request) {
+				//decode real file data to see compression result
+				return createImageBitmap(blob).then(function (image) {
+					if (image_request_id != _this.save_preview_image_request)
+						return;
+					_this.show_save_preview(image, data.x, data.y, label);
+				});
+			}
+		}).catch(function (error) {
+			console.error(error);
+			if (request_id == _this.save_preview_request) {
+				_this.update_file_size('-');
+			}
+			if (show_result && image_request_id == _this.save_preview_image_request) {
+				_this.clear_save_preview();
+			}
+		}).finally(function () {
+			_this.dialog_encodes_running--;
+		});
+	}
+
+	/**
+	 * checks if encoding would be too slow to do it automatically on every change
+	 *
+	 * @param {string} type
+	 * @param {int} pixels
+	 * @returns {boolean}
+	 */
+	is_slow_encoding(type, pixels) {
+		var max_time = 1500; //ms
+
+		if (this.encode_speed[type] != undefined) {
+			//estimate by last encoding
+			return this.encode_speed[type] * pixels > max_time;
+		}
+		if (type == 'AVIF') {
+			return pixels > 1000 * 1000;
+		}
+		return pixels > 16 * 1000 * 1000;
+	}
+
+	/**
+	 * remembers encoding started in save dialog, so it can be saved without encoding again
+	 */
+	set_save_cache(type, quality, layers, promise) {
+		this.save_cache = {
+			key: this.get_save_cache_key(type, quality, layers),
+			promise: promise,
+		};
+	}
+
+	/**
+	 * returns encoding from save dialog, if image and settings were not changed
+	 *
+	 * @returns {Promise<Blob>|null}
+	 */
+	get_save_cache(type, quality, layers) {
+		if (this.save_cache == null)
+			return null;
+		if (this.save_cache.key != this.get_save_cache_key(type, quality, layers))
+			return null;
+		return this.save_cache.promise;
+	}
+
+	get_save_cache_key(type, quality, layers) {
+		//image changes are detected by undo history
+		var history = app.State.action_history;
+		var history_index = app.State.action_history_index;
+		var last_action = history[history_index - 1];
+		var last_action_id = 0;
+		if (last_action != undefined) {
+			if (this.save_cache_ids.has(last_action) == false)
+				this.save_cache_ids.set(last_action, ++this.save_cache_counter);
+			last_action_id = this.save_cache_ids.get(last_action);
 		}
 
-		if (type != 'JSON') {
-			//create temp canvas
-			var canvas = document.createElement('canvas');
-			var ctx = canvas.getContext("2d");
+		return [type, quality, layers, layers == 'Selected' ? config.layer.id : '',
+			history_index, last_action_id, config.WIDTH, config.HEIGHT, config.TRANSPARENCY].join('|');
+	}
+
+	/**
+	 * shows result over main canvas, right from split line
+	 *
+	 * @param {HTMLCanvasElement|ImageBitmap} image
+	 * @param {int} x
+	 * @param {int} y
+	 * @param {string} label
+	 */
+	show_save_preview(image, x, y, label) {
+		var params = this.POP.get_params();
+		var split = (params != null && params.compare != undefined) ? params.compare / 100 : 0.5;
+		if (this.Base_layers.compare_preview != null) {
+			//keep exact position, dialog slider is rounded
+			split = this.Base_layers.compare_preview.split;
+		}
+
+		this.Base_layers.set_compare_preview({
+			image: image,
+			x: x,
+			y: y,
+			split: split,
+			//no-translate BEGIN
+			label_left: 'Original',
+			//no-translate END
+			label_right: label,
+			label_image: label,
+		});
+	}
+
+	/**
+	 * sets label of shown preview back, e.g. after canceled encoding
+	 */
+	restore_save_preview_label() {
+		var preview = this.Base_layers.compare_preview;
+		if (preview != null && preview.label_image != undefined) {
+			this.Base_layers.update_compare_preview({label_right: preview.label_image});
+		}
+	}
+
+	clear_save_preview() {
+		//ignore pending results
+		this.save_preview_request++;
+		this.save_preview_image_request++;
+		if (this.Base_layers.compare_preview != null) {
+			this.Base_layers.set_compare_preview(null);
+		}
+	}
+
+	/**
+	 * creates canvas with image data, exactly as it will be saved
+	 *
+	 * @param {string} type PNG, JPG, ...
+	 * @param {string} layers 'All' or 'Selected'
+	 * @returns {{canvas: HTMLCanvasElement, x: int, y: int}} x, y - position on main canvas
+	 */
+	build_save_canvas(type, layers) {
+		var canvas;
+		var ctx;
+		var x = 0;
+		var y = 0;
+
+		if (layers == 'Selected' && type != 'GIF') {
+			canvas = this.Base_layers.convert_layer_to_canvas();
+			ctx = canvas.getContext("2d");
+			x = parseInt(canvas.dataset.x) || 0;
+			y = parseInt(canvas.dataset.y) || 0;
+		}
+		else {
+			canvas = document.createElement('canvas');
+			ctx = canvas.getContext("2d");
 			canvas.width = config.WIDTH;
 			canvas.height = config.HEIGHT;
 			this.disable_canvas_smooth(ctx);
 
-			//ask data
-			if (user_response.layers == 'Selected' && type != 'GIF' && config.layer.type != null) {
-				//only current layer !!!
-				var layer = config.layer;
-
-				var initial_x = null;
-				var initial_y = null;
-				if (layer.x != null && layer.y != null && layer.width != null && layer.height != null) {
-					//change position to top left corner
-					initial_x = layer.x;
-					initial_y = layer.y;
-					layer.x = 0;
-					layer.y = 0;
-
-					canvas.width = layer.width;
-					canvas.height = layer.height;
-				}
-
-				this.Base_layers.convert_layers_to_canvas(ctx, layer.id, false);
-
-				if (initial_x != null) {
-					//restore position
-					layer.x = initial_x;
-					layer.y = initial_y;
-				}
-			}
-			else {
-				this.Base_layers.convert_layers_to_canvas(ctx, null, false);
-			}
+			this.Base_layers.convert_layers_to_canvas(ctx, null, false);
 		}
 
-		if (type != 'JSON' && (type == 'JPG' || config.TRANSPARENCY == false)) {
+		if (type == 'JPG' || config.TRANSPARENCY == false) {
 			//add white background
 			ctx.globalCompositeOperation = 'destination-over';
-			this.fillCanvasBackground(ctx, '#ffffff');
+			this.fillCanvasBackground(ctx, '#ffffff', canvas.width, canvas.height);
 			ctx.globalCompositeOperation = 'source-over';
 		}
 
-		//calc size
-		if (type == 'PNG') {
-			//png
-			canvas.toBlob(function (blob) {
-				_this.update_file_size(blob.size);
-			});
-		}
-		else if (type == 'JPG') {
-			//jpg
-			canvas.toBlob(function (blob) {
-				_this.update_file_size(blob.size);
-			}, "image/jpeg", quality);
-		}
-		else if (type == 'WEBP') {
-			//WEBP
-			var data_header = "image/webp";
+		return {canvas: canvas, x: x, y: y};
+	}
 
-			//check support
-			if (this.check_format_support(canvas, data_header, false) == false) {
-				this.update_file_size('-');
+	/**
+	 * encodes canvas to image file
+	 *
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {string} type PNG, JPG, WEBP, AVIF, BMP, TIFF
+	 * @param {number} quality 0-1
+	 * @returns {Promise<Blob>}
+	 */
+	encode(canvas, type, quality) {
+		if (type == 'AVIF') {
+			return this.encode_avif(canvas, quality);
+		}
+
+		return new Promise(function (resolve, reject) {
+			if (type == 'TIFF') {
+				CanvasToTIFF.toBlob(canvas, resolve, "image/tiff");
+				return;
+			}
+
+			var mime_types = {
+				PNG: 'image/png',
+				JPG: 'image/jpeg',
+				WEBP: 'image/webp',
+				BMP: 'image/bmp',
+			};
+			var mime = mime_types[type];
+			if (mime == undefined) {
+				reject(new Error('Unsupported type: ' + type));
 				return;
 			}
 
 			canvas.toBlob(function (blob) {
-				_this.update_file_size(blob.size);
-			}, data_header, quality);
-		}
-		else if (type == 'AVIF') {
-			//AVIF
-			var data_header = "image/avif";
-
-			//check support
-			if (this.check_format_support(canvas, data_header, false) == false) {
-				this.update_file_size('-');
-				return;
-			}
-
-			canvas.toBlob(function (blob) {
-				_this.update_file_size(blob.size);
-			}, data_header, quality);
-		}
-		else if (type == 'BMP') {
-			//bmp
-			var data_header = "image/bmp";
-
-			//check support
-			if (this.check_format_support(canvas, data_header, false) == false) {
-				this.update_file_size('-');
-				return;
-			}
-
-			canvas.toBlob(function (blob) {
-				_this.update_file_size(blob.size);
-			}, data_header);
-		}
-		else if (type == 'TIFF') {
-			//tiff
-			var data_header = "image/tiff";
-
-			CanvasToTIFF.toBlob(canvas, function(blob) {
-				_this.update_file_size(blob.size);
-			}, data_header);
-		}
-		else if (type == 'JSON') {
-			//json
-			var data_json = this.export_as_json();
-
-			var blob = new Blob([data_json], {type: "text/plain"});
-			this.update_file_size(blob.size);
-		}
-		else if (type == 'GIF') {
-			//gif
-			this.update_file_size('-');
-		}
+				//browsers without support silently return PNG
+				if (blob == null || blob.type != mime)
+					reject(new Error('Your browser does not support this format.'));
+				else
+					resolve(blob);
+			}, mime, quality);
+		});
 	}
 	
 	/**
@@ -472,110 +860,41 @@ class File_save_class {
 			this.Helper.setCookie('save_default', type);
 		}
 
-		if (type != 'JSON') {
-			//temp canvas
-			var canvas;
-			var ctx;
-			
-			//get data
-			if (user_response.layers == 'Selected' && type != 'GIF') {
-				canvas = this.Base_layers.convert_layer_to_canvas();
-				ctx = canvas.getContext("2d");
-			}
-			else {
-				canvas = document.createElement('canvas');
-				ctx = canvas.getContext("2d");
-				canvas.width = config.WIDTH;
-				canvas.height = config.HEIGHT;
-				this.disable_canvas_smooth(ctx);
-				
-				this.Base_layers.convert_layers_to_canvas(ctx, null, false);
-			}
+		if (type == 'GIF') {
+			var canvas = this.build_save_canvas(type, user_response.layers).canvas;
+			var ctx = canvas.getContext("2d");
 		}
 
-		if (type != 'JSON' && (type == 'JPG' || config.TRANSPARENCY == false)) {
-			//add white background
-			ctx.globalCompositeOperation = 'destination-over';
-			this.fillCanvasBackground(ctx, '#ffffff');
-			ctx.globalCompositeOperation = 'source-over';
-		}
+		if (this.PREVIEW_TYPES.indexOf(type) != -1) {
+			//PNG, JPG, WEBP, AVIF, BMP, TIFF
+			var extension = type.toLowerCase();
+			if (this.Helper.strpos(fname, '.' + extension) == false)
+				fname = fname + '.' + extension;
 
-		if (type == 'PNG') {
-			//png - default format
-			if (this.Helper.strpos(fname, '.png') == false)
-				fname = fname + ".png";
+			var notice = null;
+			if (type == 'AVIF') {
+				notice = alertify.message('Encoding AVIF...', 0);
+			}
 
-			//simple save example
-			//var link = document.createElement('a');
-			//link.download = fname;
-			//link.href = canvas.toDataURL();
-			//link.click();
+			//use result from save dialog, if image and settings are same
+			var promise = (autoname === true) ? null : this.get_save_cache(type, quality, user_response.layers);
+			if (promise == null) {
+				promise = this.encode(this.build_save_canvas(type, user_response.layers).canvas, type, quality);
+			}
 
-			//save using lib
-			canvas.toBlob(function (blob) {
+			promise.then(function (blob) {
+				if (notice != null)
+					notice.dismiss();
 				filesaver.saveAs(blob, fname);
+			}).catch(function (error) {
+				if (notice != null)
+					notice.dismiss();
+				console.error(error);
+				if (type == 'AVIF')
+					alertify.error('AVIF encoding is not available in this browser.');
+				else
+					alertify.error('Your browser does not support this format.');
 			});
-		}
-		else if (type == 'JPG') {
-			//jpg
-			if (this.Helper.strpos(fname, '.jpg') == false)
-				fname = fname + ".jpg";
-
-			canvas.toBlob(function (blob) {
-				filesaver.saveAs(blob, fname);
-			}, "image/jpeg", quality);
-		}
-		else if (type == 'WEBP') {
-			//WEBP
-			if (this.Helper.strpos(fname, '.webp') == false)
-				fname = fname + ".webp";
-			var data_header = "image/webp";
-
-			//check support
-			if (this.check_format_support(canvas, data_header) == false)
-				return false;
-
-			canvas.toBlob(function (blob) {
-				filesaver.saveAs(blob, fname);
-			}, data_header, quality);
-		}
-		else if (type == 'AVIF') {
-			//AVIF
-			if (this.Helper.strpos(fname, '.avif') == false)
-				fname = fname + ".avif";
-			var data_header = "image/avif";
-
-			//check support
-			if (this.check_format_support(canvas, data_header) == false)
-				return false;
-
-			canvas.toBlob(function (blob) {
-				filesaver.saveAs(blob, fname);
-			}, data_header, quality);
-		}
-		else if (type == 'BMP') {
-			//bmp
-			if (this.Helper.strpos(fname, '.bmp') == false)
-				fname = fname + ".bmp";
-			var data_header = "image/bmp";
-
-			//check support
-			if (this.check_format_support(canvas, data_header) == false)
-				return false;
-
-			canvas.toBlob(function (blob) {
-				filesaver.saveAs(blob, fname);
-			}, data_header);
-		}
-		else if (type == 'TIFF') {
-			//tiff
-			if (this.Helper.strpos(fname, '.tiff') == false)
-				fname = fname + ".tiff";
-			var data_header = "image/tiff";
-
-			CanvasToTIFF.toBlob(canvas, function(blob) {
-				filesaver.saveAs(blob, fname);
-			}, data_header);
 		}
 		else if (type == 'JSON') {
 			//json - full data with layers
@@ -625,6 +944,137 @@ class File_save_class {
 		}
 	}
 	
+	/**
+	 * sets quality value in save dialog
+	 *
+	 * @param {int} value
+	 */
+	set_dialog_quality(value) {
+		this.set_dialog_range('quality', value);
+	}
+
+	/**
+	 * sets range input value in save dialog
+	 *
+	 * @param {string} name
+	 * @param {int} value
+	 */
+	set_dialog_range(name, value) {
+		var input = document.getElementById('pop_data_' + name);
+		if (input == null)
+			return;
+		input.value = value;
+		var value_cell = input.parentNode.nextElementSibling;
+		if (value_cell != null)
+			value_cell.innerHTML = value;
+	}
+
+	/**
+	 * encodes canvas to AVIF. Uses native browser encoder if supported,
+	 * otherwise WASM encoder (loaded on first use).
+	 *
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {number} quality 0-1
+	 * @returns {Promise<Blob>}
+	 */
+	encode_avif(canvas, quality) {
+		var _this = this;
+
+		if (this.avif_native_support === false) {
+			return this.encode_avif_wasm(canvas, quality);
+		}
+
+		return new Promise(function (resolve) {
+			canvas.toBlob(function (blob) {
+				//browsers without support silently return PNG
+				resolve(blob != null && blob.type == 'image/avif' ? blob : null);
+			}, 'image/avif', quality);
+		}).then(function (blob) {
+			_this.avif_native_support = (blob != null);
+			if (blob != null)
+				return blob;
+			return _this.encode_avif_wasm(canvas, quality);
+		});
+	}
+
+	/**
+	 * encodes canvas to AVIF using WASM encoder (libavif, @jsquash/avif) in web worker
+	 *
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {number} quality 0-1
+	 * @returns {Promise<Blob>}
+	 */
+	encode_avif_wasm(canvas, quality) {
+		var _this = this;
+
+		return new Promise(function (resolve, reject) {
+			var worker;
+			try {
+				worker = _this.get_avif_worker();
+			}
+			catch (error) {
+				reject(error);
+				return;
+			}
+
+			var image_data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+			var quality_value = Math.round(quality * 100);
+			var options = {
+				quality: quality_value,
+				speed: 6,
+				lossless: quality_value >= 100,
+			};
+			if (quality_value >= 90) {
+				//no chroma subsampling, keeps sharp colored edges and text
+				options.subsample = 3;
+			}
+
+			var id = ++_this.avif_request_id;
+			_this.avif_requests[id] = {resolve: resolve, reject: reject};
+			worker.postMessage({id: id, image_data: image_data, options: options}, [image_data.data.buffer]);
+		});
+	}
+
+	/**
+	 * returns AVIF encoder worker, creates it on first use
+	 *
+	 * @returns {Worker}
+	 */
+	get_avif_worker() {
+		var _this = this;
+
+		if (this.avif_worker != null) {
+			return this.avif_worker;
+		}
+
+		var worker = new Worker(new URL('./../../libs/avif/avif-worker.js', import.meta.url));
+		worker.onmessage = function (event) {
+			var request = _this.avif_requests[event.data.id];
+			if (request == undefined)
+				return;
+			delete _this.avif_requests[event.data.id];
+
+			if (event.data.error != undefined)
+				request.reject(new Error(event.data.error));
+			else
+				request.resolve(new Blob([event.data.buffer], {type: 'image/avif'}));
+		};
+		worker.onerror = function (event) {
+			//worker failed (e.g. could not load), reject pending requests, recreate worker next time
+			var error = new Error('AVIF worker error: ' + (event.message || 'unknown'));
+			for (var id in _this.avif_requests) {
+				_this.avif_requests[id].reject(error);
+			}
+			_this.avif_requests = {};
+			worker.terminate();
+			if (_this.avif_worker === worker)
+				_this.avif_worker = null;
+		};
+		this.avif_worker = worker;
+
+		return worker;
+	}
+
 	fillCanvasBackground(ctx, color, width = config.WIDTH, height = config.HEIGHT) {
 		ctx.beginPath();
 		ctx.rect(0, 0, width, height);

@@ -8,7 +8,9 @@ module.exports = {
 	output: {
 		path: path.resolve(__dirname, 'dist'),
 		filename: 'bundle.js',
-		publicPath: '/dist/'
+		//auto: lazy loaded files (e.g. AVIF encoder worker + wasm) are loaded relative to bundle.js,
+		//so it works when hosted in a subfolder
+		publicPath: 'auto'
 	},
 	resolve: {
 		extensions: ['.js', '.css'],
@@ -51,6 +53,10 @@ module.exports = {
 		//contentBase: "./",
 		static: {
 			directory: path.resolve(__dirname, "./"),
+		},
+		devMiddleware: {
+			//serve in-memory bundle at /dist/ (index.html loads dist/bundle.js)
+			publicPath: '/dist/',
 		},
 	}
 };

@@ -85,6 +85,7 @@ class GUI_tools_class {
 		if (saved_tool != null) {
 			this.active_tool = saved_tool;
 		}
+		this.load_saved_attributes();
 
 		//left menu
 		for (var i in config.TOOLS) {
@@ -119,6 +120,45 @@ class GUI_tools_class {
 		this.show_action_attributes();
 		new app.Actions.Activate_tool_action(this.active_tool, true).do();
 		this.Base_gui.check_canvas_offset();
+	}
+
+	/**
+	 * tool attributes that are remembered between page loads, stored as "<tool>_<attribute>" cookie
+	 */
+	get_saved_attributes() {
+		return {
+			brush: ['size'],
+			pencil: ['size'],
+			erase: ['size'],
+		};
+	}
+
+	load_saved_attributes() {
+		var saved_attributes = this.get_saved_attributes();
+		for (var i in config.TOOLS) {
+			var tool = config.TOOLS[i];
+			var keys = saved_attributes[tool.name];
+			if (keys == undefined)
+				continue;
+			for (var key of keys) {
+				var value = parseFloat(this.Helper.getCookie(tool.name + '_' + key));
+				if (isNaN(value) || value <= 0 || tool.attributes[key] === undefined)
+					continue;
+				if (typeof tool.attributes[key] === 'object') {
+					tool.attributes[key].value = value;
+				}
+				else {
+					tool.attributes[key] = value;
+				}
+			}
+		}
+	}
+
+	save_attribute(tool_name, key, value) {
+		var keys = this.get_saved_attributes()[tool_name];
+		if (keys != undefined && keys.includes(key)) {
+			this.Helper.setCookie(tool_name + '_' + key, value);
+		}
 	}
 
 	async activate_tool(key) {
@@ -278,6 +318,7 @@ class GUI_tools_class {
 						} else {
 							attributes[id] = value;
 						}
+						this.save_attribute(actionData.name, id, value);
 
 						if (actionData.on_update != undefined) {
 							//send event

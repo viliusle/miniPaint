@@ -160,9 +160,8 @@ body .sp-preview{
 	top: 0;
 	width: 31px;
 	height: 30px;
-	background: url('images/logo.svg') no-repeat center center;
+	background: url('images/logo.svg?v=2') no-repeat center center;
 	background-size: auto 28px;
-	filter: var(--mobile-menu-toggle-filter);
 }
 .logo:hover:after{
 	left: 2px;
@@ -315,6 +314,7 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 .sidebar_left .text:after{ background-image: url('images/icons/text.svg'); background-size: 16px auto; }
 .sidebar_left .gradient:after{ background-image: url('images/icons/gradient.png'); background-size: 18px 12px; filter: none; }
 .sidebar_left .clone:after{ background-image: url('images/icons/clone.svg'); }
+.sidebar_left .remove:after{ background-image: url('images/icons/remove.svg'); }
 .sidebar_left .crop:after{ background-image: url('images/icons/crop.svg'); }
 .sidebar_left .blur:after{ background-image: url('images/icons/blur.svg'); }
 .sidebar_left .sharpen:after{ background-image: url('images/icons/sharpen.svg'); }
@@ -665,6 +665,24 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 .loaded .canvas_wrapper canvas{
 	border: 1px solid var(--border-color);
 }
+/* compare preview (e.g. save dialog): split line can be dragged */
+.main_wrapper.compare_preview #canvas_minipaint{
+	cursor: ew-resize !important;
+}
+.main_wrapper.space_pan,
+.main_wrapper.space_pan *{
+	cursor: grab !important;
+}
+.main_wrapper.space_panning,
+.main_wrapper.space_panning *{
+	cursor: grabbing !important;
+}
+.main_wrapper.space_pan #mouse{
+	display: none;
+}
+.main_wrapper.compare_preview #mouse{
+	display: none;
+}
 #mouse{
 	position:absolute;
 	pointer-events:none;
@@ -730,6 +748,10 @@ canvas{
 }
 .alertify-notifier{
 	color: black;
+}
+.alertify-notifier .ajs-message{
+	/* plain alertify.message() has no background by default, typed ones (success, error, warning) override it */
+	background: rgba(255, 255, 255, 0.95);
 }
 .effectsPreview{
 	cursor: pointer;

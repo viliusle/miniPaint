@@ -9,7 +9,7 @@ config.WIDTH = null;
 config.HEIGHT = null;
 config.visible_width = null;
 config.visible_height = null;
-config.COLOR = '#008000';
+config.COLOR = '#000000';
 config.ALPHA = 255;
 config.ZOOM = 1;
 config.SNAP = true;
@@ -461,6 +461,13 @@ config.TOOLS = [
 				value: 'Current',
 				values: ['Current', 'Previous'],
 			},
+		},
+	},
+	{
+		name: 'remove',
+		title: 'Remove Tool',
+		attributes: {
+			size: 40,
 		},
 	},
 	{

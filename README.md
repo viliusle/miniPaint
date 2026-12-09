@@ -8,8 +8,7 @@ miniPaint operates directly in the browser. You can create images by pasting fro
 **https://viliusle.github.io/miniPaint/**
 
 ## Preview:
-![miniPaint](https://raw.githubusercontent.com/viliusle/miniPaint/master/images/preview.gif)
-(generated using miniPaint)
+![miniPaint](https://raw.githubusercontent.com/viliusle/miniPaint/master/images/preview.jpg?v=2)
 
 **Change log:** [/miniPaint/releases](https://github.com/viliusle/miniPaint/releases)
 
@@ -23,7 +22,7 @@ miniPaint operates directly in the browser. You can create images by pasting fro
 
 ## Features
 
-**Files**: open images, directories, URLs, data URLs, drag and drop, save (PNG, JPG, BMP, WEBP, animated GIF, TIFF, JSON (layers data), print.
+**Files**: open images, directories, URLs, data URLs, drag and drop, save (PNG, JPG, AVIF, BMP, WEBP, animated GIF, TIFF, JSON (layers data), print.
 
 **Edit**: undo, cut, copy, paste, selection, paste from the clipboard.
 
