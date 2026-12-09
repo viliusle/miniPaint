@@ -21,7 +21,12 @@ class Image_color_class {
 		}
 		var palette = this.alertify.getPalette(config.layer.link);
 		var dominant = this.alertify.getColor(config.layer.link);
-		dominant = this.Helper.rgbToHex(dominant[0], dominant[1], dominant[2]);
+		if (palette == null || dominant == null) {
+			//no opaque, non white pixels
+			alertify.error('Can not find colors in this layer.');
+			return;
+		}
+		dominant = this.to_hex(dominant);
 
 		var settings = {
 			title: 'Palette',
@@ -30,13 +35,24 @@ class Image_color_class {
 			],
 		};
 		for (var i in palette) {
-			var rgb = this.Helper.rgbToHex(palette[i][0], palette[i][1], palette[i][2]);
+			var rgb = this.to_hex(palette[i]);
 			i = parseInt(i);
 			settings.params.push(
 				{title: "Color #" + (i + 1) + ":", html: this.generate_color_box(rgb, 100)}
 			);
 		}
 		this.POP.show(settings);
+	}
+
+	/**
+	 * quantize can return components out of range (e.g. 256) on images with few colors, so clamp them
+	 *
+	 * @param {array} rgb
+	 * @returns {string}
+	 */
+	to_hex(rgb) {
+		var clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
+		return this.Helper.rgbToHex(clamp(rgb[0]), clamp(rgb[1]), clamp(rgb[2]));
 	}
 
 	generate_color_box(color, width) {

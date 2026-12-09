@@ -1,0 +1,180 @@
+/*
+ * Performance benchmark (production build). Prints a table and saves results to tests/bench/.results/,
+ * and compares with the previous run, so effect of core changes can be measured.
+ */
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+
+const RESULTS_DIR = path.join(__dirname, '.results');
+const BUILD_DIR = path.join(__dirname, '.build');
+const LOAD_RUNS = 3;
+
+const results = {};
+
+function median(values) {
+	var sorted = values.slice().sort((a, b) => a - b);
+	return sorted[Math.floor(sorted.length / 2)];
+}
+
+async function open(page) {
+	var start = Date.now();
+	await page.goto('/');
+	await page.waitForFunction(() => window.Layers && window.State
+		&& Object.keys(window.Layers.Base_gui.modules || {}).length > 0
+		&& window.AppConfig.need_render === false);
+	return Date.now() - start;
+}
+
+/**
+ * creates image layer in page, returns ms
+ */
+async function insert_image(page, width, height, seed) {
+	return page.evaluate(async ({ width, height, seed }) => {
+		var canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		var ctx = canvas.getContext('2d');
+		var gradient = ctx.createLinearGradient(0, 0, width, height);
+		gradient.addColorStop(0, 'hsl(' + (seed * 40) + ', 80%, 50%)');
+		gradient.addColorStop(1, 'hsl(' + (seed * 40 + 180) + ', 80%, 50%)');
+		ctx.fillStyle = gradient;
+		ctx.fillRect(0, 0, width, height);
+		for (var i = 0; i < 200; i++) {
+			ctx.fillStyle = 'hsla(' + ((i * 37 + seed * 11) % 360) + ', 70%, 50%, 0.5)';
+			ctx.fillRect((i * 997) % width, (i * 613) % height, width / 10, height / 10);
+		}
+		var data = canvas.toDataURL();
+
+		var start = performance.now();
+		await window.Layers.insert({ name: 'Bench ' + seed, type: 'image', data: data });
+		var layer = window.AppConfig.layer;
+		if (layer.link && layer.link.complete === false) {
+			await new Promise((resolve) => layer.link.addEventListener('load', resolve, { once: true }));
+		}
+		return performance.now() - start;
+	}, { width, height, seed });
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test('bundle size', async () => {
+	var bundle = fs.readFileSync(path.join(BUILD_DIR, 'bundle.js'));
+	results['bundle.js KB'] = Math.round(bundle.length / 1024);
+	results['bundle.js gzip KB'] = Math.round(zlib.gzipSync(bundle).length / 1024);
+});
+
+test('cold load', async ({ browser }) => {
+	var times = [];
+	var heap = 0;
+	for (var i = 0; i < LOAD_RUNS; i++) {
+		var context = await browser.newContext();
+		var page = await context.newPage();
+		times.push(await open(page));
+		heap = await page.evaluate(() => performance.memory ? performance.memory.usedJSHeapSize : 0);
+		await context.close();
+	}
+	results['load to ready ms (median)'] = median(times);
+	results['JS heap after load MB'] = Math.round(heap / 1024 / 1024);
+});
+
+test('large image (24 MP)', async ({ page }) => {
+	await open(page);
+	results['insert 6000x4000 ms'] = Math.round(await insert_image(page, 6000, 4000, 1));
+
+	//pixel effect: convert layer to canvas -> filter -> Update_layer_image_action (undo storage)
+	results['sharpen 24 MP ms'] = Math.round(await page.evaluate(async () => {
+		var start = performance.now();
+		await window.Layers.Base_gui.modules['effects/sharpen'].save({ param1: 3 });
+		var layer = window.AppConfig.layer;
+		if (layer.link && layer.link.complete === false) {
+			await new Promise((resolve) => layer.link.addEventListener('load', resolve, { once: true }));
+		}
+		return performance.now() - start;
+	}));
+
+	results['undo 24 MP ms'] = Math.round(await page.evaluate(async () => {
+		var start = performance.now();
+		await window.State.undo_action();
+		var layer = window.AppConfig.layer;
+		if (layer.link && layer.link.complete === false) {
+			await new Promise((resolve) => layer.link.addEventListener('load', resolve, { once: true }));
+		}
+		return performance.now() - start;
+	}));
+
+	results['JS heap 24 MP MB'] = await page.evaluate(() => Math.round((performance.memory ? performance.memory.usedJSHeapSize : 0) / 1024 / 1024));
+});
+
+test('many layers (10 x 3000x2000)', async ({ page }) => {
+	await open(page);
+	for (var i = 0; i < 10; i++) {
+		await insert_image(page, 3000, 2000, i);
+	}
+
+	//full composite of all layers, as done on every render
+	results['composite 10 layers ms'] = Math.round(await page.evaluate(() => {
+		var config = window.AppConfig;
+		var canvas = document.createElement('canvas');
+		canvas.width = config.WIDTH;
+		canvas.height = config.HEIGHT;
+		var ctx = canvas.getContext('2d');
+		var times = [];
+		for (var i = 0; i < 5; i++) {
+			var start = performance.now();
+			window.Layers.convert_layers_to_canvas(ctx, null, false);
+			ctx.getImageData(0, 0, 1, 1); //force flush
+			times.push(performance.now() - start);
+		}
+		times.sort((a, b) => a - b);
+		return times[2];
+	}));
+
+	//brush stroke: frame intervals while drawing
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('brush'));
+	await page.evaluate(() => {
+		window.__frames = [];
+		var last = performance.now();
+		(function loop(now) {
+			window.__frames.push(now - last);
+			last = now;
+			if (window.__frames_stop !== true) requestAnimationFrame(loop);
+		})(last);
+	});
+	var box = await page.locator('#canvas_minipaint').boundingBox();
+	await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+	await page.mouse.down();
+	for (var j = 0; j < 60; j++) {
+		await page.mouse.move(box.x + box.width * (0.2 + j * 0.01), box.y + box.height * (0.2 + Math.sin(j / 5) * 0.1 + 0.1));
+	}
+	await page.mouse.up();
+	var frames = await page.evaluate(() => {
+		window.__frames_stop = true;
+		return window.__frames.slice(1);
+	});
+	//make sure stroke was really drawn
+	expect(await page.evaluate(() => window.AppConfig.layer.type)).toBe('brush');
+	results['brush frame ms (median)'] = Math.round(median(frames) * 10) / 10;
+	results['brush frame ms (max)'] = Math.round(Math.max(...frames));
+});
+
+test.afterAll(async () => {
+	fs.mkdirSync(RESULTS_DIR, { recursive: true });
+	var latest_file = path.join(RESULTS_DIR, 'latest.json');
+	var previous = fs.existsSync(latest_file) ? JSON.parse(fs.readFileSync(latest_file, 'utf8')) : null;
+
+	var rows = Object.keys(results).map((key) => {
+		var row = { metric: key, value: results[key] };
+		if (previous && previous.results[key] !== undefined) {
+			row.previous = previous.results[key];
+			row.change = previous.results[key] ? Math.round((results[key] / previous.results[key] - 1) * 100) + '%' : '';
+		}
+		return row;
+	});
+	console.table(rows);
+
+	var run = { date: new Date().toISOString(), results: results };
+	fs.writeFileSync(latest_file, JSON.stringify(run, null, '\t'));
+	fs.writeFileSync(path.join(RESULTS_DIR, run.date.replace(/[:.]/g, '-') + '.json'), JSON.stringify(run, null, '\t'));
+});

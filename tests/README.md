@@ -1,0 +1,33 @@
+# Tests
+
+Uses [Playwright](https://playwright.dev/) with locally installed Google Chrome (no browser download needed).
+To use Playwright's own Chromium instead: `npx playwright install chromium` and set `SMOKE_BROWSER=chromium`.
+
+## Smoke tests: `npm test`
+
+Starts webpack dev server on port 8123 (reuses it if already running) and runs `tests/smoke/`:
+
+- **menu.spec.js** - every item with `target` in `src/js/config-menu.js`: opens app with 2 test image layers,
+  runs the menu target, confirms dialogs with default values, then checks:
+  no JS errors, no error notifications, and if history changed - undo restores the document exactly
+  and redo restores the result.
+- **tools.spec.js** - every tool in `config.TOOLS`: activate, drag on canvas, same checks.
+- **language.spec.js** - language dictionaries are loaded on demand.
+
+New menu items and tools are tested automatically. Tests use only the module contract
+(`window.Layers`, `window.State`, `window.AppConfig`, GUI modules, menu dispatch), so they keep working while
+core internals change.
+
+When something can not run unattended, or a module is intentionally broken during a core rewrite,
+add it to `SKIP` with a reason. Expected error notifications go to `ALLOWED_ALERTS`.
+Tools doing async work should set `this.busy = true` while working, so tests wait for them.
+
+Useful options: `npx playwright test -g "Effects"` (filter by name), `--headed`, `--workers=1`.
+Traces of failed tests: `npx playwright show-trace tests/smoke/.results/<test>/trace.zip`.
+
+## Benchmark: `npm run bench`
+
+Builds production bundle to `tests/bench/.build/`, serves it on port 8124 and measures bundle size, cold load,
+24 MP image insert / effect / undo, compositing of 10 large layers and brush frame times.
+Results are printed together with change against the previous run and saved to `tests/bench/.results/`.
+Timings vary between runs by about 10%, so compare bigger differences only.

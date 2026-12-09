@@ -15,3 +15,8 @@ nbproject/
 /node_modules/
 *.js.ignore
 
+
+/tests/smoke/.results/
+/playwright-report/
+/tests/bench/.build/
+/tests/bench/.results/

@@ -6,7 +6,6 @@ import Dialog_class from './../../libs/popup.js';
 import ImageFilters_class from './../../libs/imagefilters.js';
 import Hermite_class from 'hermite-resize';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
-import Pica from './../../../../node_modules/pica/dist/pica.js';
 import Helper_class from './../../libs/helpers.js';
 import Tools_settings_class from './../tools/settings.js';
 import { metaDefaults as textMetaDefaults } from '../../tools/text.js';
@@ -28,10 +27,21 @@ class Image_resize_class {
 		this.ImageFilters = ImageFilters_class;
 		this.Hermite = new Hermite_class();
 		this.Tools_settings = new Tools_settings_class();
-		this.pica = Pica();
+		this.pica = null; //loaded on first use, see get_pica()
 		this.Helper = new Helper_class();
 
 		this.set_events();
+	}
+
+	/**
+	 * pica is not part of main bundle, it is loaded on first Lanczos resize
+	 */
+	async get_pica() {
+		if (this.pica == null) {
+			var Pica = await import(/* webpackChunkName: "pica" */ './../../../../node_modules/pica/dist/pica.js');
+			this.pica = (Pica.default || Pica)();
+		}
+		return this.pica;
 	}
 
 	set_events() {
@@ -230,7 +240,8 @@ class Image_resize_class {
 			tmp_data.width = width;
 			tmp_data.height = height;
 			
-			await this.pica.resize(canvas, tmp_data, {
+			var pica = await this.get_pica();
+			await pica.resize(canvas, tmp_data, {
 				alpha: true,
 			})
 			.then((result) => {

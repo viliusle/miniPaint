@@ -5,6 +5,9 @@ import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.j
 
 var instance = null;
 
+/**
+ * Translations. Language files are not part of main bundle: each one is a separate chunk, loaded on first use.
+ */
 class Tools_translate_class {
 
 	constructor() {
@@ -17,12 +20,15 @@ class Tools_translate_class {
 		this.Helper = new Helper_class();
 		this.translations = {};
 		this.trans_lang_codes = [];
+		this.loaded_languages = {}; //lang_code => promise
 
+		this.languages_context = require.context("./../../languages/", false, /^\.\/[a-z]+\.json$/, 'lazy');
 		this.load_translations();
 	}
 
 	//change language
 	translate(lang_code, element) {
+		var _this = this;
 		if (lang_code == undefined) {
 			lang_code = this.Helper.getCookie('language');
 			if (!lang_code) {
@@ -35,35 +41,78 @@ class Tools_translate_class {
 			this.Helper.setCookie('language', lang_code);
 		}
 
-		if (this.trans_lang_codes.includes(lang_code) || lang_code == 'en') {
-			//translate
-			$(element || 'body').translate({lang: lang_code, t: this.translations});
-			config.LANG = lang_code;
-		}
-		else {
+		if (this.trans_lang_codes.includes(lang_code) == false && lang_code != 'en') {
 			alertify.error('Translate error, can not find dictionary: ' + lang_code);
+			return;
 		}
+
+		config.LANG = lang_code;
+
+		if (lang_code != 'en' && this.loaded_languages[lang_code] !== true) {
+			//dictionary not loaded yet - load it, then translate (only if language was not changed meanwhile)
+			this.load_language(lang_code).then(function () {
+				if (config.LANG == lang_code) {
+					_this.translate(lang_code, element);
+				}
+			}).catch(function (error) {
+				console.error(error);
+				alertify.error('Translate error, can not load dictionary: ' + lang_code);
+			});
+			return;
+		}
+
+		$(element || 'body').translate({lang: lang_code, t: this.translations});
 	}
 
+	/**
+	 * registers available language codes, dictionaries are loaded later by load_language()
+	 */
 	load_translations() {
 		var _this = this;
-		var modules_context = require.context("./../../languages/", true, /\.json$/);
-		modules_context.keys().forEach(function (key) {
-			if (key.indexOf('Base' + '/') < 0 && key.indexOf('empty') < 0) {
-				var moduleKey = key.replace('./', '').replace('.json', '');
-				var classObj = modules_context(key);
-				
-				for(var i in classObj){
-					if(_this.translations[i] == undefined){
-						_this.translations[i] =	{
-							en: i,
-						};
-					}
-					_this.translations[i][moduleKey] = classObj[i];
-				}
-				_this.trans_lang_codes.push(moduleKey);
+		this.languages_context.keys().forEach(function (key) {
+			var lang_code = key.replace('./', '').replace('.json', '');
+			if (lang_code != 'empty') {
+				_this.trans_lang_codes.push(lang_code);
 			}
 		});
+	}
+
+	/**
+	 * loads dictionary of one language
+	 *
+	 * @param {string} lang_code
+	 * @returns {Promise}
+	 */
+	load_language(lang_code) {
+		var _this = this;
+		if (this.loaded_languages[lang_code] === true) {
+			return Promise.resolve();
+		}
+		if (this.loaded_languages[lang_code] instanceof Promise) {
+			return this.loaded_languages[lang_code];
+		}
+
+		var promise = this.languages_context('./' + lang_code + '.json').then(function (dictionary) {
+			dictionary = dictionary.default || dictionary;
+			for (var i in dictionary) {
+				if (i == 'default') {
+					continue;
+				}
+				if (_this.translations[i] == undefined) {
+					_this.translations[i] = {
+						en: i,
+					};
+				}
+				_this.translations[i][lang_code] = dictionary[i];
+			}
+			_this.loaded_languages[lang_code] = true;
+		}, function (error) {
+			delete _this.loaded_languages[lang_code];
+			throw error;
+		});
+		this.loaded_languages[lang_code] = promise;
+
+		return promise;
 	}
 }
 
