@@ -2,6 +2,7 @@ import app from './../app.js';
 import config from './../config.js';
 import { Base_action } from './base.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import { copy_to_layer_canvas, is_canvas_source } from './../libs/layer-image.js';
 
 export class Insert_layer_action extends Base_action {
 	/**
@@ -12,6 +13,10 @@ export class Insert_layer_action extends Base_action {
 	 */
 	constructor(settings, can_automate = true) {
 		super('insert_layer', 'Insert Layer');
+		if (settings != null && settings.type == 'image' && is_canvas_source(settings.data)) {
+			// Canvas or ImageBitmap: copy pixels now, so caller can change or free it right after
+			settings = Object.assign({}, settings, { data: copy_to_layer_canvas(settings.data) });
+		}
 		this.settings = settings;
 		this.can_automate = can_automate;
 		this.previous_auto_increment = null;
@@ -84,7 +89,23 @@ export class Insert_layer_action extends Base_action {
 			}
 
 			if (layer.link == null) {
-				if (typeof layer.data == 'object') {
+				if (is_canvas_source(layer.data)) {
+					// Canvas (private copy made in constructor), no encoding needed.
+					// Layer canvas is never changed, so it is used directly.
+					layer.link = layer.data;
+					if (layer.width == 0 || layer.width === null)
+						layer.width = layer.link.width;
+					if (layer.height == 0 || layer.height === null)
+						layer.height = layer.link.height;
+					if (layer.width_original == null)
+						layer.width_original = layer.link.width;
+					if (layer.height_original == null)
+						layer.height_original = layer.link.height;
+					layer.data = null;
+					autoresize_as = [layer.width, layer.height, layer.id, this.can_automate, true];
+					config.need_render = true;
+				}
+				else if (typeof layer.data == 'object') {
 					// Load actual image
 					if (layer.width == 0 || layer.width === null)
 						layer.width = layer.data.width;

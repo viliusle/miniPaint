@@ -32,7 +32,7 @@ class Layer_flatten_class {
 		var params = [];
 		params.type = 'image';
 		params.name = 'Merged';
-		params.data = canvas.toDataURL("image/png");
+		params.data = canvas;
 
 		//remove rest of layers
 		let delete_actions = [];

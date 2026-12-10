@@ -30,6 +30,7 @@ config.guides_enabled = true;
 config.guides = [];
 config.ruler_active = false;
 config.enable_autoresize_by_default = true;
+config.history_raw_budget = 256 * 1024 * 1024; // undo history: bytes of changed pixels kept uncompressed, older ones are compressed to PNG
 
 //requires styles in reset.css
 config.themes = [

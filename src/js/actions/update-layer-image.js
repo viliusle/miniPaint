@@ -1,15 +1,20 @@
 import app from './../app.js';
 import config from './../config.js';
-import Helper_class from './../libs/helpers.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
-import image_store from './store/image-store.js';
 import { Base_action } from './base.js';
-
-const Helper = new Helper_class();
+import {
+	Image_patch,
+	copy_to_layer_canvas,
+	get_source_size,
+	get_diff_rect,
+} from './../libs/layer-image.js';
 
 export class Update_layer_image_action extends Base_action {
 	/**
 	 * updates layer image data
+	 *
+	 * Layer gets a copy of canvas, so caller can reuse or change canvas later. History keeps only the changed
+	 * area of image (old pixels, and new pixels after undo), not full images.
 	 *
 	 * @param {canvas} canvas
 	 * @param {int} layer_id (optional)
@@ -20,130 +25,146 @@ export class Update_layer_image_action extends Base_action {
 		if (layer_id == null)
 			layer_id = config.layer.id;
 		this.layer_id = parseInt(layer_id);
-		this.reference_layer = null;
-		this.old_image_id = null;
-		this.new_image_id = null;
-		this.old_link_database_id = null;
+		this.rect = null; //changed area, null if nothing changed
+		this.full = false; //whole image replaced (size changed or all pixels changed)
+		this.old_patch = null;
+		this.new_patch = null;
+		this.old_link = null; //only if old image had no pixels
 	}
 
-	async do() {
-		super.do();
-		this.reference_layer = app.Layers.get_layer(this.layer_id);
-		if (!this.reference_layer) {
+	get_image_layer() {
+		var layer = app.Layers.get_layer(this.layer_id);
+		if (!layer) {
 			throw new Error('Aborted - layer with specified id doesn\'t exist');
 		}
-		if (this.reference_layer.type != 'image'){
+		if (layer.type != 'image') {
 			alertify.error('Error: layer must be image.');
 			throw new Error('Aborted - layer is not an image');
 		}
+		return layer;
+	}
 
-		// Get data url representation of image
-		let canvas_data_url;
-		if (this.new_image_id) {
-			try {
-				canvas_data_url = await image_store.get(this.new_image_id);
-			} catch (error) {
-				throw new Error('Aborted - problem retrieving cached image from database');
-			}
-		} else if (this.canvas) {
-			if (Helper.is_edge_or_ie() == false && typeof(FileReader) !== 'undefined') {
-				// Update image using blob and FileReader (async)
-				await new Promise((resolve) => {
-					this.canvas.toBlob((blob) => {
-						var reader = new FileReader();
-						reader.onloadend = () => {
-							canvas_data_url = reader.result;
-							resolve();
-						}
-						reader.readAsDataURL(blob);
-					}, 'image/png');
-				});
+	async do() {
+		var layer = this.get_image_layer();
+		super.do();
+
+		if (this.canvas) {
+			//first run
+			var old_link = layer.link;
+			var new_link = copy_to_layer_canvas(this.canvas);
+			var old_size = get_source_size(old_link);
+
+			if (old_size == null) {
+				this.full = true;
+				this.old_link = old_link;
 			}
 			else {
-				// Slow way for IE, Edge
-				canvas_data_url = this.canvas.toDataURL();
-			}
-		}
-
-		// Store data url in database
-		try {
-			if (!this.old_image_id) {
-				if (this.reference_layer._link_database_id) {
-					this.old_image_id = this.reference_layer._link_database_id;
-				} else {
-					this.old_image_id = await image_store.add(this.reference_layer.link.src);
+				var whole = { x: 0, y: 0, width: old_size.width, height: old_size.height };
+				if (old_size.width == new_link.width && old_size.height == new_link.height) {
+					try {
+						this.rect = get_diff_rect(old_link, new_link, old_size.width, old_size.height);
+					}
+					catch (error) {
+						//pixels can not be read, e.g. tainted image
+						this.rect = whole;
+					}
+					this.full = this.rect != null && this.rect.width == whole.width && this.rect.height == whole.height;
+				}
+				else {
+					this.full = true;
+				}
+				if (this.full) {
+					this.rect = whole;
+				}
+				if (this.rect != null) {
+					this.old_patch = new Image_patch(old_link, this.rect);
 				}
 			}
-			if (!this.new_image_id) {
-				this.new_image_id = await image_store.add(canvas_data_url);
+			this.canvas = null;
+		}
+		else {
+			//redo
+			var new_link = layer.link;
+			if (this.full) {
+				new_link = await this.patch_to_link(this.new_patch);
 			}
-		} catch (error) {
-			console.error(error);
-			requestAnimationFrame(() => {
-				app.State.free(0, this.database_estimate || 1)
-			});
+			else if (this.rect != null) {
+				new_link = await this.apply_patch(layer.link, this.new_patch);
+			}
 		}
 
-		// Estimate storage size
-		try {
-			this.database_estimate = new Blob([await image_store.get(this.old_image_id)]).size;
-		} catch (e) {}
-
-		// Assign layer properties
-		this.reference_layer.link.src = canvas_data_url;
-		this.old_link_database_id = this.reference_layer._link_database_id;
-		this.reference_layer._link_database_id = this.new_image_id;
-
-		this.canvas = null;
+		layer.link = new_link;
+		this.update_estimate();
 		config.need_render = true;
 	}
 
 	async undo() {
+		var layer = this.get_image_layer();
 		super.undo();
 
-		// Estimate storage size
-		try {
-			this.database_estimate = new Blob([this.reference_layer.link.src]).size;
-		} catch (e) {}
-
-		// Restore old image
-		if (this.old_image_id != null) {
-			try {
-				this.reference_layer.link.src = await image_store.get(this.old_image_id);
-			} catch (error) {
-				throw new Error('Failed to retrieve image from store');
+		var current = layer.link;
+		var restored = current;
+		if (this.full) {
+			if (this.new_patch == null) {
+				var size = get_source_size(current);
+				this.new_patch = new Image_patch(current, { x: 0, y: 0, width: size.width, height: size.height });
 			}
+			restored = this.old_patch ? await this.patch_to_link(this.old_patch) : this.old_link;
 		}
-		this.reference_layer._link_database_id = this.old_link_database_id;
-		this.reference_layer = null;
+		else if (this.rect != null) {
+			if (this.new_patch == null) {
+				this.new_patch = new Image_patch(current, this.rect);
+			}
+			restored = await this.apply_patch(current, this.old_patch);
+		}
+
+		layer.link = restored;
+		this.update_estimate();
 		config.need_render = true;
 	}
 
-	async free() {
-		let has_error = false;
-		if (this.new_image_id != null) {
-			try {
-				await image_store.delete(this.new_image_id);
-			} catch (error) {
-				has_error = true;
-			}
-			this.new_image_id = null;
+	/**
+	 * returns full image from patch, as value for layer.link
+	 */
+	async patch_to_link(patch) {
+		var image = await patch.get_image();
+		if (image === patch.raw) {
+			//reference to old immutable layer.link
+			return image;
 		}
-		if (this.is_done || !this.old_link_database_id) {
-			if (this.old_image_id != null) {
-				try {
-					await image_store.delete(this.old_image_id);
-				} catch (error) {
-					has_error = true;
-				}
-				this.old_image_id = null;
-			}
+		var link = copy_to_layer_canvas(image);
+		patch.release(image);
+		return link;
+	}
+
+	/**
+	 * returns new canvas: copy of link with patch area replaced
+	 */
+	async apply_patch(link, patch) {
+		var image = await patch.get_image();
+		var result = copy_to_layer_canvas(link);
+		var ctx = result.getContext('2d');
+		ctx.clearRect(patch.x, patch.y, patch.width, patch.height);
+		ctx.drawImage(image, patch.x, patch.y);
+		patch.release(image);
+		return result;
+	}
+
+	update_estimate() {
+		this.memory_estimate = (this.old_patch ? this.old_patch.get_memory_size() : 0)
+			+ (this.new_patch ? this.new_patch.get_memory_size() : 0);
+	}
+
+	free() {
+		if (this.old_patch) {
+			this.old_patch.free();
+			this.old_patch = null;
 		}
+		if (this.new_patch) {
+			this.new_patch.free();
+			this.new_patch = null;
+		}
+		this.old_link = null;
 		this.canvas = null;
-		this.old_link_database_id = null;
-		this.reference_layer = null;
-		if (has_error) {
-			alertify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
-		}
 	}
 }

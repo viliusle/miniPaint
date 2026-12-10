@@ -40,7 +40,7 @@ class Layer_merge_class {
 		params.type = 'image';
 		params.name = config.layer.name + ' + merged';
 		params.order = current_order;
-		params.data = canvas.toDataURL("image/png");
+		params.data = canvas;
 		app.State.do_action(
 			new app.Actions.Bundle_action('merge_layers', 'Merge Layers', [
 				new app.Actions.Insert_layer_action(params),

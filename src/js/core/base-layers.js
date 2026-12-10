@@ -18,7 +18,8 @@ var instance = null;
 /**
  * Layers class - manages layers. Each layer is object with various types. Keys:
  * - id (int)
- * - link (image)
+ * - link (canvas, or image until first edit) - pixels of image layer. Read only: never draw on it, change
+ *   pixels with Update_layer_image_action, which assigns a new canvas. See libs/layer-image.js
  * - parent_id (int)
  * - name (string)
  * - type (string)
@@ -68,6 +69,22 @@ class Base_layers_class {
 		this.render_success = null;
 		this.disabled_filter_id = null;
 		this.compare_preview = null;
+
+		//render cache, used while dragging, see render_main()
+		this.render_cache_enabled = true;
+		this.render_cache = null;
+		this.temp_canvas = null;
+		this.object_ids = new WeakMap();
+		this.object_id_counter = 0;
+		this.filter_modules = null;
+		this.preview_pending = false;
+		this.last_preview_time = 0;
+		this.PREVIEW_DRAG_INTERVAL = 250;
+
+		//loaded fonts change how text layers look, without changing layers
+		if (document.fonts && document.fonts.addEventListener) {
+			document.fonts.addEventListener('loadingdone', () => this.invalidate_render_cache());
+		}
 	}
 
 	/**
@@ -187,15 +204,7 @@ class Base_layers_class {
 				zoomView.matrix[3], zoomView.matrix[4], zoomView.matrix[5]
 			);
 
-			const newCanvas = this.create_new_canvas(
-				null,
-				config.WIDTH,
-				config.HEIGHT
-			);
-
-			this.render_objects(this.ctx, newCanvas, layers_sorted, ()=>{
-				this.ctx.save();
-			});
+			this.render_main(this.ctx, layers_sorted);
 
 			if (this.compare_preview != null) {
 				//compare with result, e.g. encoded image before saving
@@ -215,8 +224,13 @@ class Base_layers_class {
 				this.render_overlay();
 			}
 
-			//render preview
-			this.render_preview(layers_sorted);
+			//render preview, throttled while dragging
+			if (this.is_dragging() && performance.now() - this.last_preview_time < this.PREVIEW_DRAG_INTERVAL) {
+				this.preview_pending = true;
+			}
+			else {
+				this.render_preview(layers_sorted);
+			}
 
 			//reset
 			this.after_render();
@@ -229,6 +243,9 @@ class Base_layers_class {
 			if (this.render_success === false) {
 				alertify.error("Rendered with errors.");
 			}
+		}
+		else if (this.preview_pending && !this.is_dragging()) {
+			this.render_preview(this.get_sorted_layers());
 		}
 
 		requestAnimationFrame(function () {
@@ -411,7 +428,17 @@ class Base_layers_class {
 	 * @param {Function} shouldSkip - An optional boolean function for skipping those layers which are not needed to be rendered
 	 */
 	render_objects(ctx, tempCanvas, layers, prepare, shouldSkip) {
-		const tempCtx = tempCanvas.getContext("2d");
+		// Temporary canvas is needed only for clip masking. If not provided, shared one is created when needed.
+		let tempCtx = null;
+		const get_temp_ctx = () => {
+			if (tempCtx == null) {
+				if (tempCanvas == null) {
+					tempCanvas = this.get_temp_canvas();
+				}
+				tempCtx = tempCanvas.getContext("2d");
+			}
+			return tempCtx;
+		};
 		// Prepare the temporary canvas if needed
 		prepare && prepare();
 		
@@ -435,6 +462,7 @@ class Base_layers_class {
 				(nextLayer && nextLayer.composition === "source-atop")
 			) {
 				// Apply the effect in a isolated temporary canvas
+				get_temp_ctx();
 				tempCtx.globalAlpha = layer.opacity / 100;
 				tempCtx.globalCompositeOperation = layer.composition;
 
@@ -476,9 +504,211 @@ class Base_layers_class {
 
 	}
 
+	/**
+	 * returns shared temporary canvas of document size, cleared. Used for clip masking during render.
+	 *
+	 * @returns {canvas}
+	 */
+	get_temp_canvas() {
+		var width = Math.max(1, config.WIDTH);
+		var height = Math.max(1, config.HEIGHT);
+		if (this.temp_canvas == null || this.temp_canvas.width != width || this.temp_canvas.height != height) {
+			this.temp_canvas = this.create_new_canvas(null, width, height);
+		}
+		else {
+			var temp_ctx = this.temp_canvas.getContext("2d");
+			temp_ctx.reset();
+		}
+		return this.temp_canvas;
+	}
+
+	/**
+	 * forces layers in render cache to be rendered again on next frame
+	 */
+	invalidate_render_cache() {
+		this.render_cache = null;
+		config.need_render = true;
+	}
+
+	/**
+	 * true while mouse button or touch is down
+	 *
+	 * @returns {boolean}
+	 */
+	is_dragging() {
+		return config.mouse != null && config.mouse.is_drag === true;
+	}
+
+	/**
+	 * Renders layers on main canvas.
+	 *
+	 * Usually only active layer changes between frames (painting, moving), so layers below and above it are
+	 * rendered into cache canvases of screen size, and frames draw only cache + active layer.
+	 * Cache is validated with layer signatures (properties, identity of link/data), view and zoom, so any change
+	 * of cached layers renders them again. Code that changes rendering of other layers without changing their
+	 * properties (e.g. mutating layer.data in place) must call invalidate_render_cache().
+	 *
+	 * @param {canvas.context} ctx main canvas context, with zoom transform applied
+	 * @param {Object[]} layers_sorted
+	 */
+	render_main(ctx, layers_sorted) {
+		const prepare = () => {
+			ctx.save();
+		};
+
+		const plan = this.get_render_cache_plan(layers_sorted);
+		if (plan == null) {
+			this.render_cache = null;
+			this.render_objects(ctx, null, layers_sorted, prepare);
+			return;
+		}
+
+		const view_key = [
+			ctx.canvas.width, ctx.canvas.height, config.WIDTH, config.HEIGHT,
+			ctx.getTransform().toString(), ctx.imageSmoothingEnabled, this.disabled_filter_id,
+		].join('|');
+		if (this.render_cache == null) {
+			this.render_cache = {
+				below: { canvas: null, key: null },
+				above: { canvas: null, key: null },
+			};
+		}
+
+		prepare();
+
+		//layers below active: also any composition, because they are rendered from transparent like main canvas
+		if (plan.below.length > 0) {
+			this.draw_cached_layers(ctx, this.render_cache.below, plan.below, view_key);
+		}
+
+		//active layer
+		ctx.globalAlpha = plan.active.opacity / 100;
+		ctx.globalCompositeOperation = plan.active.composition;
+		this.render_object(ctx, plan.active);
+
+		//layers above active
+		if (plan.above.length > 0) {
+			if (plan.above_cacheable) {
+				this.draw_cached_layers(ctx, this.render_cache.above, plan.above, view_key);
+			}
+			else {
+				this.render_cache.above = { canvas: null, key: null };
+				this.render_objects(ctx, null, plan.above, prepare);
+			}
+		}
+	}
+
+	/**
+	 * decides if render cache can be used, returns layers split by active layer or null
+	 *
+	 * @param {Object[]} layers_sorted
+	 * @returns {{below: Object[], active: Object, above: Object[], above_cacheable: boolean}|null}
+	 */
+	get_render_cache_plan(layers_sorted) {
+		if (this.render_cache_enabled !== true || config.layer == null) {
+			return null;
+		}
+		const index = layers_sorted.findIndex((layer) => layer.id == config.layer.id);
+		if (index == -1) {
+			return null;
+		}
+		const active = layers_sorted[index];
+		const above = layers_sorted.slice(0, index);
+		const below = layers_sorted.slice(index + 1);
+		if (above.length + below.length < 2) {
+			//nothing to gain
+			return null;
+		}
+		//clip masking groups and unset composition depend on neighbour layers, don't split them
+		if (active.composition == null || active.composition === "source-atop"
+			|| (above.length > 0 && above[above.length - 1].composition === "source-atop")) {
+			return null;
+		}
+		return {
+			below: below,
+			active: active,
+			above: above,
+			//cache is drawn with source-over, so it equals rendering layers directly only if they use it too
+			above_cacheable: above.every((layer) => layer.composition === "source-over"),
+		};
+	}
+
+	/**
+	 * draws layers from cache, renders cache again if layers or view changed
+	 */
+	draw_cached_layers(ctx, cache, layers, view_key) {
+		const key = view_key + '#' + layers.map((layer) => this.get_layer_signature(layer)).join('#');
+		if (cache.canvas == null || cache.canvas.width != ctx.canvas.width || cache.canvas.height != ctx.canvas.height) {
+			cache.canvas = this.create_new_canvas(ctx);
+			cache.key = null;
+		}
+		if (cache.key !== key) {
+			const cache_ctx = cache.canvas.getContext("2d");
+			cache_ctx.reset();
+			cache_ctx.setTransform(ctx.getTransform());
+			cache_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+			cache_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+			this.render_objects(cache_ctx, null, layers, () => {
+				cache_ctx.save();
+			});
+			cache.key = key;
+		}
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.globalAlpha = 1;
+		ctx.globalCompositeOperation = "source-over";
+		ctx.filter = "none";
+		ctx.drawImage(cache.canvas, 0, 0);
+		ctx.restore();
+	}
+
+	/**
+	 * returns string that changes when layer would render differently
+	 *
+	 * @param {Object} layer
+	 * @returns {string}
+	 */
+	get_layer_signature(layer) {
+		let params = '';
+		let filters = '';
+		try {
+			params = JSON.stringify(layer.params);
+			filters = JSON.stringify(layer.filters);
+		} catch (e) {
+			params = this.get_object_id(layer.params);
+			filters = this.get_object_id(layer.filters);
+		}
+		const link = layer.link;
+		return [
+			layer.id, layer.type, layer.x, layer.y, layer.width, layer.height, layer.visible, layer.opacity,
+			layer.composition, layer.rotate, layer.order, layer.color, layer.render_function,
+			this.get_object_id(link), link && link.complete === false ? 'loading' : '',
+			this.get_object_id(layer.link_canvas), this.get_object_id(layer.data), layer._needs_update_data,
+			params, filters,
+		].join('|');
+	}
+
+	/**
+	 * returns unique id of object, by identity
+	 */
+	get_object_id(object) {
+		if (object == null || (typeof object != 'object' && typeof object != 'function')) {
+			return String(object);
+		}
+		let id = this.object_ids.get(object);
+		if (id === undefined) {
+			id = ++this.object_id_counter;
+			this.object_ids.set(object, id);
+		}
+		return 'o' + id;
+	}
+
 	render_preview(layers) {
 		var w = this.Base_gui.GUI_preview.PREVIEW_SIZE.w;
 		var h = this.Base_gui.GUI_preview.PREVIEW_SIZE.h;
+		this.preview_pending = false;
+		this.last_preview_time = performance.now();
 
 		this.ctx_preview.save();
 		this.ctx_preview.clearRect(0, 0, w, h);
@@ -551,33 +781,7 @@ class Base_layers_class {
 	 * @param {object} object
 	 */
 	pre_render_object(ctx, object) {
-		//apply pre-filters
-		for (var i in object.filters) {
-			var filter = object.filters[i];
-			if (filter.id == this.disabled_filter_id) {
-				continue;
-			}
-
-			filter.name = filter.name.replace("drop-shadow", "shadow");
-
-			//find filter
-			var found = false;
-			for (var i in this.Base_gui.modules) {
-				if (i.indexOf("effects") == -1 || i.indexOf("abstract") > -1) continue;
-
-				var filter_class = this.Base_gui.modules[i];
-				var module_name = i.split("/").pop();
-				if (module_name == filter.name) {
-					//found it
-					found = true;
-					filter_class.render_pre(ctx, filter, object);
-				}
-			}
-			if (found == false) {
-				this.render_success = false;
-				console.log("Error: can not find filter: " + filter.name);
-			}
-		}
+		this.apply_render_filters(ctx, object, 'render_pre');
 	}
 
 	/**
@@ -586,7 +790,17 @@ class Base_layers_class {
 	 * @param {object} object
 	 */
 	after_render_object(ctx, object) {
-		//apply post-filters
+		this.apply_render_filters(ctx, object, 'render_post');
+	}
+
+	/**
+	 * calls render_pre or render_post of effect modules for layer filters
+	 *
+	 * @param {canvas.context} ctx
+	 * @param {object} object
+	 * @param {string} method
+	 */
+	apply_render_filters(ctx, object, method) {
 		for (var i in object.filters) {
 			var filter = object.filters[i];
 			if (filter.id == this.disabled_filter_id) {
@@ -594,24 +808,41 @@ class Base_layers_class {
 			}
 			filter.name = filter.name.replace("drop-shadow", "shadow");
 
-			//find filter
-			var found = false;
-			for (var i in this.Base_gui.modules) {
-				if (i.indexOf("effects") == -1 || i.indexOf("abstract") > -1) continue;
-
-				var filter_class = this.Base_gui.modules[i];
-				var module_name = i.split("/").pop();
-				if (module_name == filter.name) {
-					//found it
-					found = true;
-					filter_class.render_post(ctx, filter, object);
-				}
-			}
-			if (found == false) {
+			var filter_modules = this.get_filter_modules(filter.name);
+			if (filter_modules.length == 0) {
 				this.render_success = false;
 				console.log("Error: can not find filter: " + filter.name);
+				continue;
+			}
+			for (var filter_class of filter_modules) {
+				filter_class[method](ctx, filter, object);
 			}
 		}
+	}
+
+	/**
+	 * returns effect modules by filter name (module file name), list is built once
+	 *
+	 * @param {string} name
+	 * @returns {object[]}
+	 */
+	get_filter_modules(name) {
+		if (this.filter_modules == null) {
+			var modules = this.Base_gui.modules;
+			if (modules == null || Object.keys(modules).length == 0) {
+				return [];
+			}
+			this.filter_modules = {};
+			for (var key in modules) {
+				if (key.indexOf("effects") == -1 || key.indexOf("abstract") > -1) continue;
+				var module_name = key.split("/").pop();
+				if (this.filter_modules[module_name] == undefined) {
+					this.filter_modules[module_name] = [];
+				}
+				this.filter_modules[module_name].push(modules[key]);
+			}
+		}
+		return this.filter_modules[name] || [];
 	}
 
 	/**

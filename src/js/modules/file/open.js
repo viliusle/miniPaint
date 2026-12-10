@@ -136,7 +136,7 @@ class File_open_class {
 				var new_layer = {
 					name: "Webcam #" + _this.Base_layers.auto_increment,
 					type: 'image',
-					data: tmpCanvas.toDataURL("image/png"),
+					data: tmpCanvas,
 					width: width,
 					height: height,
 					width_original: width,

@@ -81,7 +81,7 @@ class Layer_new_class {
 			width_original: Math.round(selection.width),
 			height_original: Math.round(selection.height),
 			type: 'image',
-			data: canvas.toDataURL("image/png"),
+			data: canvas,
 		};
 		app.State.do_action(
 			new app.Actions.Bundle_action('new_layer', 'New Layer', [

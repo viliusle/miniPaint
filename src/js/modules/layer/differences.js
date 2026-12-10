@@ -83,7 +83,7 @@ class Layer_differences_class {
 			var params = [];
 			params.type = 'image';
 			params.name = 'Differences';
-			params.data = canvas.toDataURL("image/png");
+			params.data = canvas;
 			app.State.do_action(
 				new app.Actions.Insert_layer_action(params)
 			);

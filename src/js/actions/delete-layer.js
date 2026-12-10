@@ -64,8 +64,8 @@ export class Delete_layer_action extends Base_action {
 		this.deleted_layer = config.layers.splice(this.delete_index, 1)[0];
 
 		// Estimate memory
-		if (this.deleted_layer.link && this.deleted_layer.link.src && typeof this.deleted_layer.link.src === 'string') {
-			this.memory_estimate = new Blob([this.deleted_layer.link.src]).size;
+		if (this.deleted_layer.link && this.deleted_layer.link.width) {
+			this.memory_estimate = this.deleted_layer.link.width * this.deleted_layer.link.height * 4;
 		}
 
 		app.Layers.render();

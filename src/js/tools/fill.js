@@ -115,7 +115,7 @@ class Fill_class extends Base_tools_class {
 			var params = [];
 			params.type = 'image';
 			params.name = 'Fill';
-			params.data = canvas.toDataURL("image/png");
+			params.data = canvas;
 			params.x = parseInt(canvas.dataset.x) || 0;
 			params.y = parseInt(canvas.dataset.y) || 0;
 			params.width = canvas.width;

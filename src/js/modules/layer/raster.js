@@ -18,7 +18,7 @@ class Layer_raster_class {
 		var params = {
 			type: 'image',
 			name: config.layer.name + ' + raster',
-			data: canvas.toDataURL("image/png"),
+			data: canvas,
 			x: parseInt(canvas.dataset.x),
 			y: parseInt(canvas.dataset.y),
 			width: canvas.width,

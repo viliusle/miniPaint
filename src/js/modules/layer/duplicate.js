@@ -2,6 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Helper_class from './../../libs/helpers.js';
+import { clone_link } from './../../libs/layer-image.js';
 
 var instance = null;
 
@@ -63,7 +64,7 @@ class Layer_duplicate_class {
 
 		if (params.type == 'image') {
 			//image
-			params.link = config.layer.link.cloneNode(true);
+			params.link = clone_link(config.layer.link);
 		}
 
 		app.State.do_action(

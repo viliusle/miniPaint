@@ -155,7 +155,7 @@ class Tools_keypoints_class {
 			var params = [];
 			params.type = 'image';
 			params.name = config.layer.name + ' + key points';
-			params.data = clone.toDataURL("image/png");
+			params.data = clone;
 			params.x = parseInt(clone.dataset.x);
 			params.y = parseInt(clone.dataset.y);
 			params.width = clone.width;

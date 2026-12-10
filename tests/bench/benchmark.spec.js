@@ -57,6 +57,69 @@ async function insert_image(page, width, height, seed) {
 	}, { width, height, seed });
 }
 
+/**
+ * forces garbage collection, so heap size shows retained memory, not garbage waiting for collection
+ */
+async function collect_garbage(page) {
+	var session = await page.context().newCDPSession(page);
+	await session.send('HeapProfiler.collectGarbage');
+	await session.detach();
+}
+
+/**
+ * draws brush stroke, measures frame intervals and time spent in render() (with GPU flush)
+ */
+async function measure_brush(page, name) {
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('brush'));
+	//let pending renders (e.g. new filters) finish, so only the stroke is measured
+	await page.evaluate(async () => {
+		var frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+		do {
+			await frame();
+		} while (window.AppConfig.need_render === true);
+		await frame();
+	});
+	await page.evaluate(() => {
+		window.__frames = [];
+		window.__renders = [];
+		window.__frames_stop = false;
+		var last = performance.now();
+		(function loop(now) {
+			window.__frames.push(now - last);
+			last = now;
+			if (window.__frames_stop !== true) requestAnimationFrame(loop);
+		})(last);
+
+		var layers = window.Layers;
+		var original = layers.render;
+		layers.render = function (force) {
+			if (force !== true || window.AppConfig.need_render !== true || window.__frames_stop === true) {
+				return original.call(layers, force);
+			}
+			var start = performance.now();
+			original.call(layers, force);
+			layers.ctx.getImageData(0, 0, 1, 1); //force flush
+			window.__renders.push(performance.now() - start);
+		};
+	});
+	var box = await page.locator('#canvas_minipaint').boundingBox();
+	await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+	await page.mouse.down();
+	for (var j = 0; j < 60; j++) {
+		await page.mouse.move(box.x + box.width * (0.2 + j * 0.01), box.y + box.height * (0.2 + Math.sin(j / 5) * 0.1 + 0.1));
+	}
+	await page.mouse.up();
+	var data = await page.evaluate(() => {
+		window.__frames_stop = true;
+		return { frames: window.__frames.slice(1), renders: window.__renders };
+	});
+	//make sure stroke was really drawn
+	expect(await page.evaluate(() => window.AppConfig.layer.type)).toBe('brush');
+	results[name + ' frame ms (median)'] = Math.round(median(data.frames) * 10) / 10;
+	results[name + ' frame ms (max)'] = Math.round(Math.max(...data.frames));
+	results[name + ' render ms (median)'] = Math.round(median(data.renders) * 10) / 10;
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test('bundle size', async () => {
@@ -72,6 +135,7 @@ test('cold load', async ({ browser }) => {
 		var context = await browser.newContext();
 		var page = await context.newPage();
 		times.push(await open(page));
+		await collect_garbage(page);
 		heap = await page.evaluate(() => performance.memory ? performance.memory.usedJSHeapSize : 0);
 		await context.close();
 	}
@@ -104,6 +168,7 @@ test('large image (24 MP)', async ({ page }) => {
 		return performance.now() - start;
 	}));
 
+	await collect_garbage(page);
 	results['JS heap 24 MP MB'] = await page.evaluate(() => Math.round((performance.memory ? performance.memory.usedJSHeapSize : 0) / 1024 / 1024));
 });
 
@@ -131,32 +196,16 @@ test('many layers (10 x 3000x2000)', async ({ page }) => {
 		return times[2];
 	}));
 
-	//brush stroke: frame intervals while drawing
-	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('brush'));
-	await page.evaluate(() => {
-		window.__frames = [];
-		var last = performance.now();
-		(function loop(now) {
-			window.__frames.push(now - last);
-			last = now;
-			if (window.__frames_stop !== true) requestAnimationFrame(loop);
-		})(last);
-	});
-	var box = await page.locator('#canvas_minipaint').boundingBox();
-	await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
-	await page.mouse.down();
-	for (var j = 0; j < 60; j++) {
-		await page.mouse.move(box.x + box.width * (0.2 + j * 0.01), box.y + box.height * (0.2 + Math.sin(j / 5) * 0.1 + 0.1));
+	await measure_brush(page, 'brush');
+});
+
+test('layers with live filters (10 x 3000x2000, blur)', async ({ page }) => {
+	await open(page);
+	for (var i = 0; i < 10; i++) {
+		await insert_image(page, 3000, 2000, i);
+		await page.evaluate(() => window.Layers.add_filter(window.AppConfig.layer.id, 'blur', { value: 2 }));
 	}
-	await page.mouse.up();
-	var frames = await page.evaluate(() => {
-		window.__frames_stop = true;
-		return window.__frames.slice(1);
-	});
-	//make sure stroke was really drawn
-	expect(await page.evaluate(() => window.AppConfig.layer.type)).toBe('brush');
-	results['brush frame ms (median)'] = Math.round(median(frames) * 10) / 10;
-	results['brush frame ms (max)'] = Math.round(Math.max(...frames));
+	await measure_brush(page, 'brush with filters');
 });
 
 test.afterAll(async () => {
