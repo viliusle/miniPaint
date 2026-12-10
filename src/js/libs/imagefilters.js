@@ -5,6 +5,16 @@
 var ImageFilters = {};
 ImageFilters.utils = {
 	initSampleCanvas: function () {
+		if (typeof document == 'undefined') {
+			//Web Worker: no DOM, only filters that do not need sample canvas can be used
+			this.createImageData = function (w, h) {
+				return new ImageData(w, h);
+			};
+			this.getSampleCanvas = this.getSampleContext = function () {
+				throw new Error('ImageFilters: sample canvas is not available in worker');
+			};
+			return;
+		}
 		var _canvas = document.createElement('canvas'),
 			_context = _canvas.getContext('2d');
 

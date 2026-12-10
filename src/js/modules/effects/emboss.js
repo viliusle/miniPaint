@@ -3,6 +3,7 @@ import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
 import ImageFilters from './../../libs/imagefilters.js';
+import { apply_filter_to_layer } from './../../libs/filters/filters.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 class Effects_emboss_class {
@@ -18,25 +19,19 @@ class Effects_emboss_class {
 			return;
 		}
 
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
+		//filter runs in workers, history action is done when it finishes
+		return apply_filter_to_layer('Emboss', (img) => this.filter_args(img));
+	}
 
-		//change data
-		var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		var data = this.change(img);
-		ctx.putImageData(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas)
-		);
+	/**
+	 * arguments of ImageFilters.Emboss, used by preview and by workers
+	 */
+	filter_args(data) {
+		return [];
 	}
 
 	change(data) {
-		var filtered = ImageFilters.Emboss(data);
-
-		return filtered;
+		return ImageFilters.Emboss(data, ...this.filter_args(data));
 	}
 
 	demo(canvas_id, canvas_thumb){

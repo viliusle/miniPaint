@@ -49,7 +49,6 @@
     "jquery": "^3.5.1",
     "pica": "^7.0.0",
     "semver-compare": "^1.0.0",
-    "uuid": "^14.0.3",
     "webfontloader": "^1.6.28"
   }
 }

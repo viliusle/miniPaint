@@ -18,18 +18,34 @@ export class Update_layer_image_action extends Base_action {
 	 *
 	 * @param {canvas} canvas
 	 * @param {int} layer_id (optional)
+	 * @param {{x: int, y: int, width: int, height: int}} changed_rect (optional) area that contains all changed
+	 *     pixels, if caller knows it (empty rectangle = nothing changed). Then pixels are not compared again.
 	 */
-	constructor(canvas, layer_id) {
+	constructor(canvas, layer_id, changed_rect) {
 		super('update_layer_image', 'Update Layer Image');
 		this.canvas = canvas;
 		if (layer_id == null)
 			layer_id = config.layer.id;
 		this.layer_id = parseInt(layer_id);
+		this.changed_rect = changed_rect || null;
 		this.rect = null; //changed area, null if nothing changed
 		this.full = false; //whole image replaced (size changed or all pixels changed)
 		this.old_patch = null;
 		this.new_patch = null;
 		this.old_link = null; //only if old image had no pixels
+	}
+
+	/**
+	 * returns part of rect inside bounds, or null if empty
+	 */
+	clip_rect(rect, bounds) {
+		var x = Math.max(bounds.x, Math.floor(rect.x));
+		var y = Math.max(bounds.y, Math.floor(rect.y));
+		var right = Math.min(bounds.x + bounds.width, Math.ceil(rect.x + rect.width));
+		var bottom = Math.min(bounds.y + bounds.height, Math.ceil(rect.y + rect.height));
+		if (right <= x || bottom <= y)
+			return null;
+		return { x: x, y: y, width: right - x, height: bottom - y };
 	}
 
 	get_image_layer() {
@@ -61,12 +77,19 @@ export class Update_layer_image_action extends Base_action {
 			else {
 				var whole = { x: 0, y: 0, width: old_size.width, height: old_size.height };
 				if (old_size.width == new_link.width && old_size.height == new_link.height) {
-					try {
-						this.rect = get_diff_rect(old_link, new_link, old_size.width, old_size.height);
+					if (this.changed_rect != null) {
+						this.rect = this.clip_rect(this.changed_rect, whole);
 					}
-					catch (error) {
-						//pixels can not be read, e.g. tainted image
-						this.rect = whole;
+					else {
+						try {
+							//compare with caller's canvas (same pixels as new_link): it may be CPU backed
+							//(willReadFrequently), then reading it is much faster than reading new GPU canvas
+							this.rect = get_diff_rect(old_link, this.canvas, old_size.width, old_size.height);
+						}
+						catch (error) {
+							//pixels can not be read, e.g. tainted image
+							this.rect = whole;
+						}
 					}
 					this.full = this.rect != null && this.rect.width == whole.width && this.rect.height == whole.height;
 				}
@@ -81,6 +104,7 @@ export class Update_layer_image_action extends Base_action {
 				}
 			}
 			this.canvas = null;
+			this.changed_rect = null;
 		}
 		else {
 			//redo

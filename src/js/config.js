@@ -31,6 +31,7 @@ config.guides = [];
 config.ruler_active = false;
 config.enable_autoresize_by_default = true;
 config.history_raw_budget = 256 * 1024 * 1024; // undo history: bytes of changed pixels kept uncompressed, older ones are compressed to PNG
+config.background_tasks = 0; // effects running in workers (libs/filters/filters.js), result is saved when they finish
 
 //requires styles in reset.css
 config.themes = [

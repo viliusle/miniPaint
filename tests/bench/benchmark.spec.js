@@ -148,15 +148,30 @@ test('large image (24 MP)', async ({ page }) => {
 	results['insert 6000x4000 ms'] = Math.round(await insert_image(page, 6000, 4000, 1));
 
 	//pixel effect: convert layer to canvas -> filter -> Update_layer_image_action (undo storage)
-	results['sharpen 24 MP ms'] = Math.round(await page.evaluate(async () => {
+	var sharpen = await page.evaluate(async () => {
+		//longest time main thread did not respond (UI frozen) while effect was running
+		var running = true, max_gap = 0, last = performance.now();
+		(function tick() {
+			var now = performance.now();
+			max_gap = Math.max(max_gap, now - last);
+			last = now;
+			if (running)
+				setTimeout(tick, 0);
+		})();
+
 		var start = performance.now();
 		await window.Layers.Base_gui.modules['effects/sharpen'].save({ param1: 3 });
 		var layer = window.AppConfig.layer;
 		if (layer.link && layer.link.complete === false) {
 			await new Promise((resolve) => layer.link.addEventListener('load', resolve, { once: true }));
 		}
-		return performance.now() - start;
-	}));
+		var total = performance.now() - start;
+		running = false;
+		max_gap = Math.max(max_gap, performance.now() - last);
+		return { total: total, max_gap: max_gap };
+	});
+	results['sharpen 24 MP ms'] = Math.round(sharpen.total);
+	results['sharpen 24 MP longest UI freeze ms'] = Math.round(sharpen.max_gap);
 
 	results['undo 24 MP ms'] = Math.round(await page.evaluate(async () => {
 		var start = performance.now();

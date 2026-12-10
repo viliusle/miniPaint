@@ -3,6 +3,7 @@ import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
 import ImageFilters from './../../libs/imagefilters.js';
+import { apply_filter_to_layer } from './../../libs/filters/filters.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 class Effects_mosaic_class {
@@ -40,31 +41,25 @@ class Effects_mosaic_class {
 	}
 
 	save(params) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		var data = this.change(img, params);
-		ctx.putImageData(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas)
-		);
+		//filter runs in workers, history action is done when it finishes
+		return apply_filter_to_layer('Mosaic', (img) => this.filter_args(img, params));
 	}
 
-	change(data, params) {
+	/**
+	 * arguments of ImageFilters.Mosaic, used by preview and by workers
+	 */
+	filter_args(data, params) {
 		var size = parseFloat(params.size);
 
 		//convert % to px
 		size = Math.min(data.width, data.height) * size / 100;
 		size = Math.round(size);
 
-		var filtered = ImageFilters.Mosaic(data, size);
+		return [size];
+	}
 
-		return filtered;
+	change(data, params) {
+		return ImageFilters.Mosaic(data, ...this.filter_args(data, params));
 	}
 
 	demo(canvas_id, canvas_thumb){

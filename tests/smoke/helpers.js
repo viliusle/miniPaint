@@ -159,7 +159,8 @@ async function get_state(page) {
 		//images still decoding, or a tool doing async work (convention: tool object has busy = true)
 		var tools = window.Layers.Base_gui.GUI_tools.tools_modules || {};
 		var pending = config.layers.some((layer) => layer.link && layer.link.complete === false)
-			|| Object.values(tools).some((tool) => tool.object && tool.object.busy === true);
+			|| Object.values(tools).some((tool) => tool.object && tool.object.busy === true)
+			|| config.background_tasks > 0; //effects running in workers
 
 		var canvas = document.createElement('canvas');
 		canvas.width = config.WIDTH;
