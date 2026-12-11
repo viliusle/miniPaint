@@ -277,7 +277,7 @@ class Image_resize_class {
 
 		// Return actions
 		return [
-			new app.Actions.Update_layer_image_action(canvas, layer.id),
+			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false }),
 			new app.Actions.Update_layer_action(layer.id, {
 				x: new_x, 
 				y: new_y,

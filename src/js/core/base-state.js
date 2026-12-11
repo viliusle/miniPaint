@@ -79,18 +79,19 @@ class Base_state_class {
 		}
 		// Add the new action to history
 		const last_action = this.action_history[this.action_history.length - 1];
-		if (options.merge_with_history && last_action) {
-			if (typeof options.merge_with_history === 'string') {
-				options.merge_with_history = [options.merge_with_history];
-			}
-			if (options.merge_with_history.includes(last_action.action_id)) {
-				this.action_history[this.action_history.length - 1] = new app.Actions.Bundle_action(
-					last_action.action_id,
-					last_action.action_description,
-					[last_action, action]
-				);
-			}
+		let merge_ids = options.merge_with_history;
+		if (typeof merge_ids === 'string') {
+			merge_ids = [merge_ids];
+		}
+		if (merge_ids && last_action && merge_ids.includes(last_action.action_id)
+			&& this.action_history_index == this.action_history.length) {
+			this.action_history[this.action_history.length - 1] = new app.Actions.Bundle_action(
+				last_action.action_id,
+				last_action.action_description,
+				[last_action, action]
+			);
 		} else {
+			//also if merge was asked but last action is different: action must not be lost from history
 			this.action_history.push(action);
 			if (this.action_history.length > this.action_history_max) {
 				let action_to_free = this.action_history.shift();

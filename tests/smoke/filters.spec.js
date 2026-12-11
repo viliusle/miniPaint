@@ -18,10 +18,14 @@ const EFFECTS = {
 	'effects/solarize': ['solarize', null],
 };
 
-for (const [module_name, [method, params]] of Object.entries(EFFECTS)) {
-	test(module_name + ' in workers equals main thread', async ({ page }) => {
+//with selection only selected rows are computed in workers, result inside selection must be the same
+const SELECTION = { x: 30, y: 150, width: 120, height: 70 };
+
+for (const [module_name, [method, params]] of Object.entries(EFFECTS))
+for (const selection of [null, SELECTION]) {
+	test(module_name + ' in workers equals main thread' + (selection ? ', with selection' : ''), async ({ page }) => {
 		const report = await h.open_app(page);
-		const result = await page.evaluate(async ({ module_name, method, params }) => {
+		const result = await page.evaluate(async ({ module_name, method, params, selection }) => {
 			var width = 257, height = 331;
 
 			//noisy image with gradients and partly transparent pixels
@@ -61,7 +65,20 @@ for (const [module_name, [method, params]] of Object.entries(EFFECTS)) {
 
 			var source = window.Layers.convert_layer_to_canvas(layer.id, true);
 			var source_data = source.getContext('2d').getImageData(0, 0, width, height);
+			var original = read_back(source_data);
 			var expected = read_back(module.change(source_data, params));
+			if (selection) {
+				//outside of selection: original pixels
+				for (var y = 0; y < height; y++) {
+					for (var x = 0; x < width; x++) {
+						if (x >= selection.x && x < selection.x + selection.width
+							&& y >= selection.y && y < selection.y + selection.height) continue;
+						var i = (y * width + x) * 4;
+						for (var c = 0; c < 4; c++) expected[i + c] = original[i + c];
+					}
+				}
+				await window.Selection.select_rect(selection.x, selection.y, selection.width, selection.height);
+			}
 
 			var history_before = window.State.action_history.length;
 			await module[method](params);
@@ -82,7 +99,7 @@ for (const [module_name, [method, params]] of Object.entries(EFFECTS)) {
 				background_tasks: window.AppConfig.background_tasks,
 				cores: navigator.hardwareConcurrency,
 			};
-		}, { module_name, method, params });
+		}, { module_name, method, params, selection });
 
 		expect(result.cores, 'test needs more than 1 core to split image into strips').toBeGreaterThan(1);
 		expect(result.differences, 'different bytes, first at row ' + result.first_row).toBe(0);

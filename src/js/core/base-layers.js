@@ -744,6 +744,26 @@ class Base_layers_class {
 	render_object(ctx, object, is_preview) {
 		if (object.visible == false || object.type == null) return;
 
+		if (object._clip_selection === true && this.Selection.has_selection()) {
+			//draft of painting tool, shown inside pixel selection only (see Base_tools_class.start_draft_in_selection)
+			var temp = this.Selection.get_temp_canvas(2, ctx.canvas.width, ctx.canvas.height);
+			var temp_ctx = temp.getContext('2d');
+			temp_ctx.setTransform(ctx.getTransform());
+			object._clip_selection = false;
+			try {
+				this.render_object(temp_ctx, object, is_preview);
+			}
+			finally {
+				object._clip_selection = true;
+			}
+			this.Selection.clip_context(temp_ctx);
+			ctx.save();
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.drawImage(temp, 0, 0);
+			ctx.restore();
+			return;
+		}
+
 		this.pre_render_object(ctx, object);
 
 		//example with canvas object - other types should overwrite this method
@@ -755,8 +775,9 @@ class Base_layers_class {
 			ctx.rotate((object.rotate * Math.PI) / 180);
 			// TODO - Not sure why the check should be with null,
 			// if nothing will break, then better to check if it's just truthy
+			//link_canvas: live preview of tool, shown through pixel selection
 			ctx.drawImage(
-				object.link_canvas != null ? object.link_canvas : object.link,
+				object.link_canvas != null ? this.Selection.get_render_source(object) : object.link,
 				-object.width / 2,
 				-object.height / 2,
 				object.width,

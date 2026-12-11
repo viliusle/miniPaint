@@ -111,7 +111,8 @@ class Fill_class extends Base_tools_class {
 			);
 		}
 		else {
-			//create new
+			//create new, only selected part (if pixels are selected)
+			app.Selection.clip_canvas(canvas);
 			var params = [];
 			params.type = 'image';
 			params.name = 'Fill';

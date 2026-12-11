@@ -250,7 +250,7 @@ class Selection_class extends Base_tools_class {
 
 		app.State.do_action(
 			new app.Actions.Bundle_action('delete_selection', 'Delete Selection', [
-				new app.Actions.Update_layer_image_action(canvas),
+				new app.Actions.Update_layer_image_action(canvas, null, null, { selection: false }),
 			])
 		);
 	}

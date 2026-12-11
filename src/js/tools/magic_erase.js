@@ -115,7 +115,7 @@ class Magic_erase_class extends Base_tools_class {
 		return app.State.do_action(
 			new app.Actions.Bundle_action('magic_erase_tool', 'Magic Eraser Tool', [
 				new app.Actions.Update_layer_image_action(canvas, layer.id,
-					{ x: shape.x, y: shape.y, width: shape.width, height: shape.height }),
+					{ x: shape.x, y: shape.y, width: shape.width, height: shape.height }, { selection: false }),
 			])
 		);
 	}

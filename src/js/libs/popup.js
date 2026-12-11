@@ -19,6 +19,7 @@
  *		],
  *		on_load: function(params){...},
  *		on_change: function(params, canvas_preview, w, h){...},
+ *		selection: false, //optional: preview shows effect on whole layer, not only on selected pixels
  *		on_finish: function(params){...},
  *		on_cancel: function(params){...},
  *		on_close: function(params){...}, //called on every close: ok, cancel, escape
@@ -78,6 +79,7 @@ class Dialog_class {
 		this.overlay = true;
 		this.preview = false;
 		this.preview_padding = 0;
+		this.selection_preview = null;
 		this.onload = false;
 		this.onchange = false;
 		this.width_mini = 225;
@@ -116,6 +118,8 @@ class Dialog_class {
 		this.overlay = config.overlay !== false;
 		this.preview = config.preview || false;
 		this.preview_padding = config.preview_padding || 0;
+		this.preview_effects_selection = config.selection; //false: preview ignores pixel selection
+		this.selection_preview = null;
 		this.onchange = config.on_change || false;
 		this.onload = config.on_load || false;
 		this.className = config.className || '';
@@ -279,11 +283,49 @@ class Dialog_class {
 				);
 
 				this.onchange(params, ctx_right, this.width_mini, this.height_mini, canvas_right);
+
+				if (this.selection_preview != null) {
+					//effect changes only selected pixels
+					var Selection = this.Base_layers.Selection;
+					Selection.blend_through_mask(ctx_right, this.selection_preview.old, canvas_right,
+						this.selection_preview.mask, { x: 0, y: 0, width: this.width_mini, height: this.height_mini });
+				}
 			}
 			else {
 				this.onchange(params);
 			}
 		}
+	}
+
+	/**
+	 * if pixels are selected, returns original preview image and selection mask in preview coordinates
+	 *
+	 * @param {HTMLCanvasElement} canvas active layer, from Base_layers.convert_layer_to_canvas()
+	 * @returns {{old: HTMLCanvasElement, mask: HTMLCanvasElement}|null}
+	 */
+	get_selection_preview(canvas) {
+		var Selection = this.Base_layers.Selection;
+		var mask = Selection.get_mask();
+		if (mask == null || this.preview_effects_selection === false) {
+			return null;
+		}
+		var width = this.width_mini;
+		var height = this.height_mini;
+		var padding = this.preview_padding;
+		var old = document.createElement('canvas');
+		old.width = width;
+		old.height = height;
+		old.getContext('2d').drawImage(this.layer_active_small, padding, padding, width - padding * 2, height - padding * 2);
+
+		var mask_canvas = document.createElement('canvas');
+		mask_canvas.width = width;
+		mask_canvas.height = height;
+		var ctx = mask_canvas.getContext('2d');
+		ctx.translate(padding, padding);
+		ctx.scale((width - padding * 2) / canvas.width, (height - padding * 2) / canvas.height);
+		ctx.translate(-(parseInt(canvas.dataset.x) || 0), -(parseInt(canvas.dataset.y) || 0));
+		ctx.drawImage(Selection.Mask.to_canvas(mask), mask.x, mask.y);
+		return { old: old, mask: mask_canvas };
 	}
 
 	//renders preview. If input=range supported, is called on every param update - must be fast...
@@ -478,6 +520,8 @@ class Dialog_class {
 			this.layer_active_small_ctx.scale(this.width_mini / canvas.width, this.height_mini / canvas.height);
 			this.layer_active_small_ctx.drawImage(canvas, 0, 0);
 			this.layer_active_small_ctx.scale(1, 1);
+
+			this.selection_preview = this.get_selection_preview(canvas);
 
 			//draw right background
 			var canvas_right_back = this.el.querySelector('[data-id="pop_post_back"]').getContext("2d");

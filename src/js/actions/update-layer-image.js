@@ -20,14 +20,19 @@ export class Update_layer_image_action extends Base_action {
 	 * @param {int} layer_id (optional)
 	 * @param {{x: int, y: int, width: int, height: int}} changed_rect (optional) area that contains all changed
 	 *     pixels, if caller knows it (empty rectangle = nothing changed). Then pixels are not compared again.
+	 * @param {object} options (optional)
+	 * @param {boolean} options.selection default true: if pixels are selected (app.Selection), only selected area
+	 *     changes: new pixels are applied through selection mask. Ignored if image size changes. Use false for
+	 *     changes that must affect whole layer (geometry like flip) or that already handle selection.
 	 */
-	constructor(canvas, layer_id, changed_rect) {
+	constructor(canvas, layer_id, changed_rect, options) {
 		super('update_layer_image', 'Update Layer Image');
 		this.canvas = canvas;
 		if (layer_id == null)
 			layer_id = config.layer.id;
 		this.layer_id = parseInt(layer_id);
 		this.changed_rect = changed_rect || null;
+		this.use_selection = !(options && options.selection === false);
 		this.rect = null; //changed area, null if nothing changed
 		this.full = false; //whole image replaced (size changed or all pixels changed)
 		this.old_patch = null;
@@ -67,8 +72,30 @@ export class Update_layer_image_action extends Base_action {
 		if (this.canvas) {
 			//first run
 			var old_link = layer.link;
-			var new_link = copy_to_layer_canvas(this.canvas);
 			var old_size = get_source_size(old_link);
+			var selected = null;
+			if (this.use_selection && old_size != null && app.Selection
+				&& old_size.width == this.canvas.width && old_size.height == this.canvas.height) {
+				selected = app.Selection.apply_to_layer_image(layer, old_link, this.canvas, old_size.width, old_size.height);
+			}
+			var new_link;
+			if (selected == null) {
+				new_link = copy_to_layer_canvas(this.canvas);
+			}
+			else if (selected.rect == null) {
+				//selection does not cover layer: nothing changes
+				new_link = old_link;
+				this.changed_rect = { x: 0, y: 0, width: 0, height: 0 };
+			}
+			else {
+				//only selected area changes
+				new_link = selected.canvas; //new canvas, not shared
+				var rect = selected.rect;
+				if (this.changed_rect != null) {
+					rect = this.clip_rect(this.changed_rect, rect) || { x: 0, y: 0, width: 0, height: 0 };
+				}
+				this.changed_rect = rect;
+			}
 
 			if (old_size == null) {
 				this.full = true;

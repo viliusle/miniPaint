@@ -6,6 +6,7 @@
 import app from './../app.js';
 import config from './../config.js';
 import * as Mask from './../libs/selection-mask.js';
+import { get_source_size, create_layer_canvas } from './../libs/layer-image.js';
 
 var instance = null;
 
@@ -415,6 +416,239 @@ class Base_selection_mask_class {
 	is_integer_translation(matrix) {
 		return matrix.a == 1 && matrix.b == 0 && matrix.c == 0 && matrix.d == 1
 			&& Number.isInteger(matrix.e) && Number.isInteger(matrix.f);
+	}
+
+	//applying changes through selection
+
+	/**
+	 * returns selected part of image layer in its pixel space: rectangle that contains selection, and mask canvas
+	 * of rectangle size (alpha = selection value). Last result is cached (per mask and layer geometry).
+	 *
+	 * @param {object} layer
+	 * @param {int} [width] layer pixels width, default layer.width_original
+	 * @param {int} [height]
+	 * @returns {{rect: object|null, canvas: HTMLCanvasElement|null}|null} null if nothing is selected,
+	 *     rect null if selection does not cover layer
+	 */
+	get_layer_selection(layer, width, height) {
+		var mask = this.mask;
+		if (mask == null) {
+			return null;
+		}
+		width = width || layer.width_original || layer.width;
+		height = height || layer.height_original || layer.height;
+		var matrix = this.get_layer_matrix(layer);
+		var key = [width, height, matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f].join(',');
+		var cache = this.layer_selection_cache;
+		if (cache && cache.mask === mask && cache.key === key) {
+			return cache.result;
+		}
+
+		var inverse = matrix.inverse();
+		var smoothing = !this.is_integer_translation(inverse);
+		//bounds of selection in layer pixels
+		var corners = [[mask.x, mask.y], [mask.x + mask.width, mask.y],
+			[mask.x, mask.y + mask.height], [mask.x + mask.width, mask.y + mask.height]]
+			.map(([x, y]) => inverse.transformPoint(new DOMPoint(x, y)));
+		var margin = smoothing ? 1 : 0;
+		var left = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.x))) - margin);
+		var top = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.y))) - margin);
+		var right = Math.min(width, Math.ceil(Math.max(...corners.map((p) => p.x))) + margin);
+		var bottom = Math.min(height, Math.ceil(Math.max(...corners.map((p) => p.y))) + margin);
+
+		var result = { rect: null, canvas: null };
+		if (right > left && bottom > top) {
+			result.rect = { x: left, y: top, width: right - left, height: bottom - top };
+			var canvas = document.createElement('canvas');
+			canvas.width = result.rect.width;
+			canvas.height = result.rect.height;
+			var ctx = canvas.getContext('2d');
+			ctx.imageSmoothingEnabled = smoothing;
+			ctx.setTransform(new DOMMatrix().translateSelf(-left, -top).multiplySelf(inverse));
+			ctx.drawImage(Mask.to_canvas(mask), mask.x, mask.y);
+			result.canvas = canvas;
+		}
+		this.layer_selection_cache = { mask: mask, key: key, result: result };
+		return result;
+	}
+
+	/**
+	 * Draws rect area of old_source and new_source mixed by mask: new where selected, old where not, linear
+	 * between (premultiplied). Area of target is replaced. Same pixel coordinates in all sources.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx target, identity transform
+	 * @param {CanvasImageSource|null} old_source null = transparent
+	 * @param {CanvasImageSource} new_source
+	 * @param {HTMLCanvasElement} mask_canvas alpha = selection, rect size, placed at rect.x, rect.y
+	 * @param {object} rect {x, y, width, height}
+	 */
+	blend_through_mask(ctx, old_source, new_source, mask_canvas, rect) {
+		var a = this.get_temp_canvas(0, rect.width, rect.height);
+		var a_ctx = a.getContext('2d');
+		a_ctx.globalCompositeOperation = 'copy';
+		a_ctx.drawImage(new_source, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+		a_ctx.globalCompositeOperation = 'destination-in';
+		a_ctx.drawImage(mask_canvas, 0, 0);
+		if (old_source != null) {
+			var b = this.get_temp_canvas(1, rect.width, rect.height);
+			var b_ctx = b.getContext('2d');
+			b_ctx.globalCompositeOperation = 'copy';
+			b_ctx.drawImage(old_source, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+			b_ctx.globalCompositeOperation = 'destination-out';
+			b_ctx.drawImage(mask_canvas, 0, 0);
+			a_ctx.globalCompositeOperation = 'lighter';
+			a_ctx.drawImage(b, 0, 0);
+		}
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.globalAlpha = 1;
+		ctx.filter = 'none';
+		ctx.globalCompositeOperation = 'source-over';
+		ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+		ctx.drawImage(a, 0, 0, rect.width, rect.height, rect.x, rect.y, rect.width, rect.height);
+		ctx.restore();
+	}
+
+	/**
+	 * returns reused temporary canvas, at least of given size, transparent
+	 */
+	get_temp_canvas(index, width, height) {
+		this.temp_canvases = this.temp_canvases || [];
+		var canvas = this.temp_canvases[index];
+		if (canvas == null) {
+			canvas = document.createElement('canvas');
+			canvas.width = 0;
+			this.temp_canvases[index] = canvas;
+		}
+		if (canvas.width < width || canvas.height < height) {
+			canvas.width = Math.max(canvas.width, width);
+			canvas.height = Math.max(canvas.height, height);
+		}
+		else {
+			var ctx = canvas.getContext('2d');
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.globalCompositeOperation = 'source-over';
+			ctx.clearRect(0, 0, width, height);
+		}
+		return canvas;
+	}
+
+	/**
+	 * Applies new pixels of image layer through selection: result is old pixels, with selected part replaced by
+	 * new pixels. This is how tools and effects respect selection (Update_layer_image_action does it).
+	 *
+	 * @param {object} layer image layer
+	 * @param {CanvasImageSource} old_source current layer pixels
+	 * @param {CanvasImageSource} new_source new layer pixels, same size
+	 * @param {int} width pixels size
+	 * @param {int} height
+	 * @returns {{canvas: HTMLCanvasElement, rect: object|null}|null} null if nothing is selected (use new pixels),
+	 *     canvas: new layer canvas (see create_layer_canvas), or old_source if nothing changes,
+	 *     rect: area that can differ from old pixels (null: nothing, then canvas is old_source)
+	 */
+	apply_to_layer_image(layer, old_source, new_source, width, height) {
+		var selection = this.get_layer_selection(layer, width, height);
+		if (selection == null) {
+			return null;
+		}
+		if (selection.rect == null) {
+			return { canvas: old_source, rect: null };
+		}
+		var canvas = create_layer_canvas(width, height);
+		var ctx = canvas.getContext('2d');
+		ctx.drawImage(old_source, 0, 0);
+		this.blend_through_mask(ctx, old_source, new_source, selection.canvas, selection.rect);
+		return { canvas: canvas, rect: selection.rect };
+	}
+
+	/**
+	 * Returns image to render for image layer that has live tool preview (layer.link_canvas, e.g. during brush
+	 * stroke of blur tool): preview applied through selection, so user sees same result as after mouse up.
+	 *
+	 * @param {object} layer
+	 * @returns {CanvasImageSource} layer.link_canvas if nothing is selected
+	 */
+	get_render_source(layer) {
+		var preview = layer.link_canvas;
+		var link = layer.link;
+		if (this.mask == null || preview == null || layer.link_canvas_selection === false) {
+			return preview;
+		}
+		var size = get_source_size(link);
+		if (size == null || size.width != preview.width || size.height != preview.height) {
+			return preview;
+		}
+		var selection = this.get_layer_selection(layer, size.width, size.height);
+		if (selection.rect == null) {
+			return link;
+		}
+		var cache = this.render_source_cache;
+		if (cache == null || cache.link !== link || cache.canvas.width != size.width
+			|| cache.canvas.height != size.height) {
+			var canvas = document.createElement('canvas');
+			canvas.width = size.width;
+			canvas.height = size.height;
+			canvas.getContext('2d').drawImage(link, 0, 0);
+			cache = this.render_source_cache = { link: link, canvas: canvas, rect: null };
+		}
+		var ctx = cache.canvas.getContext('2d');
+		if (cache.rect != null && cache.rect !== selection.rect) {
+			//selection changed: restore previous area
+			ctx.clearRect(cache.rect.x, cache.rect.y, cache.rect.width, cache.rect.height);
+			ctx.drawImage(link, cache.rect.x, cache.rect.y, cache.rect.width, cache.rect.height,
+				cache.rect.x, cache.rect.y, cache.rect.width, cache.rect.height);
+		}
+		this.blend_through_mask(ctx, link, preview, selection.canvas, selection.rect);
+		cache.rect = selection.rect;
+		return cache.canvas;
+	}
+
+	/**
+	 * releases memory of render preview, called when tool preview ends
+	 */
+	clear_render_cache() {
+		this.render_source_cache = null;
+	}
+
+	/**
+	 * removes not selected part of context's canvas, using context's current transform (document -> canvas)
+	 *
+	 * @param {CanvasRenderingContext2D} ctx
+	 */
+	clip_context(ctx) {
+		if (this.mask == null) {
+			return;
+		}
+		ctx.save();
+		ctx.imageSmoothingEnabled = !this.is_integer_translation(ctx.getTransform());
+		ctx.globalAlpha = 1;
+		ctx.filter = 'none';
+		ctx.globalCompositeOperation = 'destination-in';
+		ctx.drawImage(Mask.to_canvas(this.mask), this.mask.x, this.mask.y);
+		ctx.restore();
+	}
+
+	/**
+	 * removes not selected part of canvas (alpha multiplied by selection), e.g. new layer created by tool
+	 *
+	 * @param {HTMLCanvasElement} canvas changed in place
+	 * @param {DOMMatrix|object} [placement] canvas pixels -> document: DOMMatrix, or {x, y} offset. Default 0, 0.
+	 * @returns {boolean} false if nothing is selected (canvas not changed)
+	 */
+	clip_canvas(canvas, placement) {
+		if (this.mask == null) {
+			return false;
+		}
+		var matrix = placement instanceof DOMMatrix ? placement
+			: new DOMMatrix().translateSelf(placement ? placement.x || 0 : 0, placement ? placement.y || 0 : 0);
+		var ctx = canvas.getContext('2d');
+		ctx.save();
+		ctx.setTransform(matrix.inverse());
+		ctx.imageSmoothingEnabled = !this.is_integer_translation(matrix);
+		ctx.globalCompositeOperation = 'destination-in';
+		ctx.drawImage(Mask.to_canvas(this.mask), this.mask.x, this.mask.y);
+		ctx.restore();
+		return true;
 	}
 
 	//rendering

@@ -257,7 +257,7 @@ class Crop_class extends Base_tools_class {
 				canvas.getContext("2d").drawImage(link.link, 0, 0);
 				ctx.translate(0, 0);
 				actions.push(
-					new app.Actions.Update_layer_image_action(canvas, link.id)
+					new app.Actions.Update_layer_image_action(canvas, link.id, null, { selection: false })
 				);
 
 				//update attributes

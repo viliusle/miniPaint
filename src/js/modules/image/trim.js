@@ -110,7 +110,7 @@ class Image_trim_class {
 		ctx.translate(0, 0);
 
 		return [
-			new app.Actions.Update_layer_image_action(canvas, layer.id),
+			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false }),
 			new app.Actions.Update_layer_action(layer.id, {
 				x: layer.x + trim.left,
 				y: layer.y + trim.top,

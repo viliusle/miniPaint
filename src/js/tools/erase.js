@@ -65,6 +65,10 @@ class Erase_class extends Base_tools_class {
 			alertify.error('Layer is vector, convert it to raster to apply this tool.');
 			return;
 		}
+		if (config.layer.type !== 'image' && app.Selection.has_selection()) {
+			alertify.error('Layer is vector, convert it to raster to erase inside selection.');
+			return;
+		}
 		if (config.layer.rotate || 0 > 0) {
 			alertify.error('Erase on rotate object is disabled. Please rasterize first.');
 			return;

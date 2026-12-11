@@ -140,12 +140,14 @@ function next_task() {
 /**
  * splits image rows into strips
  *
+ * @param {object} [range] {top, bottom}: only these rows are needed (e.g. selected area). Strips then cover at least
+ *     these rows, if filter can be split; otherwise whole image.
  * @returns {Array<{top: int, rows: int, overlap: int}>}
  */
-export function plan_strips(name, args, width, height, max_strips) {
+export function plan_strips(name, args, width, height, max_strips, range) {
 	var single = [{ top: 0, rows: height, overlap: 0 }];
 	var rule = STRIP_RULES[name];
-	if (rule == undefined || max_strips < 2)
+	if (rule == undefined)
 		return single;
 
 	var overlap = Math.ceil(rule.overlap(args));
@@ -155,14 +157,27 @@ export function plan_strips(name, args, width, height, max_strips) {
 	if (!(align >= 1) || Math.floor(align) != align)
 		return single;
 
-	var rows = Math.max(Math.ceil(height / max_strips), MIN_STRIP_ROWS, overlap * 2);
+	var start = 0;
+	var end = height;
+	if (range) {
+		start = Math.floor(Math.max(0, range.top) / align) * align;
+		end = Math.min(height, Math.ceil(Math.max(start + 1, range.bottom) / align) * align);
+		if (start == 0 && end == height)
+			range = null;
+	}
+	var span = end - start;
+	if (max_strips < 2) {
+		return range ? [{ top: start, rows: span, overlap: overlap }] : single;
+	}
+
+	var rows = Math.max(Math.ceil(span / max_strips), MIN_STRIP_ROWS, overlap * 2);
 	rows = Math.ceil(rows / align) * align;
-	if (rows >= height)
-		return single;
+	if (rows >= span)
+		return range ? [{ top: start, rows: span, overlap: overlap }] : single;
 
 	var strips = [];
-	for (var top = 0; top < height; top += rows) {
-		strips.push({ top: top, rows: Math.min(rows, height - top), overlap: overlap });
+	for (var top = start; top < end; top += rows) {
+		strips.push({ top: top, rows: Math.min(rows, end - top), overlap: overlap });
 	}
 	return strips;
 }
@@ -215,11 +230,12 @@ function union_rect(a, b) {
  * runs filter in workers, strip by strip
  *
  * @param {function(int, int): Uint8ClampedArray} read_rows returns new copy of pixels of rows (top, count)
+ * @param {object} [range] {top, bottom} rows that are needed, see plan_strips()
  * @returns {Promise<{strips: Array<{top: int, rows: int, pixels: Uint8ClampedArray}>, rect: object|null}>}
  *     filtered pixels of each strip and bounding box of changed pixels
  */
-async function run_in_workers(read_rows, width, height, name, args) {
-	var strips = plan_strips(name, args, width, height, get_pool_size());
+async function run_in_workers(read_rows, width, height, name, args, range) {
+	var strips = plan_strips(name, args, width, height, get_pool_size(), range);
 	var jobs = [];
 	for (var i = 0; i < strips.length; i++) {
 		var strip = strips[i];
@@ -309,23 +325,26 @@ export async function run_image_filter(image_data, name, args) {
  *
  * @param {CanvasRenderingContext2D} ctx empty canvas of source size, should be CPU backed (willReadFrequently)
  * @param {HTMLCanvasElement|HTMLImageElement} source
+ * @param {object} [range] {top, bottom} only these rows are needed: other rows of result may stay empty
  * @returns {Promise<object|null>} bounding box of changed pixels
  */
-async function run_canvas_filter(ctx, source, width, height, name, args) {
-	var copied_rows = 0;
-	function copy_rows(bottom) {
-		if (bottom > copied_rows) {
-			ctx.drawImage(source, 0, copied_rows, width, bottom - copied_rows, 0, copied_rows, width, bottom - copied_rows);
-			copied_rows = bottom;
+async function run_canvas_filter(ctx, source, width, height, name, args, range) {
+	var copied_bottom = 0;
+	function copy_rows(top, bottom) {
+		//strips are read top to bottom, neighbours overlap: copy only new rows
+		top = Math.max(top, copied_bottom);
+		if (bottom > top) {
+			ctx.drawImage(source, 0, top, width, bottom - top, 0, top, width, bottom - top);
+			copied_bottom = bottom;
 		}
 	}
 
 	if (get_workers() != null) {
 		try {
 			var result = await run_in_workers(function (top, rows) {
-				copy_rows(top + rows);
+				copy_rows(top, top + rows);
 				return ctx.getImageData(0, top, width, rows).data;
-			}, width, height, name, args);
+			}, width, height, name, args, range);
 			await next_task();
 			for (var strip of result.strips) {
 				ctx.putImageData(new ImageData(strip.pixels, width, strip.rows), 0, strip.top);
@@ -339,7 +358,8 @@ async function run_canvas_filter(ctx, source, width, height, name, args) {
 			console.warn('Filter workers failed, using main thread.', error);
 		}
 	}
-	copy_rows(height);
+	ctx.clearRect(0, 0, width, height);
+	ctx.drawImage(source, 0, 0);
 	var image_data = ctx.getImageData(0, 0, width, height);
 	var before = image_data.data.slice();
 	run_on_main_thread(image_data, name, args);
@@ -368,6 +388,18 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 		args = args({ width: width, height: height });
 	args = args || [];
 
+	//with pixel selection only selected rows are computed (if filter can be split), rest comes from old pixels
+	var mask = app.Selection.get_mask();
+	var selection = app.Selection.get_layer_selection(layer, width, height);
+	var range = null;
+	if (selection != null) {
+		if (selection.rect == null) {
+			//selection does not cover layer
+			return;
+		}
+		range = { top: selection.rect.y, bottom: selection.rect.y + selection.rect.height };
+	}
+
 	running++;
 	config.background_tasks = running;
 	var message = null;
@@ -379,12 +411,19 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 		//pixels is much faster than with GPU canvas
 		var canvas = create_canvas(width, height);
 		var ctx = canvas.getContext('2d', { willReadFrequently: true });
-		var changed_rect = await run_canvas_filter(ctx, link, width, height, name, args);
+		var changed_rect = await run_canvas_filter(ctx, link, width, height, name, args, range);
 		await next_task();
 
 		layer = app.Layers.get_layer(layer_id);
 		if (!layer || layer.link !== link) {
 			alertify.error('Layer was changed while effect was running, effect was not applied.');
+			return;
+		}
+		var selection_after = app.Selection.get_layer_selection(layer, width, height);
+		if (app.Selection.get_mask() !== mask || (selection_after && selection_after.rect
+			&& (selection_after.rect.y < range.top || selection_after.rect.y + selection_after.rect.height > range.bottom))) {
+			//not computed rows could be inside new selection (selection or layer position changed)
+			alertify.error('Selection was changed while effect was running, effect was not applied.');
 			return;
 		}
 		//changed area is already known, so action does not need to compare pixels again

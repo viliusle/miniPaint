@@ -201,8 +201,10 @@ class Brush_class extends Base_tools_class {
 
 		var params_hash = this.get_params_hash();
 
-		if (config.layer.type != this.name || params_hash != this.params_hash) {
-			//register new object - current layer is not ours or params changed
+		var in_selection = app.Selection.has_selection();
+		if (config.layer.type != this.name || params_hash != this.params_hash || in_selection) {
+			//register new object - current layer is not ours or params changed, or painting in selection
+			var previous_layer = config.layer;
 			this.layer = {
 				type: this.name,
 				data: [[]],
@@ -224,6 +226,9 @@ class Brush_class extends Base_tools_class {
 				])
 			);
 			this.params_hash = params_hash;
+			if (in_selection) {
+				this.start_draft_in_selection(config.layer, previous_layer);
+			}
 
 			//reset event links index
 			this.data_index = 0;
@@ -326,7 +331,7 @@ class Brush_class extends Base_tools_class {
 		this.Base_layers.render();
 	}
 
-	mouseup_action(e, index) {
+	async mouseup_action(e, index) {
 		var mouse = this.get_mouse_info(e);
 		if (mouse.click_valid == false) {
 			config.layer.status = null;
@@ -335,7 +340,9 @@ class Brush_class extends Base_tools_class {
 
 		config.layer.status = null;
 
-		this.check_dimensions();
+		var layer = config.layer;
+		await this.check_dimensions();
+		await this.apply_draft_through_selection(layer, ['new_brush_layer', 'update_brush_layer']);
 		this.Base_layers.render();
 	}
 
@@ -554,7 +561,7 @@ class Brush_class extends Base_tools_class {
 		}
 
 		//change layers bounds
-		app.State.do_action(
+		return app.State.do_action(
 			new app.Actions.Update_layer_action(config.layer.id, {
 				x: config.layer.x + min_x,
 				y: config.layer.y + min_y,

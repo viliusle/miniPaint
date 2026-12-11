@@ -62,8 +62,10 @@ class Pencil_class extends Base_tools_class {
 		var params_hash = this.get_params_hash();
 		var opacity = Math.round(config.ALPHA / 255 * 100);
 		
-		if (config.layer.type != this.name || params_hash != this.params_hash) {
-			//register new object - current layer is not ours or params changed
+		var in_selection = app.Selection.has_selection();
+		if (config.layer.type != this.name || params_hash != this.params_hash || in_selection) {
+			//register new object - current layer is not ours or params changed, or painting in selection
+			var previous_layer = config.layer;
 			this.layer = {
 				type: this.name,
 				data: [],
@@ -86,6 +88,9 @@ class Pencil_class extends Base_tools_class {
 				])
 			);
 			this.params_hash = params_hash;
+			if (in_selection) {
+				this.start_draft_in_selection(config.layer, previous_layer);
+			}
 		}
 		else {
 			//continue adding layer data, just register break
@@ -129,7 +134,7 @@ class Pencil_class extends Base_tools_class {
 		this.Base_layers.render();
 	}
 
-	mouseup(e) {
+	async mouseup(e) {
 		var mouse = this.get_mouse_info(e);
 		var params = this.getParams();
 		if (mouse.click_valid == false) {
@@ -152,9 +157,11 @@ class Pencil_class extends Base_tools_class {
 			new_size
 		]);
 
-		this.check_dimensions();
+		var layer = config.layer;
+		await this.check_dimensions();
 
-		config.layer.status = null;
+		layer.status = null;
+		await this.apply_draft_through_selection(layer, ['new_pencil_layer', 'update_pencil_layer']);
 		this.Base_layers.render();
 	}
 
@@ -289,7 +296,7 @@ class Pencil_class extends Base_tools_class {
 		}
 
 		//change layers bounds
-		app.State.do_action(
+		return app.State.do_action(
 			new app.Actions.Update_layer_action(config.layer.id, {
 				x: config.layer.x + min_x,
 				y: config.layer.y + min_y,

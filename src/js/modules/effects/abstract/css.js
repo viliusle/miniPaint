@@ -48,8 +48,30 @@ class Effects_common_class {
 	}
 
 	save(params, type, filter_id) {
+		if (filter_id == null && app.Selection.has_selection() && config.layer.type == 'image') {
+			//layer filter applies to whole layer, so with pixel selection effect is applied to pixels instead
+			return this.apply_to_pixels(params, type);
+		}
 		return app.State.do_action(
 			new app.Actions.Add_layer_filter_action(null, type, params, filter_id)
+		);
+	}
+
+	/**
+	 * applies filter to active image layer pixels (Update_layer_image_action applies them through selection)
+	 */
+	apply_to_pixels(params, type) {
+		var layer = config.layer;
+		var canvas = document.createElement('canvas');
+		canvas.width = layer.width_original || layer.width;
+		canvas.height = layer.height_original || layer.height;
+		var ctx = canvas.getContext('2d');
+		var filter = { name: type, params: params };
+		this.render_pre(ctx, filter, layer);
+		ctx.drawImage(layer.link, 0, 0);
+		this.render_post(ctx, filter, layer);
+		return app.State.do_action(
+			new app.Actions.Update_layer_image_action(canvas, layer.id)
 		);
 	}
 

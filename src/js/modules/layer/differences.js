@@ -21,6 +21,7 @@ class Layer_differences_class {
 		var settings = {
 			title: 'Differences',
 			preview: true,
+			selection: false,
 			params: [
 				{name: "sensitivity", title: "Sensitivity:", value: "0", range: [0, 255]},
 			],

@@ -81,7 +81,7 @@ class Image_skew_class {
 
 		return app.State.do_action(
 			new app.Actions.Bundle_action('skew_layer', 'Skew Layer', [
-				new app.Actions.Update_layer_image_action(canvas, layer.id),
+				new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false }),
 				new app.Actions.Update_layer_action(layer.id, {
 					x: geometry.x,
 					y: geometry.y,

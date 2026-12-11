@@ -19,6 +19,12 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
   against per-pixel reference, selection tools (rectangle, ellipse, lasso, polygonal lasso, magic wand) and magic eraser, with
   modes, Select menu commands, quick mask, marching ants, delete/copy through selection with undo/redo.
   Document state of all tests includes the selection.
+- **selection-apply.spec.js** - tools and effects respect the selection: every effect menu target (and other pixel
+  modules) and painting tools with a rectangle selection change nothing outside of it (exact pixel compare, also
+  during a stroke), with undo/redo; brush strokes go into the active image layer or a new one; soft selection on a
+  scaled and rotated layer.
+- **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
+  (only selected rows are computed).
 
 New menu items and tools are tested automatically. Tests use only the module contract
 (`window.Layers`, `window.State`, `window.AppConfig`, GUI modules, menu dispatch), so they keep working while

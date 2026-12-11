@@ -730,5 +730,92 @@ class Base_tools_class {
 		return null;
 	}
 
+	//painting with pixel selection
+
+	/**
+	 * Called when painting tool that creates its own layer (brush, pencil, gradient) starts with pixels selected:
+	 * new layer is shown clipped to selection while drawn, then apply_draft_through_selection() turns it to pixels.
+	 *
+	 * @param {object} layer the new draft layer
+	 * @param {object|null} previous_layer layer that was active before draft layer was added
+	 */
+	start_draft_in_selection(layer, previous_layer) {
+		layer._clip_selection = true;
+		this.selection_target_id = previous_layer && previous_layer.type == 'image' ? previous_layer.id : null;
+	}
+
+	/**
+	 * Replaces draft layer with its pixels inside selection, like painting on raster layer: drawn into layer that
+	 * was active before (if it is image layer), otherwise into new image layer. One history step together with
+	 * drawing: merged with history actions merge_ids.
+	 *
+	 * @param {object} layer draft layer, see start_draft_in_selection()
+	 * @param {string[]} merge_ids
+	 * @returns {Promise|null} null if draft layer is not clipped or nothing is selected
+	 */
+	apply_draft_through_selection(layer, merge_ids) {
+		if (!layer || layer._clip_selection !== true || app.Layers.get_layer(layer.id) == null) {
+			return null;
+		}
+		var bounds = app.Selection.get_bounds();
+		if (bounds == null) {
+			delete layer._clip_selection;
+			return null;
+		}
+
+		//draft pixels inside selection, document coordinates
+		var canvas = document.createElement('canvas');
+		canvas.width = bounds.width;
+		canvas.height = bounds.height;
+		var ctx = canvas.getContext('2d');
+		ctx.translate(-bounds.x, -bounds.y);
+		layer._clip_selection = false;
+		app.Layers.render_object(ctx, layer);
+		layer._clip_selection = true;
+		app.Selection.clip_canvas(canvas, { x: bounds.x, y: bounds.y });
+
+		var opacity = layer.opacity == null ? 100 : layer.opacity;
+		var composition = layer.composition || 'source-over';
+		var actions = [];
+		var target = this.selection_target_id != null ? app.Layers.get_layer(this.selection_target_id) : null;
+		if (target && target.type == 'image' && target.link && target.link.complete !== false) {
+			var result = document.createElement('canvas');
+			result.width = target.width_original || target.width;
+			result.height = target.height_original || target.height;
+			var result_ctx = result.getContext('2d');
+			result_ctx.drawImage(target.link, 0, 0);
+			result_ctx.setTransform(app.Selection.get_layer_matrix(target).invertSelf());
+			result_ctx.globalAlpha = opacity / 100;
+			result_ctx.globalCompositeOperation = composition;
+			result_ctx.drawImage(canvas, bounds.x, bounds.y);
+			actions.push(
+				//pixels are already clipped: alpha multiplied by selection, painted over
+				new app.Actions.Update_layer_image_action(result, target.id, null, { selection: false }),
+				new app.Actions.Select_layer_action(target.id),
+				new app.Actions.Delete_layer_action(layer.id),
+			);
+		}
+		else {
+			actions.push(
+				new app.Actions.Insert_layer_action({
+					type: 'image',
+					name: layer.name,
+					data: canvas,
+					x: bounds.x,
+					y: bounds.y,
+					width: bounds.width,
+					height: bounds.height,
+					opacity: opacity,
+					composition: composition,
+				}, false),
+				new app.Actions.Delete_layer_action(layer.id),
+			);
+		}
+		return app.State.do_action(
+			new app.Actions.Bundle_action('paint_selection', 'Paint in Selection', actions),
+			{ merge_with_history: merge_ids }
+		);
+	}
+
 }
 export default Base_tools_class;

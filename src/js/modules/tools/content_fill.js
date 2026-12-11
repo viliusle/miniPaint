@@ -67,6 +67,19 @@ class Tools_contentFill_class {
 		//change data
 		this.change(canvas, params);
 
+		//with pixel selection: fill only selected area, layer keeps its pixels elsewhere
+		var mask = app.Selection.get_mask();
+		if (mask != null) {
+			var original = document.createElement('canvas');
+			original.width = config.WIDTH;
+			original.height = config.HEIGHT;
+			this.Base_layers.render_object(original.getContext('2d'), config.layer);
+			var rect = { x: mask.x, y: mask.y, width: mask.width, height: mask.height };
+			var mask_canvas = app.Selection.Mask.to_canvas(mask);
+			app.Selection.blend_through_mask(original.getContext('2d'), original, canvas, mask_canvas, rect);
+			canvas = original;
+		}
+
 		//save
 		return app.State.do_action(
 			new app.Actions.Bundle_action('content_fill', 'Content Fill', [
@@ -76,7 +89,7 @@ class Tools_contentFill_class {
 					width: config.WIDTH,
 					height: config.HEIGHT
 				}),
-				new app.Actions.Update_layer_image_action(canvas)
+				new app.Actions.Update_layer_image_action(canvas, null, null, { selection: false })
 			])
 		);
 	}
