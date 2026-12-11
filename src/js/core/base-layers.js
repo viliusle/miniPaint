@@ -7,6 +7,7 @@ import app from "./../app.js";
 import config from "./../config.js";
 import Base_gui_class from "./base-gui.js";
 import Base_selection_class from "./base-selection.js";
+import Base_selection_mask_class from "./base-selection-mask.js";
 import Image_trim_class from "./../modules/image/trim.js";
 import View_ruler_class from "./../modules/view/ruler.js";
 import zoomView from "./../libs/zoomView.js";
@@ -69,6 +70,7 @@ class Base_layers_class {
 		this.render_success = null;
 		this.disabled_filter_id = null;
 		this.compare_preview = null;
+		this.Selection = new Base_selection_mask_class();
 
 		//render cache, used while dragging, see render_main()
 		this.render_cache_enabled = true;
@@ -209,8 +211,12 @@ class Base_layers_class {
 			if (this.compare_preview != null) {
 				//compare with result, e.g. encoded image before saving
 				this.render_compare_preview(this.ctx);
+				this.Selection.render(null);
 			}
 			else {
+				//pixel selection outline (marching ants), on own canvas
+				this.Selection.render(this.ctx_overlay.getTransform());
+
 				//grid
 				this.Base_gui.draw_grid(this.ctx);
 
@@ -246,6 +252,9 @@ class Base_layers_class {
 		}
 		else if (this.preview_pending && !this.is_dragging()) {
 			this.render_preview(this.get_sorted_layers());
+		}
+		else {
+			this.Selection.animate();
 		}
 
 		requestAnimationFrame(function () {

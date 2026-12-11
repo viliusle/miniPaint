@@ -131,6 +131,16 @@ const menuDefinition = [
 				name: 'Select All',
 				shortcut: 'Ctrl+A',
 				target: 'edit/selection.select_all'
+			},
+			{
+				name: 'Deselect',
+				shortcut: 'Ctrl+D',
+				target: 'edit/selection.deselect'
+			},
+			{
+				name: 'Invert Selection',
+				shortcut: 'Ctrl+Shift+I',
+				target: 'edit/selection.invert'
 			}
 		]
 	},

@@ -27,7 +27,7 @@ class Layer_duplicate_class {
 			if (this.Helper.is_input(event.target))
 				return;
 
-			if (code == 68) {
+			if (code == 68 && event.ctrlKey != true && event.metaKey != true) {
 				//D - duplicate
 				this.duplicate();
 				event.preventDefault();

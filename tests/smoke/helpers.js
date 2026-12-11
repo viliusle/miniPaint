@@ -178,6 +178,17 @@ async function get_state(page) {
 			pixels = hash >>> 0;
 		}
 
+		//pixel selection of document
+		var selection = null;
+		var mask = window.Selection ? window.Selection.get_mask() : null;
+		if (mask) {
+			var mask_hash = 2166136261;
+			for (var i = 0; i < mask.data.length; i++) {
+				mask_hash = Math.imul(mask_hash ^ mask.data[i], 16777619);
+			}
+			selection = [mask.x, mask.y, mask.width, mask.height, mask_hash >>> 0].join(',');
+		}
+
 		return {
 			pending: pending,
 			popup: document.querySelectorAll('#popups .popup').length,
@@ -186,6 +197,7 @@ async function get_state(page) {
 				width: config.WIDTH,
 				height: config.HEIGHT,
 				pixels: pixels,
+				selection: selection,
 				layers: config.layers.map((layer) => ({
 					id: layer.id,
 					type: layer.type,

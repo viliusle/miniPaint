@@ -12,6 +12,7 @@ export class Reset_layers_action extends Base_action {
 		this.previous_auto_increment = null;
 		this.delete_actions = null;
 		this.insert_action = null;
+		this.old_selection = null;
 	}
 	async do() {
 		super.do();
@@ -25,6 +26,10 @@ export class Reset_layers_action extends Base_action {
 			this.delete_actions.push(delete_action);
 		}
 		app.Layers.auto_increment = 1;
+
+		//selection belongs to document
+		this.old_selection = app.Selection.get_mask();
+		app.Selection.set_mask(null);
 
 		if (auto_insert != undefined && auto_insert === true) {
 			const settings = {};
@@ -47,11 +52,14 @@ export class Reset_layers_action extends Base_action {
 			this.delete_actions[i].free();
 		}
 		app.Layers.auto_increment = this.previous_auto_increment;
+		app.Selection.set_mask(this.old_selection);
+		this.old_selection = null;
 
 		app.Layers.render();
 		app.GUI.GUI_layers.render_layers();
 	}
 	free() {
+		this.old_selection = null;
 		if (this.insert_action) {
 			this.insert_action.free();
 			this.insert_action = null;

@@ -24,6 +24,7 @@ const SKIP = {
  */
 const ALLOWED_ALERTS = {
 	'layer/new.new_selection': ['Empty selection'], //test document has no selection
+	'edit/selection.delete': ['Nothing is selected'], //test document has no selection, see selection.spec.js
 	'edit/paste.paste': ['Use Ctrl+V'], //menu only explains keyboard shortcut
 	'image/resize.resize': ['Missing at least 1 size parameter'], //dialog has no default size
 };

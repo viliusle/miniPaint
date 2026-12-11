@@ -15,6 +15,8 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
 - **language.spec.js** - language dictionaries are loaded on demand.
 - **render.spec.js** - main canvas rendered with layer cache (`Layers.render_main`) matches direct rendering.
 - **history.spec.js** - undo/redo of image layers from compressed history patches (`config.history_raw_budget = 0`).
+- **selection.spec.js** - selection mask operations and outline against per-pixel reference, rectangle tool,
+  marching ants, delete/copy through selection with undo/redo. Document state of all tests includes the selection.
 
 New menu items and tools are tested automatically. Tests use only the module contract
 (`window.Layers`, `window.State`, `window.AppConfig`, GUI modules, menu dispatch), so they keep working while
