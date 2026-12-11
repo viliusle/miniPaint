@@ -12,6 +12,7 @@ import Image_trim_class from "./../modules/image/trim.js";
 import View_ruler_class from "./../modules/view/ruler.js";
 import zoomView from "./../libs/zoomView.js";
 import Helper_class from "./../libs/helpers.js";
+import { apply_mask, mask_to_gray, gray_data_to_mask, transform_mask } from "./../libs/layer-mask.js";
 import alertify from "./../../../node_modules/alertifyjs/build/alertify.min.js";
 
 var instance = null;
@@ -71,6 +72,12 @@ class Base_layers_class {
 		this.disabled_filter_id = null;
 		this.compare_preview = null;
 		this.Selection = new Base_selection_mask_class();
+
+		//layer masks: id of layer whose mask is edited instead of pixels, see is_mask_edit()
+		this.mask_edit_layer_id = null;
+		this.rendering_mask_draft = null;
+		this.mask_temp = null;
+		this.mask_temp_canvases = [];
 
 		//render cache, used while dragging, see render_main()
 		this.render_cache_enabled = true;
@@ -245,6 +252,10 @@ class Base_layers_class {
 
 			this.Base_gui.GUI_details.render_details();
 			this.View_ruler.render_ruler();
+			if (this.Base_gui.GUI_layers) {
+				//layer masks can change without layers list update
+				this.Base_gui.GUI_layers.render_mask_thumbnails();
+			}
 
 			if (this.render_success === false) {
 				alertify.error("Rendered with errors.");
@@ -617,7 +628,10 @@ class Base_layers_class {
 		if (this.render_cache_enabled !== true || config.layer == null) {
 			return null;
 		}
-		const index = layers_sorted.findIndex((layer) => layer.id == config.layer.id);
+		//while painting on layer mask, draft layer is rendered as part of target layer, which changes every frame
+		const active_id = config.layer._mask_target_id != null ? config.layer._mask_target_id : config.layer.id;
+		layers_sorted = layers_sorted.filter((layer) => layer._mask_target_id == null);
+		const index = layers_sorted.findIndex((layer) => layer.id == active_id);
 		if (index == -1) {
 			return null;
 		}
@@ -694,6 +708,7 @@ class Base_layers_class {
 			layer.composition, layer.rotate, layer.order, layer.color, layer.render_function,
 			this.get_object_id(link), link && link.complete === false ? 'loading' : '',
 			this.get_object_id(layer.link_canvas), this.get_object_id(layer.data), layer._needs_update_data,
+			this.get_object_id(layer.mask), layer.mask_enabled, this.get_object_id(layer._mask_draft),
 			params, filters,
 		].join('|');
 	}
@@ -743,6 +758,10 @@ class Base_layers_class {
 	 */
 	render_object(ctx, object, is_preview) {
 		if (object.visible == false || object.type == null) return;
+		if (object._mask_target_id != null && this.rendering_mask_draft !== object) {
+			//draft of painting tool on layer mask: shown as part of target layer, see render_mask_preview()
+			return;
+		}
 
 		if (object._clip_selection === true && this.Selection.has_selection()) {
 			//draft of painting tool, shown inside pixel selection only (see Base_tools_class.start_draft_in_selection)
@@ -769,22 +788,16 @@ class Base_layers_class {
 		//example with canvas object - other types should overwrite this method
 		if (object.type == "image") {
 			//image - default behavior
-			ctx.save();
-
-			ctx.translate(object.x + object.width / 2, object.y + object.height / 2);
-			ctx.rotate((object.rotate * Math.PI) / 180);
-			// TODO - Not sure why the check should be with null,
-			// if nothing will break, then better to check if it's just truthy
-			//link_canvas: live preview of tool, shown through pixel selection
-			ctx.drawImage(
-				object.link_canvas != null ? this.Selection.get_render_source(object) : object.link,
-				-object.width / 2,
-				-object.height / 2,
-				object.width,
-				object.height
-			);
-
-			ctx.restore();
+			var mask_preview = this.get_mask_preview(object);
+			if (mask_preview != null) {
+				//layer mask is being painted: rendered in screen resolution
+				this.render_mask_preview(ctx, object, mask_preview);
+			}
+			else {
+				ctx.save();
+				this.draw_layer_source(ctx, object, this.get_image_render_source(object));
+				ctx.restore();
+			}
 		} else {
 			//call render function from other module
 			var render_class = object.render_function[0];
@@ -803,6 +816,240 @@ class Base_layers_class {
 		}
 
 		this.after_render_object(ctx, object);
+	}
+
+	//layer masks
+
+	/**
+	 * draws image of image layer with layer position, size and rotation. Changes ctx transform.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 * @param {CanvasImageSource} source layer pixels
+	 */
+	draw_layer_source(ctx, layer, source) {
+		ctx.translate(layer.x + layer.width / 2, layer.y + layer.height / 2);
+		ctx.rotate((layer.rotate * Math.PI) / 180);
+		ctx.drawImage(source, -layer.width / 2, -layer.height / 2, layer.width, layer.height);
+	}
+
+	/**
+	 * true if layer is rendered through its mask
+	 *
+	 * @param {object} layer
+	 * @returns {boolean}
+	 */
+	has_active_mask(layer) {
+		return layer != null && layer.type == 'image' && layer.mask != null && layer.mask_enabled !== false;
+	}
+
+	/**
+	 * true if layer mask is edited instead of layer pixels: tools and effects get gray view of mask from
+	 * get_pixel_source(), and Update_layer_image_action saves result into mask.
+	 *
+	 * @param {object} [layer] active layer by default
+	 * @returns {boolean}
+	 */
+	is_mask_edit(layer) {
+		layer = layer || config.layer;
+		return layer != null && layer.type == 'image' && layer.mask != null && this.mask_edit_layer_id == layer.id;
+	}
+
+	/**
+	 * selects what is edited on layer with mask: mask (true) or pixels. Not part of history, like tool selection.
+	 *
+	 * @param {int} layer_id
+	 * @param {boolean} enabled
+	 */
+	set_mask_edit(layer_id, enabled) {
+		this.mask_edit_layer_id = enabled ? parseInt(layer_id) : null;
+		config.need_render = true;
+		this.refresh_gui();
+	}
+
+	/**
+	 * returns image that tools and effects edit for image layer: layer pixels, or gray view of mask
+	 * (white = visible) if mask is edited (see is_mask_edit()). Read only.
+	 *
+	 * @param {object} [layer] active layer by default
+	 * @returns {CanvasImageSource}
+	 */
+	get_pixel_source(layer) {
+		layer = layer || config.layer;
+		if (this.is_mask_edit(layer)) {
+			return mask_to_gray(layer.mask);
+		}
+		return layer.link;
+	}
+
+	/**
+	 * Returns action that changes layer mask same way as layer pixels are changed by geometry change (flip, crop,
+	 * resize, skew), or null if layer has no mask. Use it in same history step as pixel change.
+	 *
+	 * @param {object} layer
+	 * @param {int} width new pixels size
+	 * @param {int} height
+	 * @param {function} draw function(ctx, mask) draws mask on new canvas, same way as layer pixels
+	 * @returns {Update_layer_image_action|null}
+	 */
+	get_mask_transform_action(layer, width, height, draw) {
+		if (layer == null || layer.type != 'image' || layer.mask == null) {
+			return null;
+		}
+		var mask = transform_mask(layer.mask, width, height, draw);
+		return new app.Actions.Update_layer_image_action(mask, layer.id, null, { selection: false, target: 'mask' });
+	}
+
+	/**
+	 * returns image to draw for image layer: pixels (or tool preview) multiplied by mask
+	 *
+	 * @param {object} layer
+	 * @returns {CanvasImageSource}
+	 */
+	get_image_render_source(layer) {
+		//link_canvas: live preview of tool, shown through pixel selection. If mask is edited, it is preview of
+		//mask (see render_mask_preview()), not shown while mask is disabled.
+		var source = layer.link_canvas != null && !this.is_mask_preview_canvas(layer)
+			? this.Selection.get_render_source(layer) : layer.link;
+		if (!this.has_active_mask(layer) || source == null || source.complete === false || !source.width) {
+			return source;
+		}
+		if (source !== layer.link) {
+			//tool preview changes every frame
+			this.mask_temp = apply_mask(source, layer.mask, this.mask_temp);
+			return this.mask_temp;
+		}
+		var cache = layer._mask_render;
+		if (cache == null || cache.link !== layer.link || cache.mask !== layer.mask) {
+			cache = layer._mask_render = {
+				link: layer.link,
+				mask: layer.mask,
+				canvas: apply_mask(layer.link, layer.mask),
+			};
+		}
+		return cache.canvas;
+	}
+
+	/**
+	 * returns info about mask being painted on image layer, or null
+	 *
+	 * @param {object} layer
+	 * @returns {{draft: object|null}|null}
+	 */
+	get_mask_preview(layer) {
+		if (!this.has_active_mask(layer)) {
+			return null;
+		}
+		var draft = layer._mask_draft;
+		if (draft != null) {
+			if (config.layers.indexOf(draft) != -1 && draft._mask_target_id == layer.id) {
+				return { draft: draft };
+			}
+			delete layer._mask_draft;
+		}
+		if (this.is_mask_preview_canvas(layer)) {
+			//tool preview (e.g. erase) of gray view of mask
+			return { draft: null };
+		}
+		return null;
+	}
+
+	/**
+	 * true if layer.link_canvas (live tool preview) is gray view of mask, not pixels
+	 */
+	is_mask_preview_canvas(layer) {
+		return layer.link_canvas != null && layer.link_canvas_mask !== false && this.is_mask_edit(layer);
+	}
+
+	/**
+	 * Renders image layer whose mask is being painted (tool preview or draft layer of brush, pencil, gradient),
+	 * in resolution of target canvas: gray view of mask with changes is converted to mask values only for
+	 * visible pixels, so it is fast enough for every frame.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 * @param {{draft: object|null}} preview see get_mask_preview()
+	 */
+	render_mask_preview(ctx, layer, preview) {
+		var matrix = ctx.getTransform();
+		var pixels_matrix = matrix.multiply(this.Selection.get_layer_matrix(layer));
+		var w = layer.width_original || layer.width;
+		var h = layer.height_original || layer.height;
+		var points = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => pixels_matrix.transformPoint(new DOMPoint(x, y)));
+		var left = Math.max(0, Math.floor(Math.min(...points.map((p) => p.x))));
+		var top = Math.max(0, Math.floor(Math.min(...points.map((p) => p.y))));
+		var right = Math.min(ctx.canvas.width, Math.ceil(Math.max(...points.map((p) => p.x))));
+		var bottom = Math.min(ctx.canvas.height, Math.ceil(Math.max(...points.map((p) => p.y))));
+		if (right <= left || bottom <= top) {
+			return;
+		}
+		var width = right - left;
+		var height = bottom - top;
+		var offset = new DOMMatrix().translateSelf(-left, -top).multiplySelf(matrix);
+
+		//gray view of mask with changes
+		var a = this.get_mask_temp_canvas(0, width, height);
+		var a_ctx = a.getContext('2d', { willReadFrequently: true });
+		a_ctx.save();
+		a_ctx.setTransform(offset);
+		a_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		if (preview.draft != null) {
+			var draft = preview.draft;
+			this.draw_layer_source(a_ctx, layer, mask_to_gray(layer.mask));
+			a_ctx.setTransform(offset);
+			a_ctx.globalAlpha = draft.opacity == null ? 1 : draft.opacity / 100;
+			a_ctx.globalCompositeOperation = draft.composition || 'source-over';
+			this.rendering_mask_draft = draft;
+			try {
+				this.render_object(a_ctx, draft);
+			}
+			finally {
+				this.rendering_mask_draft = null;
+			}
+		}
+		else {
+			this.draw_layer_source(a_ctx, layer, this.Selection.get_render_source(layer));
+		}
+		a_ctx.restore();
+		//to mask values
+		var image_data = a_ctx.getImageData(0, 0, width, height);
+		gray_data_to_mask(image_data.data);
+		a_ctx.putImageData(image_data, 0, 0);
+
+		//layer pixels through mask
+		var b = this.get_mask_temp_canvas(1, width, height);
+		var b_ctx = b.getContext('2d');
+		b_ctx.save();
+		b_ctx.setTransform(offset);
+		b_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		this.draw_layer_source(b_ctx, layer, layer.link);
+		b_ctx.restore();
+		b_ctx.globalCompositeOperation = 'destination-in';
+		b_ctx.drawImage(a, 0, 0, width, height, 0, 0, width, height);
+		b_ctx.globalCompositeOperation = 'source-over';
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(b, 0, 0, width, height, left, top, width, height);
+		ctx.restore();
+	}
+
+	/**
+	 * returns reused temporary canvas for mask preview, at least of given size, transparent
+	 */
+	get_mask_temp_canvas(index, width, height) {
+		var canvas = this.mask_temp_canvases[index];
+		if (canvas == null || canvas.width < width || canvas.height < height) {
+			canvas = document.createElement('canvas');
+			canvas.width = Math.max(width, canvas ? canvas.width : 0);
+			canvas.height = Math.max(height, canvas ? canvas.height : 0);
+			this.mask_temp_canvases[index] = canvas;
+		}
+		else {
+			var ctx = canvas.getContext('2d', { willReadFrequently: index == 0 });
+			ctx.reset();
+		}
+		return canvas;
 	}
 
 	/**
@@ -1151,7 +1398,8 @@ class Base_layers_class {
 	 * exports (active) layer to canvas for saving
 	 *
 	 * @param {int} layer_id or current layer by default
-	 * @param {boolean} actual_area used for resized image. Default is false.
+	 * @param {boolean} actual_area used for resized image. Default is false. If true, returns pixels to edit, not
+	 *     rendered layer: for image layer whose mask is edited (is_mask_edit()), gray view of mask.
 	 * @param {boolean} can_trim default is true
 	 * @returns {canvas}
 	 */
@@ -1175,7 +1423,8 @@ class Base_layers_class {
 
 		//add data
 		if (actual_area === true && link.type == "image") {
-			canvas.getContext("2d").drawImage(link.link, 0, 0);
+			//pixels to edit: layer pixels, or gray view of mask if mask is edited
+			canvas.getContext("2d").drawImage(this.get_pixel_source(link), 0, 0);
 		} else {
 			this.render_object(canvas.getContext("2d"), link);
 		}

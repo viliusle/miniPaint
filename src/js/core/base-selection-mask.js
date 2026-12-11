@@ -570,7 +570,8 @@ class Base_selection_mask_class {
 	 */
 	get_render_source(layer) {
 		var preview = layer.link_canvas;
-		var link = layer.link;
+		//pixels, or gray view of layer mask if mask is edited
+		var link = app.Layers && app.Layers.get_pixel_source ? app.Layers.get_pixel_source(layer) : layer.link;
 		if (this.mask == null || preview == null || layer.link_canvas_selection === false) {
 			return preview;
 		}

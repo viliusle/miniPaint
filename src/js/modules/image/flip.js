@@ -23,31 +23,33 @@ class Image_flip_class {
 			return;
 		}
 
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
+		var layer = config.layer;
+		var width = layer.width_original;
+		var height = layer.height_original;
+		var draw = function (ctx, source) {
+			if (mode == 'vertical') {
+				ctx.scale(1, -1);
+				ctx.drawImage(source, 0, height * -1);
+			}
+			else if (mode == 'horizontal') {
+				ctx.scale(-1, 1);
+				ctx.drawImage(source, width * -1, 0);
+			}
+		};
 
-		//create destination canvas
+		//flip layer pixels (and mask, if any)
 		var canvas2 = document.createElement('canvas');
-		canvas2.width = canvas.width;
-		canvas2.height = canvas.height;
-		var ctx2 = canvas2.getContext("2d");
-		canvas2.dataset.x = canvas.dataset.x;
-		canvas2.dataset.y = canvas.dataset.y;
-
-		//flip
-		if (mode == 'vertical') {
-			ctx2.scale(1, -1);
-			ctx2.drawImage(canvas, 0, canvas2.height * -1);
-		}
-		else if (mode == 'horizontal') {
-			ctx2.scale(-1, 1);
-			ctx2.drawImage(canvas, canvas2.width * -1, 0);
-		}
+		canvas2.width = width;
+		canvas2.height = height;
+		draw(canvas2.getContext("2d"), layer.link);
 
 		//save
+		var actions = [
+			new app.Actions.Update_layer_image_action(canvas2, layer.id, null, { selection: false, target: 'link' }),
+			this.Base_layers.get_mask_transform_action(layer, width, height, draw),
+		].filter(Boolean);
 		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas2, null, null, { selection: false })
+			new app.Actions.Bundle_action('flip_layer', 'Flip Layer', actions)
 		);
 	}
 

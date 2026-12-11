@@ -104,13 +104,17 @@ class Image_trim_class {
 		canvas.width = trim.width / width_ratio;
 		canvas.height = trim.height / height_ratio;
 
-		//cut required part
-		ctx.translate(-trim.left / width_ratio, -trim.top / height_ratio);
-		canvas.getContext("2d").drawImage(layer.link, 0, 0);
-		ctx.translate(0, 0);
+		//cut required part (of pixels and mask)
+		var draw = function (draw_ctx, source) {
+			draw_ctx.translate(-trim.left / width_ratio, -trim.top / height_ratio);
+			draw_ctx.drawImage(source, 0, 0);
+		};
+		draw(ctx, layer.link);
+		var mask_action = this.Base_layers.get_mask_transform_action(layer, canvas.width, canvas.height, draw);
 
 		return [
-			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false }),
+			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false, target: 'link' }),
+			...(mask_action ? [mask_action] : []),
 			new app.Actions.Update_layer_action(layer.id, {
 				x: layer.x + trim.left,
 				y: layer.y + trim.top,

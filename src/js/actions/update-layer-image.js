@@ -8,6 +8,7 @@ import {
 	get_source_size,
 	get_diff_rect,
 } from './../libs/layer-image.js';
+import { mask_to_gray, gray_to_mask } from './../libs/layer-mask.js';
 
 export class Update_layer_image_action extends Base_action {
 	/**
@@ -24,6 +25,10 @@ export class Update_layer_image_action extends Base_action {
 	 * @param {boolean} options.selection default true: if pixels are selected (app.Selection), only selected area
 	 *     changes: new pixels are applied through selection mask. Ignored if image size changes. Use false for
 	 *     changes that must affect whole layer (geometry like flip) or that already handle selection.
+	 * @param {string} options.target what is changed. Default: layer pixels, or layer mask if user edits mask
+	 *     (Layers.is_mask_edit()), then canvas is gray view of mask (Layers.get_pixel_source()) and is converted
+	 *     to mask values. 'link': always pixels (geometry changes). 'mask': layer mask, canvas is mask itself
+	 *     (alpha = value), see libs/layer-mask.js.
 	 */
 	constructor(canvas, layer_id, changed_rect, options) {
 		super('update_layer_image', 'Update Layer Image');
@@ -33,6 +38,9 @@ export class Update_layer_image_action extends Base_action {
 		this.layer_id = parseInt(layer_id);
 		this.changed_rect = changed_rect || null;
 		this.use_selection = !(options && options.selection === false);
+		//'link' (pixels), 'mask' (canvas is mask: alpha = value), or null: auto, 'gray' if mask is edited
+		this.target = options && options.target ? options.target : null;
+		this.property = this.target == 'mask' || this.target == 'gray' ? 'mask' : 'link';
 		this.rect = null; //changed area, null if nothing changed
 		this.full = false; //whole image replaced (size changed or all pixels changed)
 		this.old_patch = null;
@@ -71,16 +79,35 @@ export class Update_layer_image_action extends Base_action {
 
 		if (this.canvas) {
 			//first run
-			var old_link = layer.link;
+			if (this.target == null) {
+				//layer mask edited instead of pixels: canvas is gray view of mask
+				this.target = app.Layers.is_mask_edit(layer) ? 'gray' : 'link';
+			}
+			this.property = this.target == 'link' ? 'link' : 'mask';
+			if (this.property == 'mask' && layer.mask == null) {
+				alertify.error('Layer has no mask.');
+				throw new Error('Aborted - layer has no mask');
+			}
+			var gray = this.target == 'gray';
+			var old_link = layer[this.property];
 			var old_size = get_source_size(old_link);
+			//image of same kind as canvas: pixels, or gray view of mask
+			var old_source = gray ? mask_to_gray(old_link) : old_link;
 			var selected = null;
 			if (this.use_selection && old_size != null && app.Selection
 				&& old_size.width == this.canvas.width && old_size.height == this.canvas.height) {
-				selected = app.Selection.apply_to_layer_image(layer, old_link, this.canvas, old_size.width, old_size.height);
+				selected = app.Selection.apply_to_layer_image(layer, old_source, this.canvas, old_size.width, old_size.height);
 			}
 			var new_link;
 			if (selected == null) {
-				new_link = copy_to_layer_canvas(this.canvas);
+				if (gray && this.changed_rect == null && old_size != null
+					&& old_size.width == this.canvas.width && old_size.height == this.canvas.height) {
+					//find changed area in gray view (cached gray view is CPU backed, fast to read), so only that
+					//area is converted to mask values and compared
+					this.changed_rect = get_diff_rect(old_source, this.canvas, old_size.width, old_size.height)
+						|| { x: 0, y: 0, width: 0, height: 0 };
+				}
+				new_link = gray ? gray_to_mask(this.canvas, old_link, this.changed_rect) : copy_to_layer_canvas(this.canvas);
 			}
 			else if (selected.rect == null) {
 				//selection does not cover layer: nothing changes
@@ -95,6 +122,13 @@ export class Update_layer_image_action extends Base_action {
 					rect = this.clip_rect(this.changed_rect, rect) || { x: 0, y: 0, width: 0, height: 0 };
 				}
 				this.changed_rect = rect;
+				if (gray) {
+					new_link = gray_to_mask(new_link, old_link, rect);
+				}
+			}
+			if (gray && new_link !== old_link) {
+				//compare mask values, not gray view
+				this.canvas = new_link;
 			}
 
 			if (old_size == null) {
@@ -135,16 +169,16 @@ export class Update_layer_image_action extends Base_action {
 		}
 		else {
 			//redo
-			var new_link = layer.link;
+			var new_link = layer[this.property];
 			if (this.full) {
 				new_link = await this.patch_to_link(this.new_patch);
 			}
 			else if (this.rect != null) {
-				new_link = await this.apply_patch(layer.link, this.new_patch);
+				new_link = await this.apply_patch(layer[this.property], this.new_patch);
 			}
 		}
 
-		layer.link = new_link;
+		layer[this.property] = new_link;
 		this.update_estimate();
 		config.need_render = true;
 	}
@@ -153,7 +187,7 @@ export class Update_layer_image_action extends Base_action {
 		var layer = this.get_image_layer();
 		super.undo();
 
-		var current = layer.link;
+		var current = layer[this.property];
 		var restored = current;
 		if (this.full) {
 			if (this.new_patch == null) {
@@ -169,7 +203,7 @@ export class Update_layer_image_action extends Base_action {
 			restored = await this.apply_patch(current, this.old_patch);
 		}
 
-		layer.link = restored;
+		layer[this.property] = restored;
 		this.update_estimate();
 		config.need_render = true;
 	}

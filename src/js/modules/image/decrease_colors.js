@@ -73,7 +73,7 @@ class Image_decreaseColors_class {
 		canvas.height = H;
 
 		//collect top colors
-		ctx.drawImage(config.layer.link, 0, 0, Math.ceil(W / block_size), Math.ceil(H / block_size));
+		ctx.drawImage(app.Layers.get_pixel_source(config.layer), 0, 0, Math.ceil(W / block_size), Math.ceil(H / block_size));
 		var img_p = ctx.getImageData(0, 0, Math.ceil(W / block_size), Math.ceil(H / block_size));
 		var imgData_p = img_p.data;
 		ctx.clearRect(0, 0, W, H);

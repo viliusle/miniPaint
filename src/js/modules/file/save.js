@@ -1132,8 +1132,13 @@ class File_save_class {
 		for (var i in config.layers) {
 			var layer = {};
 			for (var j in config.layers[i]) {
-				if (j[0] == '_' || j == 'link_canvas') {
+				if (j[0] == '_' || j == 'link_canvas' || j == 'link_canvas_mask') {
 					//private data
+					continue;
+				}
+				if (j == 'mask') {
+					//layer mask is saved with image data
+					layer[j] = null;
 					continue;
 				}
 
@@ -1156,12 +1161,15 @@ class File_save_class {
 			canvas.getContext('2d').drawImage(config.layers[i].link, 0, 0);
 
 			var data_tmp = canvas.toDataURL("image/png");
-			export_data.data.push(
-				{
-					id: config.layers[i].id,
-					data: data_tmp,
-				}
-			);
+			var image_data = {
+				id: config.layers[i].id,
+				data: data_tmp,
+			};
+			if (config.layers[i].mask != null) {
+				//layer mask: PNG, alpha = mask
+				image_data.mask = config.layers[i].mask.toDataURL("image/png");
+			}
+			export_data.data.push(image_data);
 			canvas.width = 1;
 			canvas.height = 1;
 		}

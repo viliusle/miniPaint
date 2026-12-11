@@ -244,7 +244,7 @@ class Selection_class extends Base_tools_class {
 		canvas.width = layer.width_original;
 		canvas.height = layer.height_original;
 		var ctx = canvas.getContext('2d');
-		ctx.drawImage(layer.link, 0, 0);
+		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
 		ctx.globalCompositeOperation = 'destination-out';
 		ctx.drawImage(layer_mask, 0, 0);
 

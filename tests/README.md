@@ -23,6 +23,10 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
   modules) and painting tools with a rectangle selection change nothing outside of it (exact pixel compare, also
   during a stroke), with undo/redo; brush strokes go into the active image layer or a new one; soft selection on a
   scaled and rotated layer.
+- **mask.spec.js** - layer masks: Layer > Mask commands (exact mask values), every painting tool and some effects
+  editing the mask leave layer pixels unchanged, brush live preview equals result, selection respected, geometry
+  changes transform the mask, JSON save/open, duplicate, merge, render cache. Document state of all tests
+  includes layer masks.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
   (only selected rows are computed).
 

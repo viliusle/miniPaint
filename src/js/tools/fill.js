@@ -76,7 +76,7 @@ class Fill_class extends Base_tools_class {
 		if (config.layer.type !== null) {
 			canvas.width = config.layer.width_original;
 			canvas.height = config.layer.height_original;
-			ctx.drawImage(config.layer.link, 0, 0);
+			ctx.drawImage(app.Layers.get_pixel_source(config.layer), 0, 0);
 		}
 		else {
 			canvas.width = config.WIDTH;

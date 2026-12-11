@@ -643,6 +643,8 @@ class File_open_class {
 				for (var j in json.data) {
 					if (json.data[j].id == value.id) {
 						value.data = json.data[j].data;
+						//layer mask, data URL
+						value.mask = json.data[j].mask || null;
 					}
 				}
 			}

@@ -11,12 +11,14 @@ import Layer_rename_class from './../../modules/layer/rename.js';
 import Effects_browser_class from './../../modules/effects/browser.js';
 import Layer_duplicate_class from './../../modules/layer/duplicate.js';
 import Layer_raster_class from './../../modules/layer/raster.js';
+import Layer_mask_class from './../../modules/layer/mask.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 
 var template = `
 	<button type="button" class="layer_add trn" id="insert_layer" title="Insert new layer">+</button>
 	<button type="button" class="layer_duplicate trn" id="layer_duplicate" title="Duplicate layer">D</button>
 	<button type="button" class="layer_raster trn" id="layer_raster" title="Convert layer to raster">R</button>
+	<button type="button" class="layer_mask_add trn" id="layer_mask_add" title="Add layer mask">M</button>
 
 	<button type="button" class="layers_arrow trn" title="Move layer down" id="layer_down">&darr;</button>
 	<button type="button" class="layers_arrow trn" title="Move layer up" id="layer_up">&uarr;</button>
@@ -36,6 +38,7 @@ class GUI_layers_class {
 		this.Effects_browser = new Effects_browser_class();
 		this.Layer_duplicate = new Layer_duplicate_class();
 		this.Layer_raster = new Layer_raster_class();
+		this.Layer_mask = new Layer_mask_class();
 		this.Tools_translate = new Tools_translate_class();
 	}
 
@@ -67,6 +70,24 @@ class GUI_layers_class {
 				//raster
 				_this.Layer_raster.raster();
 			}
+			else if (target.id == 'layer_mask_add') {
+				//add layer mask
+				_this.Layer_mask.add();
+			}
+			else if (target.id == 'layer_mask') {
+				//layer mask: click - edit mask or pixels, Shift+click - disable / enable
+				var layer_id = parseInt(target.dataset.id);
+				var select = layer_id == config.layer.id ? Promise.resolve()
+					: app.State.do_action(new app.Actions.Select_layer_action(layer_id));
+				select.then(() => {
+					if (event.shiftKey) {
+						_this.Layer_mask.toggle_enabled();
+					}
+					else if (!event.altKey) {
+						_this.Base_layers.set_mask_edit(layer_id, !_this.Base_layers.is_mask_edit(config.layer));
+					}
+				});
+			}
 			else if (target.id == 'layer_up') {
 				//move layer up
 				app.State.do_action(
@@ -93,8 +114,13 @@ class GUI_layers_class {
 			}
 			else if (target.id == 'layer_name') {
 				//select layer
-				if (target.dataset.id == config.layer.id)
+				if (target.dataset.id == config.layer.id) {
+					if (_this.Base_layers.is_mask_edit(config.layer)) {
+						//click on layer name: edit pixels instead of mask
+						_this.Base_layers.set_mask_edit(config.layer.id, false);
+					}
 					return;
+				}
 				app.State.do_action(
 					new app.Actions.Select_layer_action(target.dataset.id)
 				);
@@ -118,6 +144,18 @@ class GUI_layers_class {
 				}
 			}
 		});
+
+		document.addEventListener('keydown', function (event) {
+			if (_this.Helper.is_input(event.target))
+				return;
+			if (event.key == '\\' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+				//\ - edit layer mask or pixels
+				if (config.layer && config.layer.mask != null) {
+					event.preventDefault();
+					_this.Base_layers.set_mask_edit(config.layer.id, !_this.Base_layers.is_mask_edit(config.layer));
+				}
+			}
+		}, false);
 
 		document.getElementById('layers_base').addEventListener('dblclick', function (event) {
 			var target = event.target;
@@ -152,6 +190,14 @@ class GUI_layers_class {
 				if (value.id == config.layer.id){
 					class_extra += ' active';
 				}
+				var has_mask = value.type == 'image' && value.mask != null;
+				var mask_edit = has_mask && this.Base_layers.is_mask_edit(value);
+				if (has_mask) {
+					class_extra += ' has_mask';
+				}
+				if (mask_edit) {
+					class_extra += ' mask_edit';
+				}
 
 				html += '<div class="item ' + class_extra + '">';
 				if (value.visible == true)
@@ -159,7 +205,12 @@ class GUI_layers_class {
 				else
 					html += '	<button class="visibility trn" id="visibility" data-id="' + value.id + '" title="Show"></button>';
 				html += '	<button class="delete trn" id="delete" data-id="' + value.id + '" title="Delete"></button>';
-				
+				if (has_mask) {
+					var mask_class = (mask_edit ? ' editing' : '') + (value.mask_enabled === false ? ' disabled' : '');
+					html += '	<canvas class="layer_mask' + mask_class + '" id="layer_mask" data-id="' + value.id + '"'
+						+ ' width="34" height="34" title="Layer mask: click to edit, Shift+click to disable or enable"></canvas>';
+				}
+
 				if(value.composition === 'source-atop'){
 					html += '	<button class="arrow_down" data-id="' + value.id + '" ></button>';
 				}
@@ -191,8 +242,45 @@ class GUI_layers_class {
 
 		//register
 		document.getElementById(target_id).innerHTML = html;
+		this.render_mask_thumbnails(document.getElementById(target_id));
 		if (config.LANG != 'en') {
 			this.Tools_translate.translate(config.LANG, document.getElementById(target_id));
+		}
+	}
+
+	/**
+	 * draws layer masks into thumbnails: white = visible, black = hidden
+	 */
+	render_mask_thumbnails(container) {
+		container = container || document.getElementById('layers');
+		if (container == null) {
+			return;
+		}
+		var canvases = container.querySelectorAll('canvas.layer_mask');
+		for (var canvas of canvases) {
+			var layer = config.layers.find((item) => item.id == canvas.dataset.id);
+			if (layer == null || layer.mask == null || canvas._mask === layer.mask) {
+				//mask is immutable: same object, same thumbnail
+				continue;
+			}
+			canvas._mask = layer.mask;
+			var ctx = canvas.getContext('2d');
+			var w = canvas.width;
+			var h = canvas.height;
+			var scale = Math.min(w / layer.mask.width, h / layer.mask.height);
+			var dw = Math.max(1, layer.mask.width * scale);
+			var dh = Math.max(1, layer.mask.height * scale);
+			//mask alpha as white
+			ctx.clearRect(0, 0, w, h);
+			ctx.drawImage(layer.mask, (w - dw) / 2, (h - dh) / 2, dw, dh);
+			ctx.globalCompositeOperation = 'source-in';
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(0, 0, w, h);
+			//over black
+			ctx.globalCompositeOperation = 'destination-over';
+			ctx.fillStyle = '#000000';
+			ctx.fillRect(0, 0, w, h);
+			ctx.globalCompositeOperation = 'source-over';
 		}
 	}
 }

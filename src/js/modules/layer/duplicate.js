@@ -65,6 +65,8 @@ class Layer_duplicate_class {
 		if (params.type == 'image') {
 			//image
 			params.link = clone_link(config.layer.link);
+			//mask canvas is never changed, so it can be shared
+			params.mask = config.layer.mask;
 		}
 
 		app.State.do_action(

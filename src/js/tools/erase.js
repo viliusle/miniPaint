@@ -81,7 +81,7 @@ class Erase_class extends Base_tools_class {
 			this.tmpCanvasCtx = this.tmpCanvas.getContext("2d");
 			this.tmpCanvas.width = config.layer.width_original;
 			this.tmpCanvas.height = config.layer.height_original;
-			this.tmpCanvasCtx.drawImage(config.layer.link, 0, 0);
+			this.tmpCanvasCtx.drawImage(app.Layers.get_pixel_source(config.layer), 0, 0);
 
 			this.tmpCanvasCtx.scale(
 				config.layer.width_original / config.layer.width,

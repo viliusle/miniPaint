@@ -798,4 +798,35 @@ canvas{
 		margin-left: 0;
 		margin-top: 1rem;
 	}
+}/* layer mask thumbnail */
+.layers_list .layer_mask{
+	float:right;
+	cursor:pointer;
+	width:17px;
+	height:17px;
+	margin-left: 4px;
+	border:1px solid #393939;
+	border-color: var(--border-color);
+	border-radius:2px;
+	background-color: #000;
+}
+.layers_list .item.has_mask .layer_name{
+	width: calc(100% - 66px);
+}
+.layers_list .item.shorter.has_mask .layer_name{
+	width: calc(100% - 85px);
+}
+.layers_list .item.active.mask_edit .layer_name{
+	background-color:#989898;
+	background-color: var(--area-background-color);
+	color:var(--text-color);
+}
+.layers_list .layer_mask.editing{
+	outline: 2px solid #419147;
+	outline-color: var(--background-color-active);
+	outline-offset: 0;
+}
+.layers_list .layer_mask.disabled{
+	opacity: 0.35;
+	outline: 2px dashed #c00;
 }

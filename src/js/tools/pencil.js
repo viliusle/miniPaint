@@ -62,7 +62,7 @@ class Pencil_class extends Base_tools_class {
 		var params_hash = this.get_params_hash();
 		var opacity = Math.round(config.ALPHA / 255 * 100);
 		
-		var in_selection = app.Selection.has_selection();
+		var in_selection = this.needs_new_draft();
 		if (config.layer.type != this.name || params_hash != this.params_hash || in_selection) {
 			//register new object - current layer is not ours or params changed, or painting in selection
 			var previous_layer = config.layer;
@@ -89,7 +89,7 @@ class Pencil_class extends Base_tools_class {
 			);
 			this.params_hash = params_hash;
 			if (in_selection) {
-				this.start_draft_in_selection(config.layer, previous_layer);
+				this.start_draft(config.layer, previous_layer);
 			}
 		}
 		else {
@@ -161,7 +161,7 @@ class Pencil_class extends Base_tools_class {
 		await this.check_dimensions();
 
 		layer.status = null;
-		await this.apply_draft_through_selection(layer, ['new_pencil_layer', 'update_pencil_layer']);
+		await this.apply_draft(layer, ['new_pencil_layer', 'update_pencil_layer']);
 		this.Base_layers.render();
 	}
 

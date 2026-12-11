@@ -252,13 +252,19 @@ class Crop_class extends Base_tools_class {
 				canvas.width = crop_width / width_ratio;
 				canvas.height = crop_height / height_ratio;
 
-				//cut required part
-				ctx.translate(-left / width_ratio, -top / height_ratio);
-				canvas.getContext("2d").drawImage(link.link, 0, 0);
-				ctx.translate(0, 0);
+				//cut required part (of pixels and mask)
+				let draw = function (draw_ctx, source) {
+					draw_ctx.translate(-left / width_ratio, -top / height_ratio);
+					draw_ctx.drawImage(source, 0, 0);
+				};
+				draw(ctx, link.link);
 				actions.push(
-					new app.Actions.Update_layer_image_action(canvas, link.id, null, { selection: false })
+					new app.Actions.Update_layer_image_action(canvas, link.id, null, { selection: false, target: 'link' })
 				);
+				let mask_action = this.Base_layers.get_mask_transform_action(link, canvas.width, canvas.height, draw);
+				if (mask_action) {
+					actions.push(mask_action);
+				}
 
 				//update attributes
 				width = Math.ceil(canvas.width * width_ratio);

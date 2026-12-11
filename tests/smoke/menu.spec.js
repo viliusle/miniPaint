@@ -30,6 +30,12 @@ const ALLOWED_ALERTS = {
 	'edit/selection.contract': ['Nothing is selected'],
 	'edit/paste.paste': ['Use Ctrl+V'], //menu only explains keyboard shortcut
 	'image/resize.resize': ['Missing at least 1 size parameter'], //dialog has no default size
+	//test document has no layer mask, see mask.spec.js
+	'layer/mask.edit': ['Layer has no mask'],
+	'layer/mask.toggle_enabled': ['Layer has no mask'],
+	'layer/mask.invert': ['Layer has no mask'],
+	'layer/mask.apply': ['Layer has no mask'],
+	'layer/mask.delete': ['Layer has no mask'],
 };
 
 const targets = h.get_menu_targets();

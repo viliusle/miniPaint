@@ -40,6 +40,7 @@ class Image_skew_class {
 		var restore = function () {
 			Object.assign(layer, original);
 			delete layer.link_canvas;
+			delete layer.link_canvas_mask;
 			config.need_render = true;
 		};
 
@@ -56,6 +57,7 @@ class Image_skew_class {
 				Object.assign(layer, geometry);
 				layer.rotate = 0;
 				layer.link_canvas = result;
+				layer.link_canvas_mask = false; //pixels preview, also when layer mask is edited
 				config.need_render = true;
 			},
 			on_finish: function (params) {
@@ -78,10 +80,20 @@ class Image_skew_class {
 
 		var canvas = this.skew_canvas(source, skew_x, skew_y);
 		var geometry = this.get_geometry(original, canvas);
+		var mask_action = null;
+		if (layer.mask != null) {
+			//mask gets same rotation and skew
+			var mask = this.skew_canvas(this.get_source_canvas(Object.assign({}, layer, original, { link: layer.mask })),
+				skew_x, skew_y);
+			mask_action = app.Layers.get_mask_transform_action(layer, canvas.width, canvas.height, function (ctx) {
+				ctx.drawImage(mask, 0, 0);
+			});
+		}
 
 		return app.State.do_action(
 			new app.Actions.Bundle_action('skew_layer', 'Skew Layer', [
-				new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false }),
+				new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false, target: 'link' }),
+				...(mask_action ? [mask_action] : []),
 				new app.Actions.Update_layer_action(layer.id, {
 					x: geometry.x,
 					y: geometry.y,

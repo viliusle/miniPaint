@@ -3,6 +3,27 @@ import config from './../config.js';
 import { Base_action } from './base.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 import { copy_to_layer_canvas, is_canvas_source } from './../libs/layer-image.js';
+import { mask_from_alpha } from './../libs/layer-mask.js';
+
+/**
+ * loads layer mask from data URL (PNG, alpha = mask)
+ *
+ * @param {string} url
+ * @returns {Promise<HTMLCanvasElement|null>}
+ */
+function load_mask(url) {
+	return new Promise((resolve) => {
+		var image = new Image();
+		image.onload = () => {
+			resolve(mask_from_alpha(image, image.width, image.height));
+		};
+		image.onerror = () => {
+			alertify.error('Sorry, layer mask could not be loaded.');
+			resolve(null);
+		};
+		image.src = url;
+	});
+}
 
 export class Insert_layer_action extends Base_action {
 	/**
@@ -16,6 +37,10 @@ export class Insert_layer_action extends Base_action {
 		if (settings != null && settings.type == 'image' && is_canvas_source(settings.data)) {
 			// Canvas or ImageBitmap: copy pixels now, so caller can change or free it right after
 			settings = Object.assign({}, settings, { data: copy_to_layer_canvas(settings.data) });
+		}
+		if (settings != null && is_canvas_source(settings.mask)) {
+			// Layer mask canvas: private copy, like data
+			settings = Object.assign({}, settings, { mask: copy_to_layer_canvas(settings.mask) });
 		}
 		this.settings = settings;
 		this.can_automate = can_automate;
@@ -60,6 +85,8 @@ export class Insert_layer_action extends Base_action {
 			color: config.COLOR,
 			filters: [],
 			render_function: null,
+			mask: null,
+			mask_enabled: true,
 		};
 
 		// Build data
@@ -69,6 +96,13 @@ export class Insert_layer_action extends Base_action {
 				continue;
 			}
 			layer[i] = this.settings[i];
+		}
+		if (typeof layer.mask == 'string') {
+			// Layer mask as data URL (JSON file), loaded before layer is added
+			layer.mask = await load_mask(layer.mask);
+		}
+		else if (layer.mask != null && !is_canvas_source(layer.mask)) {
+			layer.mask = null;
 		}
 
 		// Prepare image
@@ -179,7 +213,6 @@ export class Insert_layer_action extends Base_action {
 		if (image_load_promise) {
 			await image_load_promise;
 		}
-
 		if (autoresize_as) {
 			this.autoresize_canvas_action = new app.Actions.Autoresize_canvas_action(...autoresize_as);
 			try {

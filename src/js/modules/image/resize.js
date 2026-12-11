@@ -223,8 +223,12 @@ class Image_resize_class {
 		}
 		
 		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(layer.id, true, false);
+		//layer pixels (not mask, even if mask is edited)
+		var canvas = document.createElement('canvas');
+		canvas.width = layer.width_original;
+		canvas.height = layer.height_original;
 		var ctx = canvas.getContext("2d");
+		ctx.drawImage(layer.link, 0, 0);
 
 		//validate
 		if (mode == "Hermite" && (width > canvas.width || height > canvas.height)) {
@@ -276,8 +280,13 @@ class Image_resize_class {
 		}
 
 		// Return actions
+		var mask_action = this.Base_layers.get_mask_transform_action(layer, canvas.width, canvas.height, (mask_ctx, mask) => {
+			mask_ctx.imageSmoothingQuality = 'high';
+			mask_ctx.drawImage(mask, 0, 0, canvas.width, canvas.height);
+		});
 		return [
-			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false }),
+			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false, target: 'link' }),
+			...(mask_action ? [mask_action] : []),
 			new app.Actions.Update_layer_action(layer.id, {
 				x: new_x, 
 				y: new_y,

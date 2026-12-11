@@ -126,7 +126,9 @@ class Remove_class extends Base_tools_class {
 	async apply() {
 		var layer = this.mask_layer;
 		var mask_canvas = this.mask_canvas;
-		var source_link = layer.link;
+		//pixels, or gray view of layer mask if mask is edited
+		var source_link = this.Base_layers.get_pixel_source(layer);
+		var target = this.Base_layers.is_mask_edit(layer) ? 'gray' : 'link';
 
 		var source = document.createElement('canvas');
 		source.width = layer.width_original;
@@ -155,14 +157,14 @@ class Remove_class extends Base_tools_class {
 
 		//layer changed or was deleted while processing
 		var current = this.Base_layers.get_layer(layer.id);
-		if (current == null || current.link !== source_link) {
+		if (current == null || this.Base_layers.get_pixel_source(current) !== source_link) {
 			alertify.error('Layer was changed while processing, removal was canceled.');
 			return;
 		}
 
 		await app.State.do_action(
 			new app.Actions.Bundle_action('remove_tool', 'Remove Tool', [
-				new app.Actions.Update_layer_image_action(result, layer.id)
+				new app.Actions.Update_layer_image_action(result, layer.id, null, { target: target })
 			])
 		);
 	}

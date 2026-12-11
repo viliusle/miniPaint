@@ -189,6 +189,23 @@ async function get_state(page) {
 			selection = [mask.x, mask.y, mask.width, mask.height, mask_hash >>> 0].join(',');
 		}
 
+		//layer mask: size and hash of values
+		function mask_state(layer) {
+			var mask = layer.mask;
+			if (mask == null) return null;
+			var temp = document.createElement('canvas');
+			temp.width = mask.width;
+			temp.height = mask.height;
+			var temp_ctx = temp.getContext('2d');
+			temp_ctx.drawImage(mask, 0, 0);
+			var values = temp_ctx.getImageData(0, 0, mask.width, mask.height).data;
+			var mask_hash = 2166136261;
+			for (var i = 3; i < values.length; i += 4) {
+				mask_hash = Math.imul(mask_hash ^ values[i], 16777619);
+			}
+			return [mask.width, mask.height, layer.mask_enabled, mask_hash >>> 0].join(',');
+		}
+
 		return {
 			pending: pending,
 			popup: document.querySelectorAll('#popups .popup').length,
@@ -215,6 +232,7 @@ async function get_state(page) {
 					filters: safe_json((layer.filters || []).map((filter) => ({ ...filter, id: null }))),
 					params: safe_json(layer.params),
 					data: layer.type == 'image' ? null : safe_json(layer.data),
+					mask: mask_state(layer),
 				})),
 			},
 		};

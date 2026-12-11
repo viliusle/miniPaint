@@ -55,9 +55,8 @@ class Gradient_class extends Base_tools_class {
 				new app.Actions.Insert_layer_action(this.layer)
 			])
 		);
-		if (app.Selection.has_selection()) {
-			this.start_draft_in_selection(config.layer, previous_layer);
-		}
+		//clipped to selection, or painted on layer mask
+		this.start_draft(config.layer, previous_layer);
 	}
 
 	mousemove(e) {
@@ -125,7 +124,7 @@ class Gradient_class extends Base_tools_class {
 			new app.Actions.Update_layer_action(config.layer.id, new_settings),
 			{ merge_with_history: 'new_gradient_layer' }
 		);
-		await this.apply_draft_through_selection(layer, ['new_gradient_layer']);
+		await this.apply_draft(layer, ['new_gradient_layer']);
 
 		this.Base_layers.render();
 	}

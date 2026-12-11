@@ -48,8 +48,8 @@ class Effects_common_class {
 	}
 
 	save(params, type, filter_id) {
-		if (filter_id == null && app.Selection.has_selection() && config.layer.type == 'image') {
-			//layer filter applies to whole layer, so with pixel selection effect is applied to pixels instead
+		if (filter_id == null && (app.Selection.has_selection() || app.Layers.is_mask_edit(config.layer)) && config.layer.type == 'image') {
+			//layer filter applies to whole layer, so with pixel selection (or on layer mask) effect is applied to pixels instead
 			return this.apply_to_pixels(params, type);
 		}
 		return app.State.do_action(
@@ -68,7 +68,7 @@ class Effects_common_class {
 		var ctx = canvas.getContext('2d');
 		var filter = { name: type, params: params };
 		this.render_pre(ctx, filter, layer);
-		ctx.drawImage(layer.link, 0, 0);
+		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
 		this.render_post(ctx, filter, layer);
 		return app.State.do_action(
 			new app.Actions.Update_layer_image_action(canvas, layer.id)

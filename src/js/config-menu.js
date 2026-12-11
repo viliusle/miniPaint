@@ -405,6 +405,43 @@ const menuDefinition = [
 				divider: true
 			},
 			{
+				name: 'Mask',
+				children: [
+					{
+						name: 'Add Mask',
+						target: 'layer/mask.add'
+					},
+					{
+						name: 'Add Mask: Hide',
+						target: 'layer/mask.add_hidden'
+					},
+					{
+						name: 'Edit Mask',
+						shortcut: '\\',
+						target: 'layer/mask.edit'
+					},
+					{
+						name: 'Disable / Enable Mask',
+						target: 'layer/mask.toggle_enabled'
+					},
+					{
+						name: 'Invert Mask',
+						target: 'layer/mask.invert'
+					},
+					{
+						name: 'Apply Mask',
+						target: 'layer/mask.apply'
+					},
+					{
+						name: 'Delete Mask',
+						target: 'layer/mask.delete'
+					}
+				]
+			},
+			{
+				divider: true
+			},
+			{
 				name: 'Differences Down',
 				target: 'layer/differences.differences'
 			},

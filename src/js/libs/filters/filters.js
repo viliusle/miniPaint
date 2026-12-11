@@ -381,7 +381,9 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 	if (layer_id == null)
 		layer_id = config.layer.id;
 	var layer = app.Layers.get_layer(layer_id);
-	var link = layer.link;
+	//pixels, or gray view of layer mask if mask is edited
+	var link = app.Layers.get_pixel_source(layer);
+	var target = app.Layers.is_mask_edit(layer) ? 'gray' : 'link';
 	var width = layer.width_original;
 	var height = layer.height_original;
 	if (typeof args == 'function')
@@ -415,7 +417,7 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 		await next_task();
 
 		layer = app.Layers.get_layer(layer_id);
-		if (!layer || layer.link !== link) {
+		if (!layer || app.Layers.get_pixel_source(layer) !== link) {
 			alertify.error('Layer was changed while effect was running, effect was not applied.');
 			return;
 		}
@@ -428,7 +430,8 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 		}
 		//changed area is already known, so action does not need to compare pixels again
 		return await app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, layer_id, changed_rect || { x: 0, y: 0, width: 0, height: 0 })
+			new app.Actions.Update_layer_image_action(canvas, layer_id, changed_rect || { x: 0, y: 0, width: 0, height: 0 },
+				{ target: target })
 		);
 	}
 	finally {

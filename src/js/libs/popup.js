@@ -42,6 +42,7 @@
  * - function	function			'custom_function'
  */
 import './../../css/popup.css';
+import config from './../config.js';
 import Base_layers_class from './../core/base-layers.js';
 import Base_gui_class from './../core/base-gui.js';
 import Tools_translate_class from './../modules/tools/translate.js';
@@ -298,6 +299,31 @@ class Dialog_class {
 	}
 
 	/**
+	 * returns active layer rendered for effect preview: layer, or gray view of its mask if mask is edited
+	 *
+	 * @returns {HTMLCanvasElement} with dataset.x, dataset.y offset in document
+	 */
+	get_preview_source() {
+		var layer = config.layer;
+		if (!this.Base_layers.is_mask_edit(layer)) {
+			return this.Base_layers.convert_layer_to_canvas();
+		}
+		var canvas = document.createElement('canvas');
+		canvas.width = Math.max(layer.width, config.WIDTH);
+		canvas.height = Math.max(layer.height, config.HEIGHT);
+		var gray_layer = Object.assign({}, layer, {
+			link: this.Base_layers.get_pixel_source(layer),
+			link_canvas: null,
+			mask: null,
+			filters: [],
+		});
+		this.Base_layers.render_object(canvas.getContext('2d'), gray_layer);
+		canvas.dataset.x = 0;
+		canvas.dataset.y = 0;
+		return canvas;
+	}
+
+	/**
 	 * if pixels are selected, returns original preview image and selection mask in preview coordinates
 	 *
 	 * @param {HTMLCanvasElement} canvas active layer, from Base_layers.convert_layer_to_canvas()
@@ -498,8 +524,8 @@ class Dialog_class {
 
 		//load preview
 		if (this.preview !== false) {
-			//get canvas from layer
-			var canvas = this.Base_layers.convert_layer_to_canvas();
+			//get canvas from layer (gray view of layer mask, if mask is edited)
+			var canvas = this.get_preview_source();
 
 			//draw original image
 			var canvas_left = this.el.querySelector('[data-id="pop_pre"]');

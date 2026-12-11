@@ -83,7 +83,7 @@ class Magic_erase_class extends Base_tools_class {
 		canvas.width = width;
 		canvas.height = height;
 		var ctx = canvas.getContext('2d', { willReadFrequently: true });
-		ctx.drawImage(layer.link, 0, 0);
+		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
 		var pixels = ctx.getImageData(0, 0, width, height).data;
 		var k = (py * width + px) * 4;
 		var color = [pixels[k], pixels[k + 1], pixels[k + 2], pixels[k + 3]];
