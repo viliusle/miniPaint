@@ -198,7 +198,7 @@ class GUI_tools_class {
 			var item = attributes[k];
 
 			var title = k[0].toUpperCase() + k.slice(1);
-			title = title.replace("_", " ");
+			title = title.replace(/_/g, " ");
 
 			if (typeof item == 'object' && typeof item.value == 'boolean' && item.icon) {
 				if (currentButtonGroup == null) {

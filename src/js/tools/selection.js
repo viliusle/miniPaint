@@ -11,8 +11,12 @@ import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 var instance = null;
 
 /**
- * Rectangle selection tool. Selection is stored as document mask (core/base-selection-mask.js),
+ * Rectangle and ellipse selection tool. Selection is stored as document mask (core/base-selection-mask.js),
  * it stays when tool changes.
+ *
+ * Mode: tool attribute, or Shift (add), Alt (subtract), Shift+Alt (intersect) when drag starts.
+ * Shift pressed later during drag makes square/circle.
+ * Also handles selection shortcuts for all tools: Ctrl+A, Ctrl+D, Ctrl+Shift+I, Q (quick mask), M.
  */
 class Selection_class extends Base_tools_class {
 
@@ -32,6 +36,8 @@ class Selection_class extends Base_tools_class {
 		this.name = 'selection';
 		this.drag_from = null;
 		this.drag_rect = null;
+		this.drag_mode = null;
+		this.drag_shift_mode = false;
 
 		//layer handles are not shown while this tool is active
 		var empty = { x: null, y: null, width: null, height: null };
@@ -85,6 +91,15 @@ class Selection_class extends Base_tools_class {
 				e.preventDefault();
 				this.invert_selection();
 			}
+			if (code == 81 && !ctrl && !e.altKey && !e.shiftKey) {
+				//Q
+				e.preventDefault();
+				this.Selection.toggle_quick_mask();
+			}
+			if (code == 77 && !ctrl && !e.altKey && !e.shiftKey) {
+				//M
+				app.GUI.GUI_tools.activate_tool(this.name);
+			}
 		}, false);
 	}
 
@@ -106,11 +121,19 @@ class Selection_class extends Base_tools_class {
 		this.mouseup(event);
 	}
 
+	is_ellipse() {
+		var shape = this.getParams().shape;
+		return (shape && shape.value ? shape.value : shape) == 'Ellipse';
+	}
+
 	mousedown(e) {
 		var mouse = this.get_mouse_info(e);
 		if (this.Base_selection.is_drag == false || mouse.click_valid == false)
 			return;
 
+		var params = this.getParams();
+		this.drag_mode = this.Selection.get_event_mode(e, params.mode ? params.mode.value : null);
+		this.drag_shift_mode = e.shiftKey == true; //shift was used for mode, not for proportions
 		this.drag_from = { x: Math.round(mouse.x), y: Math.round(mouse.y) };
 		this.drag_rect = null;
 	}
@@ -120,32 +143,73 @@ class Selection_class extends Base_tools_class {
 		if (this.drag_from == null || mouse.is_drag == false)
 			return;
 
-		this.drag_rect = Mask.clip_rect(this.drag_from.x, this.drag_from.y,
-			Math.round(mouse.x) - this.drag_from.x, Math.round(mouse.y) - this.drag_from.y,
-			config.WIDTH, config.HEIGHT);
-
-		var path = null;
-		if (this.drag_rect) {
-			path = new Path2D();
-			path.rect(this.drag_rect.x, this.drag_rect.y, this.drag_rect.width, this.drag_rect.height);
+		var width = Math.round(mouse.x) - this.drag_from.x;
+		var height = Math.round(mouse.y) - this.drag_from.y;
+		if (e.shiftKey && !this.drag_shift_mode) {
+			//square or circle
+			var size = Math.max(Math.abs(width), Math.abs(height));
+			width = (width < 0 ? -1 : 1) * size;
+			height = (height < 0 ? -1 : 1) * size;
 		}
-		this.Selection.set_preview(path, Mask.MODE_REPLACE);
+		var rect = { x: this.drag_from.x, y: this.drag_from.y, width: width, height: height };
+		if (rect.width < 0) {
+			rect.x += rect.width;
+			rect.width = -rect.width;
+		}
+		if (rect.height < 0) {
+			rect.y += rect.height;
+			rect.height = -rect.height;
+		}
+		this.drag_rect = rect.width > 0 && rect.height > 0 ? rect : null;
+		this.Selection.set_preview(this.get_path(this.drag_rect), this.drag_mode);
+	}
+
+	/**
+	 * @param {object|null} rect not clipped to document
+	 * @returns {Path2D|null}
+	 */
+	get_path(rect) {
+		if (rect == null) {
+			return null;
+		}
+		var path = new Path2D();
+		if (this.is_ellipse()) {
+			path.ellipse(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width / 2, rect.height / 2,
+				0, 0, Math.PI * 2);
+		}
+		else {
+			var clipped = Mask.clip_rect(rect.x, rect.y, rect.width, rect.height, config.WIDTH, config.HEIGHT);
+			if (clipped == null) {
+				return null;
+			}
+			path.rect(clipped.x, clipped.y, clipped.width, clipped.height);
+		}
+		return path;
 	}
 
 	mouseup(e) {
 		if (this.drag_from == null)
 			return;
 		var rect = this.drag_rect;
+		var mode = this.drag_mode;
 		this.drag_from = null;
 		this.drag_rect = null;
 		this.Selection.set_preview(null);
 
 		if (rect == null) {
-			//click without drag (or outside of document) removes selection
-			this.clear_selection();
+			//click without drag removes selection
+			if (mode == Mask.MODE_REPLACE) {
+				this.clear_selection();
+			}
 			return;
 		}
-		this.Selection.select_rect(rect.x, rect.y, rect.width, rect.height);
+		if (this.is_ellipse()) {
+			var params = this.getParams();
+			this.Selection.select_path(this.get_path(rect), rect, mode, params.anti_aliasing !== false);
+		}
+		else {
+			this.Selection.select_rect(rect.x, rect.y, rect.width, rect.height, mode);
+		}
 	}
 
 	select_all() {

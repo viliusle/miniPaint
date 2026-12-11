@@ -91,8 +91,53 @@ config.TOOLS = [
 	},
 	{
 		name: 'selection',
-		attributes: {},
+		title: 'Rectangle and Ellipse Selection (M)',
+		attributes: {
+			shape: {
+				value: 'Rectangle',
+				values: ['Rectangle', 'Ellipse'],
+			},
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+			anti_aliasing: true,
+		},
 		on_leave: 'on_leave',
+	},
+	{
+		name: 'lasso',
+		title: 'Lasso Selection',
+		attributes: {
+			type: {
+				value: 'Freehand',
+				values: ['Freehand', 'Polygonal'],
+			},
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+			anti_aliasing: true,
+		},
+		on_leave: 'on_leave',
+	},
+	{
+		name: 'magic_wand',
+		title: 'Magic Wand (W)',
+		attributes: {
+			tolerance: {
+				value: 32,
+				min: 0,
+				max: 255,
+			},
+			contiguous: true,
+			sample_all_layers: false,
+			anti_aliasing: true,
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+		},
 	},
 	{
 		name: 'brush',
@@ -127,9 +172,13 @@ config.TOOLS = [
 		name: 'magic_erase',
 		title: 'Magic Eraser Tool',
 		attributes: {
-			power: 15,
+			tolerance: {
+				value: 32,
+				min: 0,
+				max: 255,
+			},
+			contiguous: true,
 			anti_aliasing: true,
-			contiguous: false,
 		},
 	},
 	{
@@ -533,6 +582,6 @@ config.TOOLS = [
 ];
 
 //link to active tool
-config.TOOL = config.TOOLS[2];
+config.TOOL = config.TOOLS.find((tool) => tool.name == 'brush');
 	
 export default config;

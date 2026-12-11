@@ -303,6 +303,8 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
  */
 .sidebar_left .select:after{ background-image: url('images/icons/select.svg'); }
 .sidebar_left .selection:after{ background-image: url('images/icons/selection.svg'); }
+.sidebar_left .lasso:after{ background-image: url('images/icons/lasso.svg'); }
+.sidebar_left .magic_wand:after{ background-image: url('images/icons/magic_wand.svg'); }
 .sidebar_left .brush:after{ background-image: url('images/icons/brush.svg'); }
 .sidebar_left .pencil:after{ background-image: url('images/icons/pencil.svg'); }
 .sidebar_left .pick_color:after{ background-image: url('images/icons/pick_color.svg'); }

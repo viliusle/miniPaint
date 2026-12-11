@@ -413,3 +413,315 @@ export function get_outline_segments(mask) {
 	}
 	return result;
 }
+
+/**
+ * creates mask from pixels that have similar color: maximum difference of R, G, B and A channels <= tolerance.
+ *
+ * @param {Uint8ClampedArray|Uint8Array} pixels RGBA pixels of document (doc_width x doc_height)
+ * @param {int} doc_width
+ * @param {int} doc_height
+ * @param {number[]} color [r, g, b, a] to compare with
+ * @param {int} tolerance 0-255
+ * @param {object|null} [seed] {x, y}: only area connected (4 neighbors) to this pixel. Null: all similar pixels.
+ * @returns {object|null}
+ */
+export function from_color(pixels, doc_width, doc_height, color, tolerance, seed) {
+	var count = doc_width * doc_height;
+	var r = color[0], g = color[1], b = color[2], a = color[3];
+	var t = Math.max(0, tolerance);
+	var matches = (i) => {
+		var k = i * 4;
+		return Math.abs(pixels[k] - r) <= t && Math.abs(pixels[k + 1] - g) <= t
+			&& Math.abs(pixels[k + 2] - b) <= t && Math.abs(pixels[k + 3] - a) <= t;
+	};
+	var mask = create_mask(0, 0, doc_width, doc_height);
+	var data = mask.data;
+
+	if (seed == null) {
+		for (var i = 0; i < count; i++) {
+			if (matches(i)) data[i] = 255;
+		}
+		return trim(mask);
+	}
+
+	var sx = Math.floor(seed.x);
+	var sy = Math.floor(seed.y);
+	if (sx < 0 || sy < 0 || sx >= doc_width || sy >= doc_height || !matches(sy * doc_width + sx)) {
+		return null;
+	}
+	//scanline flood fill: data is 255 for filled pixels
+	var stack = [sx, sy];
+	while (stack.length > 0) {
+		var y = stack.pop();
+		var x = stack.pop();
+		var row = y * doc_width;
+		if (data[row + x] !== 0) continue;
+		var left = x;
+		while (left > 0 && data[row + left - 1] === 0 && matches(row + left - 1)) left--;
+		var right = x;
+		while (right < doc_width - 1 && data[row + right + 1] === 0 && matches(row + right + 1)) right++;
+		data.fill(255, row + left, row + right + 1);
+		for (var ny = y - 1; ny <= y + 1; ny += 2) {
+			if (ny < 0 || ny >= doc_height) continue;
+			var nrow = ny * doc_width;
+			var inside = false;
+			for (var nx = left; nx <= right; nx++) {
+				var ok = data[nrow + nx] === 0 && matches(nrow + nx);
+				if (ok && !inside) {
+					stack.push(nx, ny);
+				}
+				inside = ok;
+			}
+		}
+	}
+	return trim(mask);
+}
+
+/**
+ * area of mask grown by padding on each side, clipped to document
+ *
+ * @returns {object|null} {x, y, width, height}
+ */
+function padded_rect(mask, padding, doc_width, doc_height) {
+	return clip_rect(mask.x - padding, mask.y - padding, mask.width + padding * 2, mask.height + padding * 2,
+		doc_width, doc_height);
+}
+
+/**
+ * box blur of values in place, horizontal and vertical, repeated
+ *
+ * @param {Uint8Array} data
+ * @param {int} width
+ * @param {int} height
+ * @param {int} radius box is radius * 2 + 1 pixels
+ * @param {int} passes 3 passes are close to gaussian blur
+ */
+function box_blur(data, width, height, radius, passes) {
+	var size = radius * 2 + 1;
+	var length = Math.max(width, height);
+	var line = new Uint8Array(length);
+	var run = (offset, step, n) => {
+		for (var i = 0; i < n; i++) line[i] = data[offset + i * step];
+		//values outside are 0
+		var sum = 0;
+		for (var i = 0; i < radius && i < n; i++) sum += line[i];
+		for (var i = 0; i < n; i++) {
+			if (i + radius < n) sum += line[i + radius];
+			if (i - radius - 1 >= 0) sum -= line[i - radius - 1];
+			data[offset + i * step] = Math.round(sum / size);
+		}
+	};
+	for (var pass = 0; pass < passes; pass++) {
+		for (var y = 0; y < height; y++) run(y * width, 1, width);
+		for (var x = 0; x < width; x++) run(x, width, height);
+	}
+}
+
+/**
+ * softens edges of selection (gaussian like blur). Transition is about radius pixels to each side of edge.
+ *
+ * @param {object|null} mask
+ * @param {number} radius
+ * @returns {object|null}
+ */
+export function feather(mask, radius, doc_width, doc_height) {
+	radius = Math.max(0, Math.round(radius));
+	if (mask == null || radius == 0) {
+		return mask;
+	}
+	//3 box blurs with box radius k: sigma^2 = k * (k + 1), sigma = radius / 2
+	var k = Math.max(1, Math.round((Math.sqrt(1 + radius * radius) - 1) / 2));
+	return blur(mask, k, 3, doc_width, doc_height);
+}
+
+/**
+ * box blur of mask, area grows by radius * passes, clipped to document
+ *
+ * @returns {object|null}
+ */
+export function blur(mask, radius, passes, doc_width, doc_height) {
+	if (mask == null || radius < 1) {
+		return mask;
+	}
+	var rect = padded_rect(mask, radius * passes, doc_width, doc_height);
+	if (rect == null) {
+		return null;
+	}
+	var result = crop(mask, rect.x, rect.y, rect.width, rect.height);
+	box_blur(result.data, result.width, result.height, radius, passes);
+	return trim(result);
+}
+
+/**
+ * squared euclidean distance transform, in place (Felzenszwalb & Huttenlocher).
+ * Input: 0 for source pixels, Infinity for others. Output: squared distance to nearest source pixel.
+ *
+ * @param {Float64Array} grid
+ * @param {int} width
+ * @param {int} height
+ */
+function distance_transform(grid, width, height) {
+	var length = Math.max(width, height);
+	var f = new Float64Array(length);
+	var d = new Float64Array(length);
+	var v = new Int32Array(length);
+	var z = new Float64Array(length + 1);
+	var transform_1d = (n) => {
+		var k = 0;
+		v[0] = 0;
+		z[0] = -Infinity;
+		z[1] = Infinity;
+		for (var q = 1; q < n; q++) {
+			if (f[q] === Infinity) continue;
+			if (f[v[k]] === Infinity) {
+				v[k] = q;
+				continue;
+			}
+			var s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+			while (s <= z[k]) {
+				k--;
+				s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+			}
+			k++;
+			v[k] = q;
+			z[k] = s;
+			z[k + 1] = Infinity;
+		}
+		if (f[v[0]] === Infinity) {
+			//no source pixels in this line
+			for (var q = 0; q < n; q++) d[q] = Infinity;
+			return;
+		}
+		k = 0;
+		for (var q = 0; q < n; q++) {
+			while (z[k + 1] < q) k++;
+			var dq = q - v[k];
+			d[q] = dq * dq + f[v[k]];
+		}
+	};
+	for (var x = 0; x < width; x++) {
+		for (var y = 0; y < height; y++) f[y] = grid[y * width + x];
+		transform_1d(height);
+		for (var y = 0; y < height; y++) grid[y * width + x] = d[y];
+	}
+	for (var y = 0; y < height; y++) {
+		var offset = y * width;
+		for (var x = 0; x < width; x++) f[x] = grid[offset + x];
+		transform_1d(width);
+		for (var x = 0; x < width; x++) grid[offset + x] = d[x];
+	}
+}
+
+/**
+ * grows selection by radius pixels (round corners, anti-aliased edge), clipped to document.
+ * Distance is measured from pixels with value >= OUTLINE_THRESHOLD.
+ *
+ * @returns {object|null}
+ */
+export function expand(mask, radius, doc_width, doc_height) {
+	if (mask == null || !(radius > 0)) {
+		return mask;
+	}
+	var rect = padded_rect(mask, Math.ceil(radius) + 1, doc_width, doc_height);
+	if (rect == null) {
+		return null;
+	}
+	var result = crop(mask, rect.x, rect.y, rect.width, rect.height);
+	var data = result.data;
+	var grid = new Float64Array(data.length);
+	for (var i = 0; i < data.length; i++) {
+		grid[i] = data[i] >= OUTLINE_THRESHOLD ? 0 : Infinity;
+	}
+	distance_transform(grid, result.width, result.height);
+	for (var i = 0; i < data.length; i++) {
+		//full inside radius, linear edge 1 px wide
+		var value = Math.round((radius + 1 - Math.sqrt(grid[i])) * 255);
+		if (value > data[i]) {
+			data[i] = value > 255 ? 255 : value;
+		}
+	}
+	return trim(result);
+}
+
+/**
+ * shrinks selection by radius pixels (anti-aliased edge). Area outside of document counts as not selected.
+ *
+ * @returns {object|null}
+ */
+export function contract(mask, radius, doc_width, doc_height) {
+	if (mask == null || !(radius > 0)) {
+		return mask;
+	}
+	//1 px border of not selected pixels around mask
+	var result = crop(mask, mask.x - 1, mask.y - 1, mask.width + 2, mask.height + 2);
+	var width = result.width;
+	var height = result.height;
+	var data = result.data;
+	var grid = new Float64Array(data.length);
+	for (var y = 0; y < height; y++) {
+		for (var x = 0; x < width; x++) {
+			var i = y * width + x;
+			var doc_x = result.x + x;
+			var doc_y = result.y + y;
+			var outside_document = doc_x < 0 || doc_y < 0 || doc_x >= doc_width || doc_y >= doc_height;
+			grid[i] = (data[i] < OUTLINE_THRESHOLD || outside_document) ? 0 : Infinity;
+			if (outside_document) data[i] = 0;
+		}
+	}
+	distance_transform(grid, width, height);
+	for (var i = 0; i < data.length; i++) {
+		if (data[i] === 0) continue;
+		var value = Math.round((Math.sqrt(grid[i]) - radius) * 255);
+		if (value < data[i]) {
+			data[i] = value < 0 ? 0 : value;
+		}
+	}
+	return trim(result);
+}
+
+/**
+ * creates mask from filled path
+ *
+ * @param {Path2D} path in document coordinates
+ * @param {object} bounds {x, y, width, height} area containing path, document coordinates
+ * @param {boolean} [anti_aliasing] default true
+ * @returns {object|null}
+ */
+export function from_path(path, bounds, doc_width, doc_height, anti_aliasing) {
+	var rect = clip_rect(Math.floor(bounds.x) - 1, Math.floor(bounds.y) - 1,
+		Math.ceil(bounds.width) + 3, Math.ceil(bounds.height) + 3, doc_width, doc_height);
+	if (rect == null) {
+		return null;
+	}
+	var canvas = document.createElement('canvas');
+	canvas.width = rect.width;
+	canvas.height = rect.height;
+	var ctx = canvas.getContext('2d', { willReadFrequently: true });
+	ctx.translate(-rect.x, -rect.y);
+	ctx.fillStyle = '#000000';
+	ctx.fill(path, 'nonzero');
+	var mask = from_canvas(canvas, rect.x, rect.y, doc_width, doc_height);
+	if (mask != null && anti_aliasing === false) {
+		var data = mask.data;
+		for (var i = 0; i < data.length; i++) {
+			data[i] = data[i] >= OUTLINE_THRESHOLD ? 255 : 0;
+		}
+		mask = trim(mask);
+	}
+	return mask;
+}
+
+/**
+ * anti-aliasing of hard edged mask (e.g. from_color): softens edge outwards with 3x3 blur, values of mask are
+ * kept (max of mask and blurred mask), so edge of area at document border stays fully selected.
+ *
+ * @returns {object|null}
+ */
+export function soften(mask, doc_width, doc_height) {
+	if (mask == null) {
+		return null;
+	}
+	var result = blur(mask, 1, 1, doc_width, doc_height);
+	merge(result, mask, (a, b) => (a > b ? a : b));
+	return result;
+}

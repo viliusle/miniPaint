@@ -140,6 +140,234 @@ class Base_selection_mask_class {
 	}
 
 	/**
+	 * changes selection to filled path (undoable)
+	 *
+	 * @param {Path2D} path document coordinates
+	 * @param {object} bounds {x, y, width, height} area containing path
+	 * @param {string} [mode]
+	 * @param {boolean} [anti_aliasing] default true
+	 */
+	select_path(path, bounds, mode, anti_aliasing) {
+		return this.apply(Mask.from_path(path, bounds, config.WIDTH, config.HEIGHT, anti_aliasing), mode);
+	}
+
+	/**
+	 * returns selection mode for mouse event of selection tool: Shift adds, Alt subtracts, Shift+Alt intersects,
+	 * otherwise tool's mode attribute.
+	 *
+	 * @param {MouseEvent|TouchEvent} event
+	 * @param {string} [attribute] mode attribute of tool: Replace, Add, Subtract or Intersect
+	 * @returns {string}
+	 */
+	get_event_mode(event, attribute) {
+		if (event && event.shiftKey && event.altKey) return Mask.MODE_INTERSECT;
+		if (event && event.shiftKey) return Mask.MODE_ADD;
+		if (event && event.altKey) return Mask.MODE_SUBTRACT;
+		var mode = String(attribute || Mask.MODE_REPLACE).toLowerCase();
+		if ([Mask.MODE_REPLACE, Mask.MODE_ADD, Mask.MODE_SUBTRACT, Mask.MODE_INTERSECT].includes(mode)) {
+			return mode;
+		}
+		return Mask.MODE_REPLACE;
+	}
+
+	/**
+	 * changes selection with function fn(mask, doc_width, doc_height) -> mask (undoable)
+	 */
+	modify(fn) {
+		if (this.mask == null) {
+			return;
+		}
+		var mask = fn(this.mask, config.WIDTH, config.HEIGHT);
+		if (mask === this.mask) {
+			return;
+		}
+		return app.State.do_action(new app.Actions.Set_selection_mask_action(mask));
+	}
+
+	feather(radius) {
+		return this.modify((mask, w, h) => Mask.feather(mask, radius, w, h));
+	}
+
+	expand(radius) {
+		return this.modify((mask, w, h) => Mask.expand(mask, radius, w, h));
+	}
+
+	contract(radius) {
+		return this.modify((mask, w, h) => Mask.contract(mask, radius, w, h));
+	}
+
+	/**
+	 * returns RGBA pixels of document size: all visible layers, or one layer as it is rendered
+	 *
+	 * @param {object|null} layer null for all layers
+	 * @returns {ImageData}
+	 */
+	get_document_pixels(layer) {
+		var canvas = document.createElement('canvas');
+		canvas.width = config.WIDTH;
+		canvas.height = config.HEIGHT;
+		var ctx = canvas.getContext('2d', { willReadFrequently: true });
+		if (layer == null) {
+			app.Layers.convert_layers_to_canvas(ctx, null, false);
+		}
+		else if (layer.visible !== false && layer.type != null) {
+			app.Layers.render_object(ctx, layer);
+		}
+		return ctx.getImageData(0, 0, canvas.width, canvas.height);
+	}
+
+	/**
+	 * selects pixels of similar color (undoable)
+	 *
+	 * @param {object} options
+	 * @param {number[]} [options.color] [r, g, b, a], default: color of pixel at options.point
+	 * @param {object} [options.point] {x, y} document pixel
+	 * @param {boolean} [options.contiguous] only area connected to options.point
+	 * @param {int} [options.tolerance] 0-255
+	 * @param {boolean} [options.all_layers] sample all visible layers, otherwise active layer
+	 * @param {boolean} [options.anti_aliasing]
+	 * @param {string} [options.mode]
+	 * @returns {object|null} new shape mask (before combining with current selection)
+	 */
+	select_color(options) {
+		var image_data = this.get_document_pixels(options.all_layers ? null : config.layer);
+		var pixels = image_data.data;
+		var color = options.color;
+		var point = options.point;
+		if (point) {
+			point = { x: Math.floor(point.x), y: Math.floor(point.y) };
+			if (point.x < 0 || point.y < 0 || point.x >= config.WIDTH || point.y >= config.HEIGHT) {
+				return null;
+			}
+			if (color == null) {
+				var k = (point.y * config.WIDTH + point.x) * 4;
+				color = [pixels[k], pixels[k + 1], pixels[k + 2], pixels[k + 3]];
+			}
+		}
+		var shape = Mask.from_color(pixels, config.WIDTH, config.HEIGHT, color, options.tolerance || 0,
+			options.contiguous && point ? point : null);
+		if (options.anti_aliasing) {
+			shape = Mask.soften(shape, config.WIDTH, config.HEIGHT);
+		}
+		this.apply(shape, options.mode);
+		return shape;
+	}
+
+	//quick mask: selection edited as image layer
+
+	/**
+	 * @returns {object|null} quick mask layer, if quick mask mode is on
+	 */
+	get_quick_mask_layer() {
+		return config.layers.find((layer) => layer.params && layer.params.quick_mask === true) || null;
+	}
+
+	/**
+	 * enters or leaves quick mask mode (undoable)
+	 */
+	toggle_quick_mask() {
+		if (this.get_quick_mask_layer()) {
+			return this.exit_quick_mask();
+		}
+		return this.enter_quick_mask();
+	}
+
+	/**
+	 * Adds "Quick Mask" image layer on top: not selected area is red (alpha = 255 - selection), shown with
+	 * 50% opacity. Any painting tool or effect can change it: painting masks (deselects), erasing or painting
+	 * white selects. Layers added above it while in quick mask (e.g. brush strokes) are part of the mask.
+	 */
+	enter_quick_mask() {
+		var width = config.WIDTH;
+		var height = config.HEIGHT;
+		var canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		var ctx = canvas.getContext('2d');
+		var image_data = ctx.createImageData(width, height);
+		var pixels = new Uint32Array(image_data.data.buffer);
+		var full = Mask.crop(this.mask, 0, 0, width, height).data;
+		//little endian: 0xAABBGGRR, red
+		for (var i = 0, n = full.length; i < n; i++) {
+			pixels[i] = ((255 - full[i]) << 24 | 0xff) >>> 0;
+		}
+		ctx.putImageData(image_data, 0, 0);
+
+		return app.State.do_action(
+			new app.Actions.Bundle_action('quick_mask', 'Quick Mask', [
+				new app.Actions.Set_selection_mask_action(null),
+				new app.Actions.Insert_layer_action({
+					name: 'Quick Mask',
+					type: 'image',
+					data: canvas,
+					x: 0,
+					y: 0,
+					opacity: 50,
+					params: { quick_mask: true },
+				}, false),
+			])
+		);
+	}
+
+	/**
+	 * returns selection from quick mask layer and visible layers added above it:
+	 * rendered over white, selection = min(R, G, B), so white and transparent are selected, colors are not.
+	 *
+	 * @returns {{mask: object|null, layers: object[]}} layers: quick mask layers to remove
+	 */
+	get_quick_mask_result() {
+		var quick_mask = this.get_quick_mask_layer();
+		if (quick_mask == null) {
+			return null;
+		}
+		var layers = app.Layers.get_sorted_layers().reverse() //bottom to top
+			.filter((layer) => layer === quick_mask || (layer.order > quick_mask.order && layer.id > quick_mask.id));
+
+		var width = config.WIDTH;
+		var height = config.HEIGHT;
+		var canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		var ctx = canvas.getContext('2d', { willReadFrequently: true });
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, width, height);
+		for (var layer of layers) {
+			if (layer.visible === false || layer.type == null) continue;
+			ctx.save();
+			ctx.globalAlpha = layer === quick_mask ? 1 : layer.opacity / 100;
+			ctx.globalCompositeOperation = layer === quick_mask ? 'source-over' : layer.composition;
+			app.Layers.render_object(ctx, layer);
+			ctx.restore();
+		}
+		var pixels = ctx.getImageData(0, 0, width, height).data;
+		var mask = Mask.create_mask(0, 0, width, height);
+		var data = mask.data;
+		for (var i = 0, n = data.length; i < n; i++) {
+			var k = i * 4;
+			var value = pixels[k];
+			if (pixels[k + 1] < value) value = pixels[k + 1];
+			if (pixels[k + 2] < value) value = pixels[k + 2];
+			data[i] = value;
+		}
+		return { mask: Mask.trim(mask), layers: layers };
+	}
+
+	/**
+	 * removes quick mask layers and sets selection from them
+	 */
+	exit_quick_mask() {
+		var result = this.get_quick_mask_result();
+		if (result == null) {
+			return;
+		}
+		var actions = result.layers.map((layer) => new app.Actions.Delete_layer_action(layer.id));
+		actions.push(new app.Actions.Set_selection_mask_action(result.mask));
+		return app.State.do_action(
+			new app.Actions.Bundle_action('quick_mask', 'Exit Quick Mask', actions)
+		);
+	}
+
+	/**
 	 * returns transformation from layer pixels (link canvas) to document coordinates
 	 *
 	 * @param {object} layer

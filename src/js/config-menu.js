@@ -123,10 +123,12 @@ const menuDefinition = [
 				name: 'Paste',
 				shortcut: 'Ctrl+V',
 				target: 'edit/paste.paste'
-			},
-			{
-				divider: true
-			},
+			}
+		]
+	},
+	{
+		name: 'Select',
+		children: [
 			{
 				name: 'Select All',
 				shortcut: 'Ctrl+A',
@@ -141,6 +143,42 @@ const menuDefinition = [
 				name: 'Invert Selection',
 				shortcut: 'Ctrl+Shift+I',
 				target: 'edit/selection.invert'
+			},
+			{
+				divider: true
+			},
+			{
+				name: 'Color Range',
+				ellipsis: true,
+				target: 'edit/selection.color_range'
+			},
+			{
+				name: 'Modify',
+				children: [
+					{
+						name: 'Feather',
+						ellipsis: true,
+						target: 'edit/selection.feather'
+					},
+					{
+						name: 'Expand',
+						ellipsis: true,
+						target: 'edit/selection.expand'
+					},
+					{
+						name: 'Contract',
+						ellipsis: true,
+						target: 'edit/selection.contract'
+					}
+				]
+			},
+			{
+				divider: true
+			},
+			{
+				name: 'Quick Mask',
+				shortcut: 'Q',
+				target: 'edit/selection.quick_mask'
 			}
 		]
 	},
