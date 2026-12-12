@@ -86,7 +86,7 @@ class Select_tool_class extends Base_tools_class {
 			else if (k == "ArrowLeft") {
 				this.move(-1, 0, event);
 			}
-			if (k == "Delete") {
+			if (k == "Delete" && !event.altKey) {
 				if (config.TOOL.name == this.name) {
 					app.State.do_action(
 						new app.Actions.Delete_layer_action(config.layer.id)

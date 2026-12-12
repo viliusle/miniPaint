@@ -22,8 +22,10 @@ class Layer_new_class {
 
 	/**
 	 * copies selected pixels of active image layer to new layer
+	 *
+	 * @param {boolean} cut true to also remove them from active layer
 	 */
-	new_selection() {
+	new_selection(cut) {
 		var mask = this.Selection.get_mask();
 		var layer = config.layer;
 
@@ -59,7 +61,8 @@ class Layer_new_class {
 			data: canvas,
 		};
 		app.State.do_action(
-			new app.Actions.Bundle_action('new_layer', 'New Layer', [
+			new app.Actions.Bundle_action('new_layer', cut === true ? 'Layer via Cut' : 'New Layer', [
+				...(cut === true ? [this.Selection.get_clear_action(layer, 'link')] : []),
 				new app.Actions.Insert_layer_action(params, false),
 				new app.Actions.Set_selection_mask_action(null),
 				new app.Actions.Activate_tool_action('select')

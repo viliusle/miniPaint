@@ -35,6 +35,7 @@ class Base_selection_mask_class {
 
 		this.Mask = Mask; //mask functions, for external code and tests
 		this.mask = null;
+		this.last_mask = null; //last removed selection, for reselect()
 		this.preview = null; //{path: Path2D, mode: string} shape being drawn by tool, not applied yet
 		this.canvas = null;
 		this.ctx = null;
@@ -132,6 +133,24 @@ class Base_selection_mask_class {
 		if (this.mask != null) {
 			return app.State.do_action(new app.Actions.Set_selection_mask_action(null));
 		}
+	}
+
+	/**
+	 * restores last removed selection (undoable)
+	 *
+	 * @returns {Promise|null} null if there is nothing to restore
+	 */
+	reselect() {
+		if (this.mask != null || this.last_mask == null) {
+			return null;
+		}
+		//document could become smaller
+		var area = Mask.from_rect(0, 0, config.WIDTH, config.HEIGHT, config.WIDTH, config.HEIGHT);
+		var mask = Mask.combine(this.last_mask, area, Mask.MODE_INTERSECT);
+		if (mask == null) {
+			return null;
+		}
+		return app.State.do_action(new app.Actions.Set_selection_mask_action(mask));
 	}
 
 	invert() {
@@ -413,6 +432,24 @@ class Base_selection_mask_class {
 		ctx.setTransform(matrix);
 		ctx.drawImage(Mask.to_canvas(this.mask), this.mask.x, this.mask.y);
 		return canvas;
+	}
+
+	/**
+	 * returns action that clears selected pixels of layer. Something must be selected.
+	 *
+	 * @param {object} layer
+	 * @param {string} [target] 'link' to change pixels also when user edits layer mask
+	 * @returns {Update_layer_image_action}
+	 */
+	get_clear_action(layer, target) {
+		var canvas = document.createElement('canvas');
+		canvas.width = layer.width_original;
+		canvas.height = layer.height_original;
+		var ctx = canvas.getContext('2d');
+		ctx.drawImage(target == 'link' ? layer.link : app.Layers.get_pixel_source(layer), 0, 0);
+		ctx.globalCompositeOperation = 'destination-out';
+		ctx.drawImage(this.get_layer_mask(layer), 0, 0);
+		return new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false, target: target });
 	}
 
 	is_integer_translation(matrix) {

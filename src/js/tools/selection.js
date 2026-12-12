@@ -71,7 +71,7 @@ class Selection_class extends Base_tools_class {
 				//escape
 				this.clear_selection();
 			}
-			if (code == 46 && config.TOOL.name == this.name) {
+			if (code == 46 && !e.altKey && config.TOOL.name == this.name) {
 				//delete
 				this.delete_selection();
 			}
@@ -209,23 +209,14 @@ class Selection_class extends Base_tools_class {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
-		var layer_mask = this.Selection.get_layer_mask(layer);
-		if (layer_mask == null) {
+		if (!this.Selection.has_selection()) {
 			alertify.error('Nothing is selected.');
 			return;
 		}
 
-		var canvas = document.createElement('canvas');
-		canvas.width = layer.width_original;
-		canvas.height = layer.height_original;
-		var ctx = canvas.getContext('2d');
-		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
-		ctx.globalCompositeOperation = 'destination-out';
-		ctx.drawImage(layer_mask, 0, 0);
-
 		app.State.do_action(
 			new app.Actions.Bundle_action('delete_selection', 'Delete Selection', [
-				new app.Actions.Update_layer_image_action(canvas, null, null, { selection: false }),
+				this.Selection.get_clear_action(layer),
 			])
 		);
 	}

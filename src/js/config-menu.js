@@ -110,12 +110,23 @@ const menuDefinition = [
 				target: 'layer/new.new_selection'
 			},
 			{
+				name: 'Cut',
+				target: 'edit/copy.cut'
+			},
+			{
 				name: 'Copy to Clipboard',
 				target: 'edit/copy.copy_to_clipboard'
 			},
 			{
 				name: 'Paste',
 				target: 'edit/paste.paste'
+			},
+			{
+				divider: true
+			},
+			{
+				name: 'Fill with Color',
+				target: 'edit/fill.fill'
 			}
 		]
 	},
@@ -129,6 +140,10 @@ const menuDefinition = [
 			{
 				name: 'Deselect',
 				target: 'edit/selection.deselect'
+			},
+			{
+				name: 'Reselect',
+				target: 'edit/selection.reselect'
 			},
 			{
 				name: 'Invert Selection',
@@ -209,6 +224,10 @@ const menuDefinition = [
 			{
 				name: 'Guides',
 				children: [
+					{
+						name: 'Show / Hide',
+						target: 'view/guides.toggle'
+					},
 					{
 						name: 'Insert',
 						ellipsis: true,
@@ -428,6 +447,10 @@ const menuDefinition = [
 				target: 'layer/duplicate.via_copy'
 			},
 			{
+				name: 'Layer via Cut',
+				target: 'layer/duplicate.via_cut'
+			},
+			{
 				name: 'Show / Hide',
 				target: 'layer/visibility.toggle'
 			},
@@ -452,6 +475,14 @@ const menuDefinition = [
 					{
 						name: 'Down',
 						target: 'layer/move.down'
+					},
+					{
+						name: 'To Top',
+						target: 'layer/move.top'
+					},
+					{
+						name: 'To Bottom',
+						target: 'layer/move.bottom'
 					}
 				]
 			},

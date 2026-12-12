@@ -16,6 +16,12 @@ class View_guides_class {
 		this.Helper = new Helper_class();
 	}
 
+	toggle() {
+		config.guides_enabled = !config.guides_enabled;
+		this.Tools_settings.save_setting('guides', config.guides_enabled);
+		config.need_render = true;
+	}
+
 	insert() {
 		var _this = this;
 		var units = this.Tools_settings.get_setting('default_units');

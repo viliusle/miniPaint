@@ -39,7 +39,7 @@ class Magic_wand_class extends Base_tools_class {
 				//escape
 				this.Selection_tool.clear_selection();
 			}
-			if (code == 46) {
+			if (code == 46 && !e.altKey) {
 				//delete
 				this.Selection_tool.delete_selection();
 			}

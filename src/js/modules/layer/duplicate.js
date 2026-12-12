@@ -28,6 +28,13 @@ class Layer_duplicate_class {
 	}
 
 	/**
+	 * Ctrl+Shift+J: moves selected pixels to new layer
+	 */
+	via_cut() {
+		return app.GUI.modules['layer/new'].new_selection(true);
+	}
+
+	/**
 	 * @param {boolean} same_place copy is not moved
 	 */
 	duplicate(same_place) {

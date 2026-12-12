@@ -33,6 +33,9 @@ const CODES = {
 const SYSTEM_KEYS = ['Escape', 'Enter', 'Space', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 	'Home', 'End', 'PageUp', 'PageDown', 'Shift+Tab', 'Ctrl+V'];
 
+//exceptions: tools ignore Delete and Backspace with Alt
+const ALLOWED_KEYS = ['Alt+Delete', 'Alt+Backspace'];
+
 //browser does not send these to page, unless page is in full screen
 const BROWSER_KEYS = ['Ctrl+N', 'Ctrl+T', 'Ctrl+W', 'Ctrl+Shift+N', 'Ctrl+Shift+T', 'Ctrl+Shift+W', 'Ctrl+Tab'];
 
@@ -251,6 +254,9 @@ class Base_shortcuts_class {
 	}
 
 	is_system_key(key) {
+		if (ALLOWED_KEYS.includes(key)) {
+			return false;
+		}
 		return SYSTEM_KEYS.includes(key) || SYSTEM_KEYS.includes(key.split('+').pop());
 	}
 
@@ -301,7 +307,8 @@ class Base_shortcuts_class {
 		var is_dialog = document.querySelector('#popups .popup') != null;
 		var is_input = event.target instanceof Element && (this.Helper.is_input(event.target) || event.target.isContentEditable);
 		if ((is_dialog && !IN_DIALOGS.includes(id)) || (is_input && !IN_INPUTS.includes(id) && !IN_DIALOGS.includes(id))) {
-			if (/^Ctrl\+|^F\d/.test(key) && !TEXT_KEYS.includes(key)) {
+			//AltGr can be sent as Ctrl+Alt, it types characters
+			if (/^Ctrl\+|^F\d/.test(key) && !TEXT_KEYS.includes(key) && !event.getModifierState('AltGraph')) {
 				//browser must not do other thing, like page reload
 				event.preventDefault();
 			}

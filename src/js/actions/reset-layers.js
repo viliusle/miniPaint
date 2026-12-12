@@ -31,6 +31,7 @@ export class Reset_layers_action extends Base_action {
 		//selection belongs to document
 		this.old_selection = app.Selection.get_mask();
 		app.Selection.set_mask(null);
+		app.Selection.last_mask = null;
 
 		if (auto_insert != undefined && auto_insert === true) {
 			const settings = {};

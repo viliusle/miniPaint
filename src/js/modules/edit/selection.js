@@ -26,6 +26,13 @@ class Edit_selection_class {
 		this.Selection.clear_selection();
 	}
 
+	reselect() {
+		if (app.Selection.has_selection()) {
+			return;
+		}
+		return app.Selection.reselect() || alertify.warning('There is no previous selection.');
+	}
+
 	invert() {
 		this.Selection.invert_selection();
 	}

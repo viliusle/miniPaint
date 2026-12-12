@@ -17,6 +17,9 @@ export class Set_selection_mask_action extends Base_action {
 	async do() {
 		super.do();
 		this.old_mask = app.Selection.get_mask();
+		if (this.mask == null && this.old_mask != null) {
+			app.Selection.last_mask = this.old_mask;
+		}
 		app.Selection.set_mask(this.mask);
 		config.need_render = true;
 	}

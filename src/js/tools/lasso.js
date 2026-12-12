@@ -62,7 +62,7 @@ class Lasso_class extends Base_tools_class {
 				e.preventDefault();
 				this.finish();
 			}
-			else if (code == 8 && this.points && this.is_polygonal()) {
+			else if (code == 8 && !e.altKey && this.points && this.is_polygonal()) {
 				//backspace
 				e.preventDefault();
 				this.points.pop();
@@ -73,7 +73,7 @@ class Lasso_class extends Base_tools_class {
 					this.update_preview();
 				}
 			}
-			else if (code == 46) {
+			else if (code == 46 && !e.altKey) {
 				//delete
 				this.Selection_tool.delete_selection();
 			}

@@ -28,6 +28,8 @@ const SKIP = {
 const ALLOWED_ALERTS = {
 	'layer/new.new_selection': ['Empty selection'], //test document has no selection
 	'edit/selection.delete': ['Nothing is selected'], //test document has no selection, see selection.spec.js
+	'edit/copy.cut': ['Nothing is selected'], //same
+	'layer/duplicate.via_cut': ['Empty selection'], //same
 	'edit/selection.feather': ['Nothing is selected'], //same
 	'edit/selection.expand': ['Nothing is selected'],
 	'edit/selection.contract': ['Nothing is selected'],

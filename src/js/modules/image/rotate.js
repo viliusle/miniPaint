@@ -82,6 +82,7 @@ class Image_rotate_class {
 
 	left() {
 		if (config.layer.rotate === null) {
+			alertify.error('Rotate is not supported on this type of object. Convert to raster?');
 			return;
 		}
 		let new_rotate = config.layer.rotate;
@@ -100,6 +101,10 @@ class Image_rotate_class {
 	}
 
 	right() {
+		if (config.layer.rotate === null) {
+			alertify.error('Rotate is not supported on this type of object. Convert to raster?');
+			return;
+		}
 		let new_rotate = config.layer.rotate;
 		new_rotate += 90;
 		if (new_rotate >= 360)
