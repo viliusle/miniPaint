@@ -22,7 +22,7 @@ miniPaint operates directly in the browser. You can create images by pasting fro
 
 ## Features
 
-**Files**: open images, directories, URLs, data URLs, drag and drop, save (PNG, JPG, AVIF, BMP, WEBP, animated GIF, TIFF, JSON (layers data), print.
+**Files**: open images, directories, URLs, data URLs, drag and drop, Photoshop files (PSD open and save, with layers), save (PNG, JPG, AVIF, BMP, WEBP, animated GIF, TIFF, JSON (layers data), print.
 
 **Edit**: undo, cut, copy, paste, selection, paste from the clipboard.
 

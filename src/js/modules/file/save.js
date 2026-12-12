@@ -39,11 +39,15 @@ class File_save_class {
 			JPG: "JPG/JPEG Format",
 			AVIF: "AV1 Image File Format",
 			JSON: "Full layers data",
+			PSD: "Photoshop Document",
 			WEBP: "Weppy File Format",
 			GIF: "Graphics Interchange Format",
 			BMP: "Windows Bitmap",
 			TIFF: "Tag Image File Format",
 		};
+
+		//formats with layers
+		this.LAYERED_TYPES = ['JSON', 'PSD'];
 
 		this.default_extension = 'PNG';
 
@@ -96,7 +100,7 @@ class File_save_class {
 	save(){
 		var types = JSON.parse(JSON.stringify(this.SAVE_TYPES));
 		for(var i in types){
-			if(i != 'JSON'){
+			if(this.LAYERED_TYPES.indexOf(i) == -1){
 				delete types[i];
 			}
 		}
@@ -110,7 +114,9 @@ class File_save_class {
 	 */
 	export(){
 		var types = JSON.parse(JSON.stringify(this.SAVE_TYPES));
-		delete types.JSON;
+		for(var i in this.LAYERED_TYPES){
+			delete types[this.LAYERED_TYPES[i]];
+		}
 
 		this.save_general(types, 'Export');
 	}
@@ -200,6 +206,10 @@ class File_save_class {
 							//detect type from file name
 							params.type = _this.SAVE_TYPES[_this.default_extension];
 							for (var j in _this.SAVE_TYPES) {
+								if (j == 'PSD') {
+									//whole document
+									continue;
+								}
 								if (_this.Helper.strpos(config.layers[i].name.toLowerCase(), '.' + j.toLowerCase()) !== false) {
 									params.type = j;
 									break;
@@ -472,7 +482,7 @@ class File_save_class {
 		else
 			document.getElementById('popup-tr-delay').style.display = 'none';
 
-		if (type == 'JSON' || type == 'GIF')
+		if (type == 'JSON' || type == 'PSD' || type == 'GIF')
 			document.getElementById('popup-tr-layers').style.display = 'none';
 		else
 			document.getElementById('popup-tr-layers').style.display = '';
@@ -541,6 +551,15 @@ class File_save_class {
 					pixels += config.layers[i].width_original * config.layers[i].height_original;
 			}
 		}
+		else if (type == 'PSD') {
+			//PSD contains all layers and image of whole document
+			for (var i in config.layers) {
+				if (config.layers[i].type == 'image')
+					pixels += config.layers[i].width_original * config.layers[i].height_original;
+				else if (config.layers[i].render_function != null)
+					pixels += config.WIDTH * config.HEIGHT;
+			}
+		}
 
 		if (manual !== true && this.is_slow_encoding(type, pixels)) {
 			//slow (AVIF, big images) - encode only on request. Old preview stays, its label shows its settings.
@@ -579,6 +598,10 @@ class File_save_class {
 		var show_result = preview_enabled && lossy;
 		clearTimeout(this.encode_timer);
 		this.encode_timer = setTimeout(function () {
+			if (type == 'PSD') {
+				_this.encode_psd_for_dialog(request_id, quality, layers, pixels);
+				return;
+			}
 			_this.encode_for_dialog(request_id, image_request_id, type, quality, layers, show_result, label);
 		}, manual === true ? 0 : 250);
 	}
@@ -633,6 +656,55 @@ class File_save_class {
 		}).finally(function () {
 			_this.dialog_encodes_running--;
 		});
+	}
+
+	/**
+	 * creates PSD file for save dialog, to show its size
+	 *
+	 * @param {int} request_id file size is shown only for latest request
+	 * @param {number} quality
+	 * @param {string} layers
+	 * @param {int} pixels size of all layers
+	 */
+	encode_psd_for_dialog(request_id, quality, layers, pixels) {
+		var _this = this;
+		if (request_id != this.save_preview_request)
+			return;
+
+		var start = performance.now();
+		var promise = this.encode_psd();
+		this.set_save_cache('PSD', quality, layers, promise);
+
+		this.dialog_encodes_running++;
+		promise.then(function (result) {
+			_this.encode_speed.PSD = (performance.now() - start) / pixels;
+			if (request_id == _this.save_preview_request)
+				_this.update_file_size(result.blob.size);
+		}).catch(function (error) {
+			console.warn(error);
+			if (request_id == _this.save_preview_request)
+				_this.update_file_size('-');
+		}).finally(function () {
+			_this.dialog_encodes_running--;
+		});
+	}
+
+	/**
+	 * creates PSD file with all layers. Encoder is loaded on first use.
+	 *
+	 * @returns {Promise<{blob: Blob, warnings: string[]}>}
+	 */
+	async encode_psd() {
+		config.background_tasks++;
+		try {
+			const { save_psd } = await import(/* webpackChunkName: "psd" */ './../../libs/psd/psd-save.js');
+			//show message first, layers are rendered in main thread
+			await new Promise((resolve) => setTimeout(resolve, 30));
+			return await save_psd(this.Tools_settings.get_setting('resolution'));
+		}
+		finally {
+			config.background_tasks--;
+		}
 	}
 
 	/**
@@ -850,6 +922,10 @@ class File_save_class {
 
 		//detect type from file name
 		for(var i in this.SAVE_TYPES) {
+			if (autoname === true && i == 'PSD') {
+				//name is from layer, only this layer is saved
+				continue;
+			}
 			if (this.Helper.strpos(fname, '.' + i.toLowerCase()) !== false) {
 				type = i;
 			}
@@ -906,6 +982,26 @@ class File_save_class {
 			var blob = new Blob([data_json], {type: "text/plain"});
 			//var data = window.URL.createObjectURL(blob); //html5
 			filesaver.saveAs(blob, fname);
+		}
+		else if (type == 'PSD') {
+			//psd - Photoshop file with layers
+			if (this.Helper.strpos(fname, '.psd') == false)
+				fname = fname + ".psd";
+
+			var psd_notice = alertify.message('Saving PSD file...', 0);
+			var psd_promise = this.get_save_cache(type, quality, user_response.layers) || this.encode_psd();
+			psd_promise.then(function (result) {
+				psd_notice.dismiss();
+				filesaver.saveAs(result.blob, fname);
+				if (result.warnings.length > 0) {
+					alertify.warning('PSD file does not support everything: ' + result.warnings.join(', ')
+						+ '. Use JSON format to keep all data.', 15);
+				}
+			}).catch((error) => {
+				psd_notice.dismiss();
+				console.warn(error);
+				alertify.error('PSD file could not be saved. ' + this.Helper.escapeHtml(String(error.message)));
+			});
 		}
 		else if (type == 'GIF') {
 			//gif

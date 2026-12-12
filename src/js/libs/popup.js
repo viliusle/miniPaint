@@ -603,9 +603,10 @@ class Dialog_class {
 						html += '</select></td>';
 					}
 					else {
-						//radio
+						//radio, values with description are always one per line
+						var is_list = parameter.values.length > 2 || parameter.values.some((value) => String(value).includes(' - '));
 						html += '<td class="radios" colspan="2">';
-						if (parameter.values.length > 2)
+						if (is_list)
 							html += '<div class="group" id="popup-group-' + this.parameters[i].name + '">';
 						var k = 0;
 						for (var j in parameter.values) {
@@ -626,11 +627,11 @@ class Dialog_class {
 								+ parameter.values[j] + '">';
 							html += '<label class="trn" for="pop_data_' + parameter.name + "_poptmp" + j + '">' + title
 								+ '</label>';
-							if (parameter.values.length > 2)
+							if (is_list)
 								html += '<br />';
 							k++;
 						}
-						if (parameter.values.length > 2)
+						if (is_list)
 							html += '</div>';
 						html += '</td>';
 					}

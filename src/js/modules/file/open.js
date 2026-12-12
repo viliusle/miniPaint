@@ -13,6 +13,8 @@ import semver_compare from './../../../../node_modules/semver-compare/';
 
 var instance = null;
 
+const PSD_EXTENSION = /\.(psd|psb)$/i;
+
 /** 
  * manages files / open
  * 
@@ -263,12 +265,12 @@ class File_open_class {
 		var _this = this;
 		var files = e.target.files;
 
-		var auto_increment = this.Base_layers.auto_increment;
-
 		if (files == undefined) {
 			//drag and drop
 			files = e.dataTransfer.files;
 		}
+		//list of dropped files is available only during event
+		files = [...files];
 
 		//sort
 		var orders = [];
@@ -292,6 +294,18 @@ class File_open_class {
 				}
 			}
 		}
+
+		//PSD replaces document, so it is opened before other files
+		var psd_files = files.filter((file) => this.is_psd(file));
+		if (psd_files.length > 0) {
+			files = files.filter((file) => !this.is_psd(file));
+			if (psd_files.length > 1) {
+				alertify.error('Only one PSD file can be opened at the same time.');
+			}
+			await this.open_psd(await psd_files[0].arrayBuffer());
+		}
+
+		var auto_increment = this.Base_layers.auto_increment;
 
 		for (var i = 0, f; i < files.length; i++) {
 			f = files[i];
@@ -366,6 +380,11 @@ class File_open_class {
 				var FR = new FileReader();
 				FR.file = file;
 
+				if (_this.is_psd(file)) {
+					//can not be added as layer
+					return;
+				}
+
 				FR.onload = function (event) {
 					if (this.file.type.match('image.*')
 						//below is fix for firefox, it has empty type
@@ -403,6 +422,40 @@ class File_open_class {
 		}
 	}
 	
+	/**
+	 * @param {File} file
+	 * @returns {boolean} true if it is Photoshop file. Browsers also give it type "image/...".
+	 */
+	is_psd(file) {
+		return PSD_EXTENSION.test(file.name) || /photoshop|[/.-]psd$/i.test(file.type);
+	}
+
+	/**
+	 * opens Photoshop file (PSD, PSB), it replaces current document
+	 *
+	 * @param {ArrayBuffer} buffer
+	 */
+	async open_psd(buffer) {
+		var notice = alertify.message('Opening PSD file...', 0);
+		config.background_tasks++;
+		try {
+			const { open_psd } = await import(/* webpackChunkName: "psd" */ './../../libs/psd/psd-open.js');
+			const { document, warnings } = await open_psd(buffer);
+			await this.load_document(document, 'open_psd_file', 'Open PSD File');
+			if (warnings.length > 0) {
+				alertify.warning('Some parts of this PSD file can look different: ' + warnings.join(', ') + '.', 15);
+			}
+		}
+		catch (error) {
+			console.warn(error);
+			alertify.error('PSD file could not be opened. ' + this.Helper.escapeHtml(String(error.message)));
+		}
+		finally {
+			notice.dismiss();
+			config.background_tasks--;
+		}
+	}
+
 	open_template_test(){
 		var _this = this;
 
@@ -464,6 +517,19 @@ class File_open_class {
 			return;
 
 		var layer_name = url.replace(/^.*[\\\/]/, '');
+
+		if (PSD_EXTENSION.test(url.replace(/[?#].*$/, ''))) {
+			window.fetch(url).then(function(response) {
+				if (!response.ok)
+					throw new Error(response.status);
+				return response.arrayBuffer();
+			}).then(function(buffer) {
+				return _this.open_psd(buffer);
+			}).catch(function(ex) {
+				alertify.error('Sorry, image could not be loaded.');
+			});
+			return;
+		}
 
 		var img = new Image();
 		img.crossOrigin = "Anonymous";
@@ -609,6 +675,17 @@ class File_open_class {
 			}
 		}
 
+		await this.load_document(json, 'open_json_file', 'Open JSON File');
+	}
+
+	/**
+	 * replaces current document
+	 *
+	 * @param {object} json content of JSON file of current version. Images and masks can also be canvases.
+	 * @param {string} action_id
+	 * @param {string} action_name
+	 */
+	async load_document(json, action_id, action_name) {
 		const actions = [];
 
 		//reset zoom
@@ -675,7 +752,7 @@ class File_open_class {
 			new app.Actions.Prepare_canvas_action('do')
 		);
 		await app.State.do_action(
-			new app.Actions.Bundle_action('open_json_file', 'Open JSON File', actions)
+			new app.Actions.Bundle_action(action_id, action_name, actions)
 		);
 	}
 

@@ -38,7 +38,6 @@ var workers = null; //[{worker, pending}]
 var workers_failed = false;
 var request_id = 0;
 var requests = {}; //id -> {resolve, reject}
-var running = 0; //filters applied to layers that are not finished yet
 
 class Worker_failure extends Error {}
 
@@ -402,8 +401,7 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 		range = { top: selection.rect.y, bottom: selection.rect.y + selection.rect.height };
 	}
 
-	running++;
-	config.background_tasks = running;
+	config.background_tasks++;
 	var message = null;
 	var message_timer = setTimeout(function () {
 		message = alertify.message('Applying effect...', 0);
@@ -435,8 +433,7 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 		);
 	}
 	finally {
-		running--;
-		config.background_tasks = running;
+		config.background_tasks--;
 		clearTimeout(message_timer);
 		if (message != null)
 			message.dismiss();

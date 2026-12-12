@@ -83,6 +83,30 @@ function load_font_family({ family, variants }, successCallback) {
 }
 
 /**
+ * loads font, if it is not loaded yet
+ *
+ * @param {string} family
+ * @param {int} timeout ms
+ * @returns {Promise<boolean>} true if font can be used
+ */
+export function wait_font(family, timeout) {
+	if (fontLoadMap.get(family) === true) {
+		return Promise.resolve(true);
+	}
+	const variants = config.user_fonts[family] ? config.user_fonts[family].variants : undefined;
+	load_font_family({ family, variants });
+	const loadPromise = fontLoadPromiseMap.get(family);
+	if (!loadPromise) {
+		// Failed before
+		return Promise.resolve(false);
+	}
+	return Promise.race([
+		loadPromise.then(() => true, () => false),
+		new Promise((resolve) => setTimeout(() => resolve(false), timeout)),
+	]);
+}
+
+/**
  * The canvas's native font metrics implementation doesn't really give us enough information...
  */
 const kerningTestCanvas = document.createElement('canvas');
