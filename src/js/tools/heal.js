@@ -53,47 +53,38 @@ class Heal_class extends Remove_class {
 		alertify.success('Source coordinates saved.');
 	}
 
-	mousedown(e) {
-		this.started = false;
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false) {
-			return;
-		}
+	stroke_start(e, point, input) {
 		this.offset = null;
 		this.bounds = null;
 		if (this.is_sampled()) {
 			if (e.altKey) {
 				this.set_source();
-				return;
+				return false;
 			}
 			if (this.source == null || this.source.layer_id != config.layer.id) {
 				alertify.error('Source is empty, use Alt + click or right click on image to save source position.');
-				return;
+				return false;
 			}
 			if (!this.busy) {
 				//each stroke starts from source position
 				var position = app.Selection.get_layer_matrix(config.layer).invertSelf()
-					.transformPoint(new DOMPoint(mouse.x, mouse.y));
+					.transformPoint(new DOMPoint(config.mouse.x, config.mouse.y));
 				this.offset = {
 					x: Math.round(this.source.x - position.x),
 					y: Math.round(this.source.y - position.y),
 				};
 			}
 		}
-		super.mousedown(e);
+		return super.stroke_start(e, point, input);
 	}
 
-	draw_mask(mouse, type) {
-		super.draw_mask(mouse, type);
+	draw_mask(points) {
+		super.draw_mask(points);
 
-		//painted area, with previous position
-		var radius = this.getParams().size / 2 + 2;
+		//painted area
 		var inverse = this.mask_matrix.inverse();
-		var points = [[mouse.x, mouse.y]];
-		if (type == 'move' && mouse.last_x !== false && mouse.last_y !== false) {
-			points.push([mouse.last_x, mouse.last_y]);
-		}
-		for (var [x, y] of points) {
+		for (var { x, y, size } of points) {
+			var radius = size / 2 + 2;
 			for (var [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
 				var point = inverse.transformPoint(new DOMPoint(x + dx * radius, y + dy * radius));
 				var b = this.bounds = this.bounds || { left: point.x, top: point.y, right: point.x, bottom: point.y };

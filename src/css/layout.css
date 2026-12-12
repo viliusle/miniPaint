@@ -647,6 +647,7 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	display: flex;
 	justify-content: center;
 	align-items: center;
+	touch-action: none;
 }
 .middle_area.has-ruler .main_wrapper{
 	top: 20px;

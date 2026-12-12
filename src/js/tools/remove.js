@@ -1,7 +1,7 @@
 import app from './../app.js';
 import config from './../config.js';
-import Base_tools_class from './../core/base-tools.js';
-import Base_layers_class from './../core/base-layers.js';
+import Base_brush_class from './../core/base-brush.js';
+import {add_capsule} from './../libs/brush-engine.js';
 import {inpaint_canvas} from './../libs/inpaint/inpaint.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
@@ -9,11 +9,10 @@ import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
  * Remove tool: paint over an object, on release the painted area is filled with content
  * from its surroundings (PatchMatch inpainting, see libs/inpaint).
  */
-class Remove_class extends Base_tools_class {
+class Remove_class extends Base_brush_class {
 
 	constructor(ctx) {
 		super();
-		this.Base_layers = new Base_layers_class();
 		this.ctx = ctx;
 		this.name = 'remove';
 		this.title = 'Remove Tool';
@@ -22,38 +21,19 @@ class Remove_class extends Base_tools_class {
 		this.mask_ctx = null;
 		this.mask_layer = null;
 		this.mask_matrix = null;
+		this.last_point = null;
 		this.started = false;
 		this.busy = false;
 	}
 
-	load() {
-		this.default_events();
-	}
-
-	default_dragMove(event, is_touch) {
-		if (config.TOOL.name != this.name)
-			return;
-		this.mousemove(event, is_touch);
-
-		//mouse cursor
-		var mouse = this.get_mouse_info(event);
-		var params = this.getParams();
-		this.show_mouse_cursor(mouse.x, mouse.y, params.size, 'circle');
-	}
-
-	mousedown(e) {
-		this.started = false;
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false) {
-			return;
-		}
+	stroke_start(e, point, input) {
 		if (this.busy) {
 			alertify.error('Please wait, previous change is still processing.');
-			return;
+			return false;
 		}
 		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
+			return false;
 		}
 		this.started = true;
 
@@ -68,47 +48,30 @@ class Remove_class extends Base_tools_class {
 		this.mask_matrix = app.Selection.get_layer_matrix(layer);
 		this.mask_ctx.setTransform(this.mask_matrix.inverse());
 
-		this.draw_mask(mouse, 'click');
+		this.last_point = point;
+		this.draw_mask([point]);
 		config.need_render = true;
 	}
 
-	mousemove(e, is_touch) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.is_drag == false || mouse.click_valid == false || this.started == false) {
-			return;
-		}
-		this.draw_mask(mouse, 'move');
+	stroke_move(e, points) {
+		this.draw_mask(points);
 		config.need_render = true;
 	}
 
-	mouseup(e) {
-		if (this.started == false) {
-			return;
-		}
+	stroke_end() {
 		this.started = false;
 		this.apply();
 	}
 
-	draw_mask(mouse, type) {
+	draw_mask(points) {
 		var ctx = this.mask_ctx;
-		var size = this.getParams().size;
-		var x = mouse.x;
-		var y = mouse.y;
-
 		ctx.fillStyle = '#ff0000';
-		ctx.strokeStyle = '#ff0000';
 		ctx.beginPath();
-		ctx.arc(x, y, size / 2, 0, Math.PI * 2, true);
-		ctx.fill();
-
-		if (type == 'move' && mouse.last_x !== false && mouse.last_y !== false) {
-			ctx.lineWidth = size;
-			ctx.lineCap = 'round';
-			ctx.beginPath();
-			ctx.moveTo(mouse.last_x, mouse.last_y);
-			ctx.lineTo(x, y);
-			ctx.stroke();
+		for (var point of points) {
+			add_capsule(ctx, this.last_point, point);
+			this.last_point = point;
 		}
+		ctx.fill();
 	}
 
 	render_overlay(ctx) {

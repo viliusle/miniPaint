@@ -201,12 +201,12 @@ test('smudge carries color', async ({ page }) => {
 	expect(report.errors).toEqual([]);
 });
 
-for (const name of ['dodge_burn', 'smudge', 'heal']) {
+for (const name of ['dodge_burn', 'smudge', 'heal', 'blur', 'sharpen', 'desaturate']) {
 	test('rotated and resized layer: ' + name, async ({ page }) => {
 		const report = await setup(page, "for (var x = 0; x < 300; x += 4) { ctx.fillStyle = 'hsl(' + x + ', 60%, 40%)'; ctx.fillRect(x, 0, 4, 200); }"
 			+ "ctx.fillStyle = '#ffffff'; ctx.fillRect(145, 95, 10, 10);");
 		await page.evaluate(() => Object.assign(window.AppConfig.layer, { x: 40, y: 60, width: 200, height: 80, rotate: 30 }));
-		const before = await activate(page, name, { size: 20 });
+		const before = await activate(page, name, name == 'blur' ? { size: 20, strength: 5 } : { size: 20 });
 		const old = await read_layer(page);
 		//in direction of layer rotation, through its center (140, 100)
 		const cos = Math.cos(Math.PI / 6), sin = Math.sin(Math.PI / 6);
@@ -215,8 +215,8 @@ for (const name of ['dodge_burn', 'smudge', 'heal']) {
 		//center line of image: document distance 50 is 75 px of image. Radius of brush is 25 px vertically.
 		const is_changed = (x, y) => JSON.stringify(old(x, y)) != JSON.stringify(pixel(x, y));
 		const count = (y) => [...Array(100).keys()].filter((i) => is_changed(100 + i, y)).length;
-		expect(count(100), 'changed on the line').toBeGreaterThan(name == 'heal' ? 5 : 50);
-		if (name != 'dodge_burn') expect(is_changed(150, 100), 'center').toBe(true); //white does not change
+		expect(count(100), 'changed on the line').toBeGreaterThan({ heal: 5, sharpen: 15 }[name] || 50); //sharpen changes only edges
+		if (['smudge', 'heal'].includes(name)) expect(is_changed(150, 100), 'center').toBe(true); //others do not change white
 		if (name == 'heal') expect(Math.min(...pixel(150, 100).slice(0, 3)), 'white spot is removed').toBeLessThan(120);
 		expect(count(50)).toBe(0);
 		expect(count(150)).toBe(0);

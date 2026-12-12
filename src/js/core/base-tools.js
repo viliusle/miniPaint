@@ -27,7 +27,6 @@ class Base_tools_class {
 		this.mouse_click_valid = false;
 		this.speed_average = 0;
 		this.save_mouse = save_mouse;
-		this.is_touch = false;
 		this.shape_mouse_click = {x: null, y: null};
 
 		this.prepare();
@@ -71,40 +70,31 @@ class Base_tools_class {
 	events() {
 		var _this = this;
 		
-		//collect mouse info
-		document.addEventListener('mousedown', function (event) {
-			if(_this.is_touch == true)
-				return;
-
-			_this.dragStart(event);
+		//Pointer Events: mouse, pen and touch. They come before mouse and touch events, so position is always saved before
+		//tools use it. Other fingers are ignored.
+		document.addEventListener('pointerdown', function (event) {
+			if (event.isPrimary)
+				_this.dragStart(event);
 		});
-		document.addEventListener('mousemove', function (event) {
-			if(_this.is_touch == true)
-				return;
-
-			_this.dragMove(event);
+		document.addEventListener('pointermove', function (event) {
+			if (event.isPrimary)
+				_this.dragMove(event);
 		});
-		document.addEventListener('mouseup', function (event) {
-			if(_this.is_touch == true)
-				return;
-
-			_this.dragEnd(event);
+		document.addEventListener('pointerup', function (event) {
+			if (event.isPrimary)
+				_this.dragEnd(event);
+		});
+		document.addEventListener('pointercancel', function (event) {
+			if (event.isPrimary)
+				_this.dragEnd(event);
 		});
 
-		// collect touch info
-		document.addEventListener('touchstart', function (event) {
-			_this.is_touch = true;
-			_this.dragStart(event);
-		});
+		//no page scroll while painting with finger, for browsers without touch-action
 		document.addEventListener('touchmove', function (event) {
-			_this.dragMove(event);
 			if (event.target.id === "canvas_minipaint" && !$('.scroll').has($(event.target)).length)
 				event.preventDefault();
 		}, {passive: false});
-		document.addEventListener('touchend', function (event) {
-			_this.dragEnd(event);
-		});
-		
+
 		//on resize
 		window.addEventListener('resize', function (event) {
 			_this.prepare();
@@ -134,8 +124,8 @@ class Base_tools_class {
 			this.mouse_valid = true;
 		}
 
-		if (eventType === 'mousedown' || eventType === 'touchstart') {
-			if ((event.target.id != 'canvas_minipaint' && event.target.id != 'main_wrapper') || (event.which != 1 && eventType !== 'touchstart')) {
+		if (eventType === 'pointerdown') {
+			if ((event.target.id != 'canvas_minipaint' && event.target.id != 'main_wrapper') || event.button !== 0) {
 				this.mouse_click_valid = false;
 			}
 			else {
@@ -144,9 +134,9 @@ class Base_tools_class {
 			this.mouse_valid = true;
 		}
 
-		if (event.changedTouches) {
-			//using touch events
-			event = event.changedTouches[0];
+		if (event.pointerType == 'mouse') {
+			//whole pixels, same as in mouse events
+			event = { pageX: Math.floor(event.pageX), pageY: Math.floor(event.pageY) };
 		}
 
 		var mouse_coords = this.get_mouse_coordinates_from_event(event);
@@ -175,7 +165,7 @@ class Base_tools_class {
 			speed_average: this.speed_average,
 		};
 
-		if (eventType === 'mousemove' || eventType === 'touchmove') {
+		if (eventType === 'pointermove') {
 			//save last pos
 			this.mouse_move_last[0] = mouse_x;
 			this.mouse_move_last[1] = mouse_y;

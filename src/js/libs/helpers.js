@@ -510,45 +510,6 @@ class Helper_class {
 		canvas.getContext("2d").drawImage(tmp, -offset_x, -offset_y);
 	}
 
-	image_round(ctx_main, mouse_x, mouse_y, size_w, size_h, img_data, anti_aliasing = false) {
-		//create tmp canvas
-		var canvasTmp = document.createElement('canvas');
-		canvasTmp.width = size_w;
-		canvasTmp.height = size_h;
-
-		var size_half_w = Math.round(size_w / 2);
-		var size_half_h = Math.round(size_h / 2);
-		var ctx = canvasTmp.getContext("2d");
-		var width = canvasTmp.width;
-		var height = canvasTmp.height;
-		var xx = mouse_x - size_half_w;
-		var yy = mouse_y - size_half_h;
-
-		ctx.clearRect(0, 0, width, height);
-		ctx.save();
-		//draw main data
-		ctx.putImageData(img_data, 0, 0);
-		ctx.globalCompositeOperation = 'destination-in';
-
-		//create form
-		var gradient = ctx.createRadialGradient(size_half_w, size_half_h, 0, size_half_w, size_half_h, size_half_w);
-		gradient.addColorStop(0, '#ffffff');
-		if (anti_aliasing == true)
-			gradient.addColorStop(0.8, '#ffffff');
-		else
-			gradient.addColorStop(0.99, '#ffffff');
-		gradient.addColorStop(1, 'rgba(255,255,255,0');
-		ctx.fillStyle = gradient;
-
-		ctx.beginPath();
-		ctx.ellipse(size_half_w, size_half_h, size_w * 2, size_h * 2, 0, 0, 2 * Math.PI);
-		ctx.fill();
-		ctx_main.drawImage(canvasTmp, 0, 0, size_w, size_h, xx, yy, size_w, size_h);
-		//reset
-		ctx.restore();
-		ctx.clearRect(0, 0, width, height);
-	}
-	
 	is_input(element) {
 		if (!element) {
 			return false;

@@ -11,16 +11,16 @@ class Smudge_class extends Base_pixel_brush_class {
 		this.spacing = 0.05;
 	}
 
-	start_stroke(e, stroke) {
-		var params = stroke.params;
-		//"strength" of color is left after each 5% of brush size, so trail has the same shape for any size. Brush also takes
-		//color that it just painted, so trail is much longer: at 50% color fades to half after about 0.7 of brush size.
-		var keep = Math.pow(params.strength / 100, stroke.spacing / (Math.max(1, params.size) * this.spacing));
-		stroke.smudge = new Smudge(stroke.rx, stroke.ry, params.hardness / 100, keep);
+	init_stroke(e, stroke) {
+		stroke.smudge = new Smudge(stroke.max_rx, stroke.max_ry, stroke.params.hardness / 100, 0);
 	}
 
 	paint(pixels, rect, dabs, stroke) {
 		for (var dab of dabs) {
+			//"strength" of color is left after each 5% of brush size, so trail has the same shape for any size. Brush also
+			//takes color that it just painted, so trail is much longer: at 50% color fades to half after about 0.7 of
+			//brush size.
+			dab.keep = Math.pow(stroke.params.strength / 100, dab.distance / (Math.max(1, dab.size) * this.spacing));
 			stroke.smudge.apply(pixels, rect, dab);
 		}
 	}

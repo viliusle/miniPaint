@@ -81,6 +81,21 @@ config.FONTS = [
 ];
 //no-translate END
 
+//brush presets, attributes that are missing are not changed
+config.BRUSH_PRESETS = {
+	'Hard Round': { hardness: 100, spacing: 10, smoothing: 10, pressure: false },
+	'Soft Round': { hardness: 0, spacing: 10, smoothing: 10, pressure: false },
+	'Ink Pen': { hardness: 100, spacing: 10, smoothing: 40, pressure: true },
+	'Soft Pen': { hardness: 30, spacing: 10, smoothing: 20, pressure: true },
+	'Dotted Line': { hardness: 100, spacing: 200, smoothing: 30, pressure: false },
+};
+config.user_brush_presets = {}; //saved by user, see core/brush-presets.js
+
+function get_brush_preset_names() {
+	return ['Custom', ...Object.keys(config.BRUSH_PRESETS), ...Object.keys(config.user_brush_presets),
+		'[Save Preset...]', '[Delete Preset...]'];
+}
+
 config.TOOLS = [
 	{
 		name: 'select',
@@ -141,8 +156,28 @@ config.TOOLS = [
 	},
 	{
 		name: 'brush',
+		on_update: 'on_params_update',
 		attributes: {
+			preset: {
+				value: 'Custom',
+				values: get_brush_preset_names,
+			},
 			size: 4,
+			hardness: {
+				value: 100,
+				min: 0,
+				max: 100,
+			},
+			spacing: {
+				value: 10,
+				min: 1,
+				max: 500,
+			},
+			smoothing: {
+				value: 10,
+				min: 0,
+				max: 100,
+			},
 			pressure: false,
 		},
 	},
@@ -150,6 +185,11 @@ config.TOOLS = [
 		name: 'pencil',
 		attributes: {
 			size: 1,
+			smoothing: {
+				value: 0,
+				min: 0,
+				max: 100,
+			},
 			pressure: false,
 		},
 	},
@@ -163,9 +203,28 @@ config.TOOLS = [
 		name: 'erase',
 		on_update: 'on_params_update',
 		attributes: {
+			preset: {
+				value: 'Custom',
+				values: get_brush_preset_names,
+			},
 			size: 30,
+			hardness: {
+				value: 100,
+				min: 0,
+				max: 100,
+			},
+			spacing: {
+				value: 10,
+				min: 1,
+				max: 500,
+			},
+			smoothing: {
+				value: 0,
+				min: 0,
+				max: 100,
+			},
 			circle: true,
-			strict: true,
+			pressure: false,
 		},
 	},
 	{
@@ -507,7 +566,12 @@ config.TOOLS = [
 		name: 'clone',
 		attributes: {
 			size: 30,
-			anti_aliasing: true,
+			hardness: {
+				value: 30,
+				min: 0,
+				max: 100,
+			},
+			pressure: false,
 			source_layer: {
 				value: 'Current',
 				values: ['Current', 'Previous'],
@@ -519,6 +583,7 @@ config.TOOLS = [
 		title: 'Remove Tool',
 		attributes: {
 			size: 40,
+			pressure: false,
 		},
 	},
 	{
@@ -526,6 +591,7 @@ config.TOOLS = [
 		title: 'Healing Brush Tool',
 		attributes: {
 			size: 30,
+			pressure: false,
 			source: {
 				value: 'Automatic',
 				values: ['Automatic', 'Sampled'],
@@ -559,13 +625,34 @@ config.TOOLS = [
 		name: 'blur',
 		attributes: {
 			size: 30,
-			strength: 1,
+			hardness: {
+				value: 50,
+				min: 0,
+				max: 100,
+			},
+			strength: {
+				value: 1,
+				min: 1,
+				max: 150,
+			},
+			pressure: false,
 		},
 	},
 	{
 		name: 'sharpen',
 		attributes: {
 			size: 30,
+			hardness: {
+				value: 50,
+				min: 0,
+				max: 100,
+			},
+			strength: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
+			pressure: false,
 		},
 	},
 	{
@@ -583,6 +670,7 @@ config.TOOLS = [
 				min: 1,
 				max: 100,
 			},
+			pressure: false,
 		},
 	},
 	{
@@ -608,13 +696,19 @@ config.TOOLS = [
 				min: 1,
 				max: 100,
 			},
+			pressure: false,
 		},
 	},
 	{
 		name: 'desaturate',
 		attributes: {
 			size: 50,
-			anti_aliasing: true,
+			hardness: {
+				value: 80,
+				min: 0,
+				max: 100,
+			},
+			pressure: false,
 		},
 	},
 	{

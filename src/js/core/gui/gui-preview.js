@@ -229,6 +229,20 @@ class GUI_preview_class {
 		}, false);
 		window.addEventListener('blur', stop_pan, false);
 
+		//pointer events come before mouse events, brushes and mouse position use them
+		window.addEventListener('pointerdown', (e) => {
+			if (this.space_pressed && e.button === 0 && e.target.closest != undefined && e.target.closest('#main_wrapper')) {
+				e.stopPropagation();
+			}
+		}, true);
+		for (var type of ['pointermove', 'pointerup']) {
+			window.addEventListener(type, (e) => {
+				if (this.pan_data != null) {
+					e.stopPropagation();
+				}
+			}, true);
+		}
+
 		window.addEventListener('mousedown', (e) => {
 			if (this.space_pressed == false || e.button !== 0) {
 				return;

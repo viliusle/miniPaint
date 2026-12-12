@@ -127,9 +127,9 @@ class GUI_tools_class {
 	 */
 	get_saved_attributes() {
 		return {
-			brush: ['size'],
-			pencil: ['size'],
-			erase: ['size'],
+			brush: ['size', 'hardness', 'spacing', 'smoothing'],
+			pencil: ['size', 'smoothing'],
+			erase: ['size', 'hardness', 'spacing', 'smoothing'],
 		};
 	}
 
@@ -142,7 +142,10 @@ class GUI_tools_class {
 				continue;
 			for (var key of keys) {
 				var value = parseFloat(this.Helper.getCookie(tool.name + '_' + key));
-				if (isNaN(value) || value <= 0 || tool.attributes[key] === undefined)
+				var attribute = tool.attributes[key];
+				if (isNaN(value) || attribute === undefined)
+					continue;
+				if (typeof attribute === 'object' ? value < attribute.min || value > attribute.max : value <= 0)
 					continue;
 				if (typeof tool.attributes[key] === 'object') {
 					tool.attributes[key].value = value;

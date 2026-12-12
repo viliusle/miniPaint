@@ -35,9 +35,10 @@ function get_smooth_hardness(hardness, dab) {
  * @param {object[]} dabs
  * @param {int} width image size
  * @param {int} height
+ * @param {int} margin pixels added around dabs
  * @returns {{x: int, y: int, width: int, height: int}|null} null if dabs are outside
  */
-export function get_dabs_rect(dabs, width, height) {
+export function get_dabs_rect(dabs, width, height, margin = 0) {
 	var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 	for (var dab of dabs) {
 		left = Math.min(left, dab.x - dab.rx);
@@ -45,10 +46,10 @@ export function get_dabs_rect(dabs, width, height) {
 		top = Math.min(top, dab.y - dab.ry);
 		bottom = Math.max(bottom, dab.y + dab.ry);
 	}
-	left = Math.max(0, Math.floor(left));
-	top = Math.max(0, Math.floor(top));
-	right = Math.min(width, Math.ceil(right));
-	bottom = Math.min(height, Math.ceil(bottom));
+	left = Math.max(0, Math.floor(left - margin));
+	top = Math.max(0, Math.floor(top - margin));
+	right = Math.min(width, Math.ceil(right + margin));
+	bottom = Math.min(height, Math.ceil(bottom + margin));
 	if (!(right > left && bottom > top)) {
 		return null;
 	}
@@ -141,23 +142,110 @@ export function apply_table(pixels, rect, table, coverage, width) {
 }
 
 /**
+ * removes colors, as strong as coverage is. See apply_table().
+ */
+export function apply_gray(pixels, rect, coverage, width) {
+	for (var y = 0, i = 0; y < rect.height; y++) {
+		var k = (rect.y + y) * width + rect.x;
+		for (var x = 0; x < rect.width; x++, i += 4, k++) {
+			if (coverage[k] == 0) {
+				continue;
+			}
+			var strength = coverage[k] / 255;
+			var gray = (pixels[i] * 19595 + pixels[i + 1] * 38470 + pixels[i + 2] * 7471) >> 16;
+			for (var c = 0; c < 3; c++) {
+				pixels[i + c] += (gray - pixels[i + c]) * strength;
+			}
+		}
+	}
+}
+
+/**
+ * changes pixels under one dab with image filter (blur, sharpen)
+ *
+ * @param {Uint8ClampedArray} pixels RGBA of rect, changed in place
+ * @param {object} rect position of pixels in image
+ * @param {object} dab
+ * @param {number} hardness 0-1
+ * @param {int} margin pixels around dab that filter needs
+ * @param {function} filter (ImageData) => ImageData
+ * @param {boolean} with_alpha true: filter also changes transparency, colors of transparent pixels do not mix in. False:
+ *     only colors are changed.
+ */
+export function apply_filter_dab(pixels, rect, dab, hardness, margin, filter, with_alpha) {
+	var center_x = dab.x - rect.x;
+	var center_y = dab.y - rect.y;
+	var area = get_dabs_rect([{ x: center_x, y: center_y, rx: dab.rx, ry: dab.ry }], rect.width, rect.height, margin);
+	if (area == null) {
+		return;
+	}
+	hardness = get_smooth_hardness(hardness, dab);
+
+	var source = new ImageData(area.width, area.height);
+	for (var y = 0; y < area.height; y++) {
+		var start = ((area.y + y) * rect.width + area.x) * 4;
+		source.data.set(pixels.subarray(start, start + area.width * 4), y * area.width * 4);
+	}
+	if (with_alpha) {
+		//premultiplied
+		for (var i = 0; i < source.data.length; i += 4) {
+			var alpha = source.data[i + 3];
+			if (alpha < 255) {
+				source.data[i] *= alpha / 255;
+				source.data[i + 1] *= alpha / 255;
+				source.data[i + 2] *= alpha / 255;
+			}
+		}
+	}
+	var filtered = filter(source).data;
+
+	for (var y = 0, k = 0; y < area.height; y++) {
+		var dy = (area.y + y + 0.5 - center_y) / dab.ry;
+		var i = ((area.y + y) * rect.width + area.x) * 4;
+		for (var x = 0; x < area.width; x++, k += 4, i += 4) {
+			var dx = (area.x + x + 0.5 - center_x) / dab.rx;
+			var strength = get_dab_strength(Math.sqrt(dx * dx + dy * dy), hardness);
+			if (strength == 0) {
+				continue;
+			}
+			if (!with_alpha) {
+				for (var c = 0; c < 3; c++) {
+					pixels[i + c] += (filtered[k + c] - pixels[i + c]) * strength;
+				}
+				continue;
+			}
+			var alpha = pixels[i + 3];
+			var new_alpha = alpha + (filtered[k + 3] - alpha) * strength;
+			if (new_alpha > 0) {
+				for (var c = 0; c < 3; c++) {
+					var value = pixels[i + c] * alpha / 255;
+					pixels[i + c] = (value + (filtered[k + c] - value) * strength) * 255 / new_alpha;
+				}
+			}
+			pixels[i + 3] = new_alpha;
+		}
+	}
+}
+
+/**
  * Smudge: brush takes color from image and carries it along the stroke.
  */
 export class Smudge {
 
 	/**
-	 * @param {number} rx radius in pixels
+	 * @param {number} rx max radius in pixels
 	 * @param {number} ry
 	 * @param {number} hardness 0-1
 	 * @param {number} keep 0-1, part of color on brush that stays after each dab
 	 */
 	constructor(rx, ry, hardness, keep) {
-		this.rx = rx;
-		this.ry = ry;
-		this.hardness = get_smooth_hardness(hardness, { rx: rx, ry: ry });
+		this.hardness = hardness;
 		this.keep = keep;
 		this.width = Math.ceil(rx * 2) + 1;
 		this.height = Math.ceil(ry * 2) + 1;
+		//size of last dab, part of brush that has color
+		this.last_width = 0;
+		this.last_height = 0;
 		//color on brush, premultiplied
 		this.paint = null;
 	}
@@ -166,7 +254,7 @@ export class Smudge {
 	 * @param {Uint8ClampedArray} pixels RGBA of rect, changed in place. Must contain whole dab, except parts outside
 	 *     of image.
 	 * @param {object} rect position of pixels in image
-	 * @param {object} dab
+	 * @param {object} dab can have own "keep" value
 	 */
 	apply(pixels, rect, dab) {
 		var left = Math.round(dab.x - this.width / 2);
@@ -176,15 +264,27 @@ export class Smudge {
 			this.paint = new Float32Array(this.width * this.height * 4);
 		}
 		var paint = this.paint;
-		var keep = is_first ? 0 : this.keep;
+		var keep = is_first ? 0 : (dab.keep !== undefined ? dab.keep : this.keep);
+		var hardness = get_smooth_hardness(this.hardness, dab);
 
-		for (var y = 0, k = 0; y < this.height; y++) {
+		//Only pixels under dab are used. If dab is bigger than last one, its new pixels start with color of image.
+		var left_x = Math.max(0, Math.floor((this.width - 1) / 2 - dab.rx));
+		var left_y = Math.max(0, Math.floor((this.height - 1) / 2 - dab.ry));
+		var old_x = (this.width - this.last_width) / 2;
+		var old_y = (this.height - this.last_height) / 2;
+		this.last_width = this.width - left_x * 2;
+		this.last_height = this.height - left_y * 2;
+
+		for (var y = left_y; y < this.height - left_y; y++) {
+			var k = (y * this.width + left_x) * 4;
+			var is_old_row = y >= old_y && y < this.height - old_y;
 			var image_y = top + y;
-			var dy = (image_y + 0.5 - dab.y) / this.ry;
+			var dy = (image_y + 0.5 - dab.y) / dab.ry;
 			var pixel_y = Math.min(rect.height - 1, Math.max(0, image_y - rect.y));
-			for (var x = 0; x < this.width; x++, k += 4) {
+			for (var x = left_x; x < this.width - left_x; x++, k += 4) {
+				var pixel_keep = is_old_row && x >= old_x && x < this.width - old_x ? keep : 0;
 				var image_x = left + x;
-				var dx = (image_x + 0.5 - dab.x) / this.rx;
+				var dx = (image_x + 0.5 - dab.x) / dab.rx;
 				//outside of image: nearest pixel, so image edges do not become transparent
 				var pixel_x = Math.min(rect.width - 1, Math.max(0, image_x - rect.x));
 				var i = (pixel_y * rect.width + pixel_x) * 4;
@@ -193,15 +293,15 @@ export class Smudge {
 				var g = pixels[i + 1] * alpha / 255;
 				var b = pixels[i + 2] * alpha / 255;
 
-				paint[k] = r + (paint[k] - r) * keep;
-				paint[k + 1] = g + (paint[k + 1] - g) * keep;
-				paint[k + 2] = b + (paint[k + 2] - b) * keep;
-				paint[k + 3] = alpha + (paint[k + 3] - alpha) * keep;
+				paint[k] = r + (paint[k] - r) * pixel_keep;
+				paint[k + 1] = g + (paint[k + 1] - g) * pixel_keep;
+				paint[k + 2] = b + (paint[k + 2] - b) * pixel_keep;
+				paint[k + 3] = alpha + (paint[k + 3] - alpha) * pixel_keep;
 
 				if (is_first || pixel_x != image_x - rect.x || pixel_y != image_y - rect.y) {
 					continue;
 				}
-				var strength = get_dab_strength(Math.sqrt(dx * dx + dy * dy), this.hardness);
+				var strength = get_dab_strength(Math.sqrt(dx * dx + dy * dy), hardness);
 				if (strength == 0) {
 					continue;
 				}

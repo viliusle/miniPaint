@@ -1,348 +1,131 @@
 import app from './../app.js';
 import config from './../config.js';
-import Base_tools_class from './../core/base-tools.js';
-import Base_layers_class from './../core/base-layers.js';
+import Base_brush_class from './../core/base-brush.js';
+import { Curve, Dab_walker, add_capsule, draw_dab } from './../libs/brush-engine.js';
 
-class Brush_class extends Base_tools_class {
+//up to this spacing hard brush is drawn as one continuous shape, % of size
+const MAX_CONTINUOUS_SPACING = 25;
+//images of soft strokes kept in memory, pixels
+const MAX_RASTER_PIXELS = 100 * 1000 * 1000;
+const MAX_RASTER_SIZE = 16384;
+
+/**
+ * Brush. Strokes stay editable: layer data is list of strokes, stroke is list of [x, y, size]. Array of finished stroke
+ * is never changed, because drawn strokes are cached by it.
+ *
+ * Hard brush is drawn as vector path. Soft or dotted brush is drawn as row of dabs into image of document resolution
+ * ("raster", see get_raster()), which is kept and gets only new dabs.
+ */
+class Brush_class extends Base_brush_class {
 
 	constructor(ctx) {
 		super();
-		this.Base_layers = new Base_layers_class();
 		this.name = 'brush';
 		this.layer = {};
 		this.params_hash = false;
-		this.pressure_supported = false;
-		this.pointer_pressure = 0; // has range [0 - 1]
+		this.multi_touch = true;
 		this.max_speed = 20;
 		this.power = 2; //how speed affects size
-		this.event_links = [];
-		this.data_index = 0;
+		this.paths = new WeakMap(); //stroke => path of hard brush
+		this.rasters = new Map(); //layer => image of soft brush, last used is the last
 	}
 
-	load() {
-		var _this = this;
-		var is_touch = false;
-
-		//pointer events
-		document.addEventListener('pointerdown', function (event) {
-			_this.pointerdown(event);
-		});
-		document.addEventListener('pointermove', function (event) {
-			_this.pointermove(event);
-		});
-
-		//mouse events
-		document.addEventListener('mousedown', function (event) {
-			if(is_touch)
-				return;
-			_this.dragStart(event);
-		});
-		document.addEventListener('mousemove', function (event) {
-			if(is_touch)
-				return;
-			_this.dragMove(event);
-		});
-		document.addEventListener('mouseup', function (event) {
-			if(is_touch)
-				return;
-			_this.dragEnd(event);
-		});
-
-		// collect touch events
-		document.addEventListener('touchstart', function (event) {
-			is_touch = true;
-			_this.dragStart(event);
-		});
-		document.addEventListener('touchmove', function (event) {
-			_this.dragMove(event);
-		});
-		document.addEventListener('touchend', function (event) {
-			_this.dragEnd(event);
-		});
+	/**
+	 * without pen: size depends on mouse speed
+	 */
+	get_brush_size(input) {
+		var size = input.params.size;
+		if (input.params.pressure === true && input.pressure.value == null) {
+			var new_size = size + size / this.max_speed * (config.mouse.speed_average || 0) * this.power;
+			return Math.round(Math.max(new_size, size / 4));
+		}
+		return super.get_brush_size(input);
 	}
 
-	pointerdown(e) {
-		// Devices that don't actually support pen pressure can give 0.5 as a false reading.
-		// It is highly unlikely a real pen will read exactly 0.5 at the start of a stroke.
-		if (e.pressure && e.pressure !== 0 && e.pressure !== 0.5 && e.pressure <= 1) {
-			this.pressure_supported = true;
-			this.pointer_pressure = e.pressure;
-		} else {
-			this.pressure_supported = false;
-		}
-	}
-
-	pointermove(e) {
-		// Pressure of exactly 1 seems to be an input error, sometimes I see it when lifting the pen
-		// off the screen when pressure reading should be near 0.
-		if (this.pressure_supported && e.pressure < 1) {
-			this.pointer_pressure = e.pressure;
-		}
-	}
-
-	dragStart(event) {
-		var _this = this;
-		if (config.TOOL.name != _this.name)
-			return;
-		this.click_counter++;
-
-		var mouse = this.get_mouse_info(event);
-		if (mouse.is_drag == false)
-			return;
-		if (mouse.click_valid == false) {
+	stroke_start(e, point, input) {
+		if (this.inputs.size > 0 && app.Layers.get_layer(this.layer.id) === this.layer) {
+			//other finger, same history step
+			input.group = [];
+			this.layer.data.push(input.group);
+			this.add_points([point], input);
 			return;
 		}
-
-		var events = [];
-		if (event.changedTouches) {
-			events = event.changedTouches;
-		}
-		else{
-			events.push(event);
-		}
-		for(var i = 0; i < events.length; i++){
-			var identifier = null;
-			if(typeof events[i].identifier != "undefined") {
-				identifier = events[i].identifier;
-			}
-
-			this.event_links.push({
-				identifier: identifier,
-				index: this.data_index,
-			});
-
-			_this.mousedown_action(events[i], this.data_index, identifier);
-
-			this.data_index++;
-		}
-	}
-
-	dragMove(event) {
-		var _this = this;
-		if (config.TOOL.name != _this.name)
-			return;
-
-		if (typeof event.changedTouches == "undefined") {
-			//mouse cursor
-			var mouse = _this.get_mouse_info(event);
-			var params = _this.getParams();
-			_this.show_mouse_cursor(mouse.x, mouse.y, params.size, 'circle');
-		}
-
-		var mouse = this.get_mouse_info(event);
-		if (mouse.is_drag == false)
-			return;
-		if (mouse.click_valid == false) {
-			return;
-		}
-
-		var events = [];
-		if (event.changedTouches) {
-			events = event.changedTouches;
-		}
-		else{
-			events.push(event);
-		}
-		for(var i = 0; i < events.length; i++){
-			var identifier = null;
-			if(typeof events[i].identifier != "undefined") {
-				identifier = events[i].identifier;
-			}
-
-			for(var j = 0; i < this.event_links.length; j++){
-				if(this.event_links[j].identifier == identifier){
-					//found link
-					_this.mousemove_action(events[i], this.event_links[j].index);
-					break;
-				}
-			}
-		}
-	}
-
-	dragEnd(event) {
-		var _this = this;
-		if (config.TOOL.name != _this.name)
-			return;
-
-		var mouse = this.get_mouse_info(event);
-		if (mouse.click_valid == false) {
-			return;
-		}
-
-		var events = [];
-		if (event.changedTouches) {
-			events = event.changedTouches;
-		}
-		else{
-			events.push(event);
-		}
-		for(var i = 0; i < events.length; i++){
-			var identifier = null;
-			if(typeof events[i].identifier != "undefined") {
-				//unlink
-				identifier = events[i].identifier;
-			}
-
-			for(var j = 0; i < this.event_links.length; j++){
-				if(this.event_links[j].identifier == identifier){
-					this.event_links.splice(j, 1);
-					break;
-				}
-			}
-
-			_this.mouseup_action(events[i]);
-		}
-	}
-
-	mousedown_action(e, index, event_identifier) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false)
-			return;
 
 		var params_hash = this.get_params_hash();
-
+		var params = this.get_layer_params(input.params);
 		var in_selection = this.needs_new_draft();
-		if (config.layer.type != this.name || params_hash != this.params_hash || in_selection) {
+		if (!this.can_continue_layer(params, params_hash) || in_selection) {
 			//register new object - current layer is not ours or params changed, or painting in selection
 			var previous_layer = config.layer;
-			this.layer = {
-				type: this.name,
-				data: [[]],
-				params: this.clone(this.getParams()),
-				status: 'draft',
-				render_function: [this.name, 'render'],
-				x: 0,
-				y: 0,
-				width: config.WIDTH,
-				height: config.HEIGHT,
-				hide_selection_if_active: true,
-				rotate: null,
-				is_vector: true,
-				color: config.COLOR
-			};
 			app.State.do_action(
 				new app.Actions.Bundle_action('new_brush_layer', 'New Brush Layer', [
-					new app.Actions.Insert_layer_action(this.layer)
+					new app.Actions.Insert_layer_action({
+						type: this.name,
+						data: [[]],
+						params: params,
+						status: 'draft',
+						render_function: [this.name, 'render'],
+						x: 0,
+						y: 0,
+						width: config.WIDTH,
+						height: config.HEIGHT,
+						hide_selection_if_active: true,
+						rotate: null,
+						is_vector: true,
+						color: config.COLOR
+					})
 				])
 			);
 			this.params_hash = params_hash;
 			if (in_selection) {
 				this.start_draft(config.layer, previous_layer);
 			}
-
-			//reset event links index
-			this.data_index = 0;
-			index = 0;
-			this.event_links = [];
-			this.event_links.push({
-				identifier: event_identifier,
-				index: this.data_index,
-			});
 		}
 		else {
-			const new_data = JSON.parse(JSON.stringify(config.layer.data));
-			new_data.push([]);
-			index = new_data.length - 1;
-			this.data_index = index;
-			this.event_links[this.event_links.length - 1].index = index;
 			app.State.do_action(
 				new app.Actions.Bundle_action('update_brush_layer', 'Update Brush Layer', [
 					new app.Actions.Update_layer_action(config.layer.id, {
-						data: new_data
+						data: [...this.check_legacy_format(config.layer.data), []]
 					})
 				])
 			);
 		}
+		this.layer = config.layer;
+		this.layer.status = 'draft';
+		input.group = this.layer.data[this.layer.data.length - 1];
+		this.add_points([point], input);
+	}
 
-		//in case of undo, recalculate index
-		for(var i = index; i >= 0; i++){
-			if(typeof config.layer.data[index] != "undefined"){
-				break;
-			}
-			index--;
+	stroke_move(e, points, input) {
+		this.add_points(points, input);
+	}
+
+	async stroke_end() {
+		if (this.inputs.size > 0) {
+			//other fingers are still painting
+			return;
 		}
-
-		var current_group = config.layer.data[index];
-		var params = this.getParams();
-
-		//detect line size
-		var size = params.size;
-		var new_size = size;
-
-		if (params.pressure == true) {
-			if (this.pressure_supported) {
-				new_size = size * this.pointer_pressure * 2;
-			}
-			else {
-				new_size = size + size / this.max_speed * mouse.speed_average * this.power;
-				new_size = Math.max(new_size, size / 4);
-				new_size = Math.round(new_size);
-			}
+		var layer = this.layer;
+		layer.status = null;
+		if (app.Layers.get_layer(layer.id) !== layer) {
+			return;
 		}
-
-		var mouse_coords = this.get_mouse_coordinates_from_event(e);
-		var mouse_x = mouse_coords.x;
-		var mouse_y = mouse_coords.y;
-
-		current_group.push([mouse_x - config.layer.x, mouse_y - config.layer.y, new_size]);
+		await this.check_dimensions(layer);
+		var result = this.apply_draft(layer, ['new_brush_layer', 'update_brush_layer']);
+		if (result != null) {
+			//strokes became pixels of other layer
+			await result;
+			this.delete_raster(layer);
+		}
 		this.Base_layers.render();
 	}
 
-	mousemove_action(e, index) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.is_drag == false)
-			return;
-		if (mouse.click_valid == false) {
-			return;
+	add_points(points, input) {
+		//short numbers for saved files
+		var round = (value) => Math.round(value * 64) / 64;
+		for (var point of points) {
+			input.group.push([round(point.x - this.layer.x), round(point.y - this.layer.y), round(point.size)]);
 		}
-
-		//in case of undo, recalculate index
-		for(var i = index; i >= 0; i++){
-			if(typeof config.layer.data[index] != "undefined"){
-				break;
-			}
-			index--;
-		}
-
-		var params = this.getParams();
-		var current_group = config.layer.data[index];
-
-		//detect line size
-		var size = params.size;
-		var new_size = size;
-
-		if (params.pressure == true) {
-			if (this.pressure_supported) {
-				new_size = size * this.pointer_pressure * 2;
-			}
-			else {
-				new_size = size + size / this.max_speed * mouse.speed_average * this.power;
-				new_size = Math.max(new_size, size / 4);
-				new_size = Math.round(new_size);
-			}
-		}
-
-		var mouse_coords = this.get_mouse_coordinates_from_event(e);
-		var mouse_x = mouse_coords.x;
-		var mouse_y = mouse_coords.y;
-
-		current_group.push([mouse_x - config.layer.x, mouse_y - config.layer.y, new_size]);
-		config.layer.status = 'draft';
-		this.Base_layers.render();
-	}
-
-	async mouseup_action(e, index) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false) {
-			config.layer.status = null;
-			return;
-		}
-
-		config.layer.status = null;
-
-		var layer = config.layer;
-		await this.check_dimensions();
-		await this.apply_draft(layer, ['new_brush_layer', 'update_brush_layer']);
 		this.Base_layers.render();
 	}
 
@@ -350,6 +133,311 @@ class Brush_class extends Base_tools_class {
 		if (layer.data.length == 0)
 			return;
 
+		if (layer.params.hardness === undefined) {
+			//layer was created before brush had hardness
+			this.render_legacy(ctx, layer);
+		}
+		else if (layer.params.hardness >= 100 && layer.params.spacing <= MAX_CONTINUOUS_SPACING) {
+			this.render_hard(ctx, layer);
+		}
+		else {
+			this.render_soft(ctx, layer);
+		}
+	}
+
+	//hard brush
+
+	render_hard(ctx, layer) {
+		ctx.save();
+		ctx.translate(layer.x, layer.y);
+		ctx.fillStyle = layer.color;
+		ctx.strokeStyle = layer.color;
+		ctx.lineWidth = layer.params.size;
+		ctx.lineCap = 'round';
+		ctx.lineJoin = 'round';
+		for (var group of layer.data) {
+			if (group.length == 0) {
+				continue;
+			}
+			if (layer.params.pressure === true) {
+				ctx.fill(this.get_variable_path(group));
+			}
+			else if (group.length == 1) {
+				//point
+				ctx.beginPath();
+				ctx.arc(group[0][0], group[0][1], layer.params.size / 2, 0, 2 * Math.PI, false);
+				ctx.fill();
+			}
+			else {
+				ctx.stroke(this.get_line_path(group));
+			}
+		}
+		ctx.restore();
+	}
+
+	/**
+	 * returns center line of stroke
+	 */
+	get_line_path(group) {
+		var cache = this.paths.get(group);
+		if (cache == undefined || cache.is_variable) {
+			cache = { is_variable: false, path: new Path2D(), count: 1 };
+			cache.path.moveTo(group[0][0], group[0][1]);
+			this.paths.set(group, cache);
+		}
+		//curves through middles of segments
+		for (; cache.count < group.length; cache.count++) {
+			var [x, y] = group[cache.count];
+			var [last_x, last_y] = group[cache.count - 1];
+			cache.path.quadraticCurveTo(last_x, last_y, (last_x + x) / 2, (last_y + y) / 2);
+		}
+		var path = new Path2D(cache.path);
+		var last = group[group.length - 1];
+		path.lineTo(last[0], last[1]);
+		return path;
+	}
+
+	/**
+	 * returns outline of stroke with different widths
+	 */
+	get_variable_path(group) {
+		var cache = this.paths.get(group);
+		if (cache == undefined || !cache.is_variable) {
+			cache = { is_variable: true, path: new Path2D(), count: 0, curve: new Curve(), last: null };
+			this.paths.set(group, cache);
+		}
+		for (; cache.count < group.length; cache.count++) {
+			for (var point of cache.curve.add(this.to_point(group[cache.count]))) {
+				if (cache.last == null) {
+					add_capsule(cache.path, point, point);
+					cache.last = point;
+				}
+				else if (Math.hypot(point.x - cache.last.x, point.y - cache.last.y) >= Math.min(2, point.size * 0.1)) {
+					add_capsule(cache.path, cache.last, point);
+					cache.last = point;
+				}
+			}
+		}
+		var path = new Path2D(cache.path);
+		add_capsule(path, cache.last, this.to_point(group[group.length - 1]));
+		return path;
+	}
+
+	to_point(item) {
+		return { x: item[0], y: item[1], size: item[2] };
+	}
+
+	//soft or dotted brush
+
+	render_soft(ctx, layer) {
+		var raster = this.get_raster(layer);
+		if (raster == null) {
+			return;
+		}
+		ctx.drawImage(raster.canvas, raster.x + layer.x - raster.layer_x, raster.y + layer.y - raster.layer_y);
+
+		//ends of strokes that are painted now, they change with next point
+		ctx.save();
+		ctx.translate(layer.x, layer.y);
+		for (var state of raster.groups.values()) {
+			if (state.is_finished) {
+				continue;
+			}
+			var walker = state.walker.clone();
+			for (var point of state.curve.get_tail()) {
+				this.draw_dabs(ctx, walker.add(point), layer);
+			}
+		}
+		ctx.restore();
+	}
+
+	draw_dabs(ctx, dabs, layer) {
+		for (var dab of dabs) {
+			draw_dab(ctx, dab, layer.params.hardness / 100, layer.color);
+		}
+	}
+
+	/**
+	 * returns image with all strokes of layer, except ends of strokes that are painted now
+	 *
+	 * @param {object} layer
+	 * @returns {object|null} null if there are no strokes
+	 */
+	get_raster(layer) {
+		var key = [layer.color, layer.params.hardness, layer.params.spacing, layer.params.size, layer.params.pressure].join('|');
+		var raster = this.rasters.get(layer);
+		if (raster == undefined || !this.is_raster_valid(raster, layer, key)) {
+			raster = this.create_raster(layer, key);
+			if (raster == null) {
+				return null;
+			}
+		}
+		this.update_raster(raster, layer);
+
+		//last used
+		this.rasters.delete(layer);
+		this.rasters.set(layer, raster);
+		return raster;
+	}
+
+	is_raster_valid(raster, layer, key) {
+		if (raster.key != key || (raster.is_clipped && layer.status != 'draft')) {
+			return false;
+		}
+		//moved by part of pixel: would be blurred
+		if (!Number.isInteger(layer.x - raster.layer_x) || !Number.isInteger(layer.y - raster.layer_y)) {
+			return false;
+		}
+		//removed strokes
+		var groups = new Set(layer.data);
+		for (var group of raster.groups.keys()) {
+			if (!groups.has(group)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	create_raster(layer, key) {
+		this.delete_raster(layer);
+
+		//area of strokes, document coordinates
+		var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+		for (var group of layer.data) {
+			for (var [x, y, size] of group) {
+				var radius = this.get_dab_size(layer, size) / 2 + 2;
+				left = Math.min(left, layer.x + x - radius);
+				top = Math.min(top, layer.y + y - radius);
+				right = Math.max(right, layer.x + x + radius);
+				bottom = Math.max(bottom, layer.y + y + radius);
+			}
+		}
+		if (left == Infinity) {
+			return null;
+		}
+		if (layer.status == 'draft') {
+			//space for next points
+			left = Math.min(left, 0);
+			top = Math.min(top, 0);
+			right = Math.max(right, config.WIDTH);
+			bottom = Math.max(bottom, config.HEIGHT);
+		}
+		left = Math.floor(left);
+		top = Math.floor(top);
+		var width = Math.ceil(right) - left;
+		var height = Math.ceil(bottom) - top;
+		if (width > MAX_RASTER_SIZE || height > MAX_RASTER_SIZE) {
+			//too big for canvas, the rest is not drawn
+			left = Math.max(left, Math.min(0, Math.ceil(right) - MAX_RASTER_SIZE));
+			top = Math.max(top, Math.min(0, Math.ceil(bottom) - MAX_RASTER_SIZE));
+			width = Math.min(width, MAX_RASTER_SIZE);
+			height = Math.min(height, MAX_RASTER_SIZE);
+		}
+
+		//limit memory, not used images are created again when needed
+		var total = width * height;
+		for (var item of this.rasters.values()) {
+			total += item.canvas.width * item.canvas.height;
+		}
+		for (var old_layer of [...this.rasters.keys()]) {
+			if (total <= MAX_RASTER_PIXELS) {
+				break;
+			}
+			var old = this.rasters.get(old_layer);
+			total -= old.canvas.width * old.canvas.height;
+			this.delete_raster(old_layer);
+		}
+
+		var canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		var raster = {
+			key: key,
+			canvas: canvas,
+			//position of image when layer is at layer_x, layer_y
+			x: left,
+			y: top,
+			layer_x: layer.x,
+			layer_y: layer.y,
+			is_clipped: false, //some dabs of draft are outside of image
+			groups: new Map(), //stroke => drawn part
+		};
+		this.rasters.set(layer, raster);
+		return raster;
+	}
+
+	/**
+	 * draws new dabs
+	 */
+	update_raster(raster, layer) {
+		var active = new Set();
+		if (this.layer === layer) {
+			for (var input of this.inputs.values()) {
+				active.add(input.group);
+			}
+		}
+		var ctx = raster.canvas.getContext('2d');
+
+		for (var group of layer.data) {
+			var state = raster.groups.get(group);
+			if (state == undefined) {
+				state = {
+					count: 0,
+					is_finished: false,
+					curve: new Curve(),
+					walker: new Dab_walker(layer.params.spacing / 100, 0.5),
+				};
+				raster.groups.set(group, state);
+			}
+			if (state.is_finished) {
+				continue;
+			}
+			var points = [];
+			for (; state.count < group.length; state.count++) {
+				var item = group[state.count];
+				points.push(...state.curve.add({ x: item[0], y: item[1], size: this.get_dab_size(layer, item[2]) }));
+			}
+			if (!active.has(group)) {
+				state.is_finished = true;
+				points.push(...state.curve.get_tail());
+			}
+			for (var point of points) {
+				var dabs = state.walker.add(point);
+				for (var dab of dabs) {
+					//Position in image, rounded: result must be exactly the same when image is created again after layer
+					//position changed. Small shift: middle points are often exactly between 2 values.
+					dab.x = Math.round((dab.x + raster.layer_x - raster.x) * 64 + 0.01) / 64;
+					dab.y = Math.round((dab.y + raster.layer_y - raster.y) * 64 + 0.01) / 64;
+					var radius = dab.size / 2 + 1;
+					if (layer.status == 'draft' && (dab.x < radius || dab.y < radius
+						|| dab.x > raster.canvas.width - radius || dab.y > raster.canvas.height - radius)) {
+						raster.is_clipped = true;
+					}
+				}
+				this.draw_dabs(ctx, dabs, layer);
+			}
+		}
+	}
+
+	/**
+	 * without pressure size can be changed later in layer details
+	 */
+	get_dab_size(layer, size) {
+		return layer.params.pressure === true ? size : layer.params.size;
+	}
+
+	delete_raster(layer) {
+		var raster = this.rasters.get(layer);
+		if (raster != undefined) {
+			raster.canvas.width = 1;
+			raster.canvas.height = 1;
+			this.rasters.delete(layer);
+		}
+	}
+
+	//layers of old versions
+
+	render_legacy(ctx, layer) {
 		var params = layer.params;
 		var size = params.size;
 
@@ -523,50 +611,53 @@ class Brush_class extends Base_tools_class {
 	/**
 	 * recalculate layer x, y, width and height values.
 	 */
-	check_dimensions() {
-		var data = JSON.parse(JSON.stringify(config.layer.data)); // Deep copy for history
-		this.check_legacy_format(data);
-
-		if(config.layer.data.length == 0 || data[0].length == 0)
+	check_dimensions(layer) {
+		var groups = this.check_legacy_format(layer.data).filter((group) => group.length > 0);
+		if (groups.length == 0)
 			return;
 
 		//find bounds
-		var min_x = data[0][0][0];
-		var min_y = data[0][0][1];
-		var max_x = data[0][0][0];
-		var max_y = data[0][0][1];
-
-		var n = data.length;
-		for (var k = 0; k < n; k++) {
-			var group_data = data[k];
-			var group_n = group_data.length;
-
-			for (var i = 1; i < group_n; i++) {
-				min_x = Math.min(min_x, group_data[i][0]);
-				min_y = Math.min(min_y, group_data[i][1]);
-				max_x = Math.max(max_x, group_data[i][0]);
-				max_y = Math.max(max_y, group_data[i][1]);
+		var min_x = Infinity, min_y = Infinity, max_x = -Infinity, max_y = -Infinity;
+		for (var group of groups) {
+			for (var [x, y] of group) {
+				min_x = Math.min(min_x, x);
+				min_y = Math.min(min_y, y);
+				max_x = Math.max(max_x, x);
+				max_y = Math.max(max_y, y);
 			}
 		}
+		//whole pixels, so position of layer stays integer
+		min_x = Math.floor(min_x);
+		min_y = Math.floor(min_y);
 
 		//move current data
-		for (var k = 0; k < n; k++) {
-			var group_data = data[k];
-			var group_n = group_data.length;
-
-			for (var i = 0; i < group_n; i++) {
-				group_data[i][0] = group_data[i][0] - min_x;
-				group_data[i][1] = group_data[i][1] - min_y;
+		var raster = this.rasters.get(layer);
+		if (raster != undefined) {
+			this.update_raster(raster, layer);
+		}
+		var new_groups = new Map();
+		var data = groups.map((group) => {
+			var new_group = min_x == 0 && min_y == 0 ? group
+				: group.map((item) => [item[0] - min_x, item[1] - min_y, item[2]]);
+			if (raster != undefined && raster.groups.has(group)) {
+				new_groups.set(new_group, raster.groups.get(group));
 			}
+			return new_group;
+		});
+		if (raster != undefined) {
+			//image stays the same
+			raster.groups = new_groups;
+			raster.layer_x += min_x;
+			raster.layer_y += min_y;
 		}
 
 		//change layers bounds
 		return app.State.do_action(
-			new app.Actions.Update_layer_action(config.layer.id, {
-				x: config.layer.x + min_x,
-				y: config.layer.y + min_y,
-				width: max_x - min_x,
-				height: max_y - min_y,
+			new app.Actions.Update_layer_action(layer.id, {
+				x: layer.x + min_x,
+				y: layer.y + min_y,
+				width: Math.ceil(max_x) - min_x,
+				height: Math.ceil(max_y) - min_y,
 				data
 			}),
 			{

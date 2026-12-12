@@ -5,24 +5,24 @@
 
 import app from './../app.js';
 import config from './../config.js';
-import Base_tools_class from './base-tools.js';
-import Base_layers_class from './base-layers.js';
+import Base_brush_class from './base-brush.js';
 import { get_dabs_rect } from './../libs/retouch.js';
+import { Dab_walker } from './../libs/brush-engine.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
- * Base class for brushes that change existing pixels of layer, or of layer mask if it is edited (dodge, burn, smudge).
+ * Base class for brushes that change existing pixels of layer, or of layer mask if it is edited (dodge, burn, smudge,
+ * blur, sharpen, desaturate).
  *
  * Stroke is a row of round brush marks ("dabs") at equal distances, so result does not depend on mouse speed. Works on
  * moved, resized and rotated layers. Tool must have "size" attribute and these methods:
- * - start_stroke(e, stroke) - prepares own data of stroke
+ * - init_stroke(e, stroke) - prepares own data of stroke
  * - paint(pixels, rect, dabs, stroke) - changes pixels (RGBA array) of rect (layer pixels), that contains all dabs
  */
-class Base_pixel_brush_class extends Base_tools_class {
+class Base_pixel_brush_class extends Base_brush_class {
 
 	constructor(ctx, name, title) {
 		super();
-		this.Base_layers = new Base_layers_class();
 		this.ctx = ctx;
 		this.name = name;
 		this.title = title;
@@ -33,38 +33,20 @@ class Base_pixel_brush_class extends Base_tools_class {
 		this.accumulate = true;
 	}
 
-	load() {
-		this.default_events();
-	}
-
-	default_dragMove(event) {
-		if (config.TOOL.name != this.name)
-			return;
-		this.mousemove(event);
-
-		//mouse cursor
-		var mouse = this.get_mouse_info(event);
-		this.show_mouse_cursor(mouse.x, mouse.y, this.getParams().size, 'circle');
-	}
-
-	mousedown(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false) {
-			return;
-		}
+	stroke_start(e, point, input) {
 		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
+			return false;
 		}
 
 		var layer = config.layer;
-		var params = this.getParams();
+		var params = input.params;
 		var width = layer.width_original;
 		var height = layer.height_original;
 		var source = app.Layers.get_pixel_source(layer);
-		//document -> layer pixels
-		var matrix = app.Selection.get_layer_matrix(layer).invertSelf();
-		var size = Math.max(1, params.size);
+		var scale_x = width / Math.abs(layer.width);
+		var scale_y = height / Math.abs(layer.height);
+		var max_size = Math.max(1, this.get_max_size(params));
 
 		//pixels are read from canvas in normal memory, preview is on GPU and gets only changed parts
 		var pixels = document.createElement('canvas');
@@ -83,52 +65,32 @@ class Base_pixel_brush_class extends Base_tools_class {
 			target: app.Layers.is_mask_edit(layer) ? 'gray' : 'link',
 			width: width,
 			height: height,
-			matrix: matrix,
-			rx: Math.max(1, size / 2 * width / Math.abs(layer.width)),
-			ry: Math.max(1, size / 2 * height / Math.abs(layer.height)),
-			spacing: Math.max(1, size * this.spacing),
-			last: { x: mouse.x, y: mouse.y },
+			//document -> layer pixels
+			matrix: app.Selection.get_layer_matrix(layer).invertSelf(),
+			scale_x: scale_x,
+			scale_y: scale_y,
+			//biggest possible dab
+			max_rx: Math.max(1, max_size / 2 * scale_x),
+			max_ry: Math.max(1, max_size / 2 * scale_y),
+			margin: 0, //pixels around dabs that paint() needs
+			walker: new Dab_walker(this.spacing, 1),
 			pixels: pixels,
 			pixels_ctx: pixels_ctx,
 			preview: preview,
 			changed: false,
 		};
-		this.start_stroke(e, this.stroke);
-		this.draw_dabs([this.stroke.last]);
-
+		this.init_stroke(e, this.stroke);
+		this.draw_points([point]);
 		layer.link_canvas = preview;
 		config.need_render = true;
 	}
 
-	mousemove(e) {
-		var mouse = this.get_mouse_info(e);
-		if (this.stroke == null || mouse.is_drag == false || mouse.click_valid == false) {
-			return;
-		}
-
-		//dabs from last dab to mouse
-		var stroke = this.stroke;
-		var dx = mouse.x - stroke.last.x;
-		var dy = mouse.y - stroke.last.y;
-		var count = Math.floor(Math.hypot(dx, dy) / stroke.spacing);
-		if (count == 0) {
-			return;
-		}
-		var step = stroke.spacing / Math.hypot(dx, dy);
-		var points = [];
-		for (var i = 1; i <= count; i++) {
-			points.push({ x: stroke.last.x + dx * step * i, y: stroke.last.y + dy * step * i });
-		}
-		stroke.last = points[points.length - 1];
-		this.draw_dabs(points);
-		config.need_render = true;
+	stroke_move(e, points) {
+		this.draw_points(points);
 	}
 
-	mouseup(e) {
+	stroke_end() {
 		var stroke = this.stroke;
-		if (stroke == null) {
-			return;
-		}
 		this.stroke = null;
 		if (stroke.layer.link_canvas === stroke.preview) {
 			delete stroke.layer.link_canvas;
@@ -149,15 +111,25 @@ class Base_pixel_brush_class extends Base_tools_class {
 	}
 
 	/**
-	 * @param {object[]} points {x, y} in document
+	 * @param {object[]} points {x, y, size} in document
 	 */
-	draw_dabs(points) {
+	draw_points(points) {
 		var stroke = this.stroke;
-		var dabs = points.map((point) => {
-			var position = stroke.matrix.transformPoint(new DOMPoint(point.x, point.y));
-			return { x: position.x, y: position.y, rx: stroke.rx, ry: stroke.ry };
-		});
-		var rect = get_dabs_rect(dabs, stroke.width, stroke.height);
+		var dabs = [];
+		for (var point of points) {
+			for (var dab of stroke.walker.add(point)) {
+				var position = stroke.matrix.transformPoint(new DOMPoint(dab.x, dab.y));
+				dabs.push({
+					x: position.x,
+					y: position.y,
+					rx: Math.max(1, dab.size / 2 * stroke.scale_x),
+					ry: Math.max(1, dab.size / 2 * stroke.scale_y),
+					size: dab.size,
+					distance: dab.distance,
+				});
+			}
+		}
+		var rect = get_dabs_rect(dabs, stroke.width, stroke.height, stroke.margin);
 		if (rect == null) {
 			return;
 		}
@@ -168,6 +140,7 @@ class Base_pixel_brush_class extends Base_tools_class {
 		}
 		stroke.preview.getContext('2d').putImageData(image_data, rect.x, rect.y);
 		stroke.changed = true;
+		config.need_render = true;
 	}
 
 }

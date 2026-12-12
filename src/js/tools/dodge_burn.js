@@ -11,7 +11,7 @@ class Dodge_burn_class extends Base_pixel_brush_class {
 		this.accumulate = false;
 	}
 
-	start_stroke(e, stroke) {
+	init_stroke(e, stroke) {
 		var params = stroke.params;
 		var is_burn = (params.mode.value == 'Burn') != (e.altKey === true);
 		stroke.table = get_dodge_burn_table(params.range.value, params.exposure / 100 * (is_burn ? -1 : 1));

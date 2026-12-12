@@ -38,6 +38,8 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
   layers panel, JSON, and menu commands run with a group as active layer.
 - **style.spec.js** - layer styles: stroke against exact geometry and CPU distances, WebGL result against CPU fallback, glow,
   overlay blend modes, zoom, masks, filters, groups, clipping, render cache, dialogs and layers panel, resize, trim, JSON.
+- **brush.spec.js** - brush engine: math of smoothing, spacing and pressure, pen pressure in every painting tool (simulated pen),
+  events between frames, two fingers, soft and dotted brush (preview, undo, saved file), old brush layers, presets, erase, clone.
 - **psd.spec.js** - PSD files: saved document is read with ag-psd directly and opened again in app (same image and settings:
   groups, clipping, masks, adjustment layers, styles, shadow, text, guides), unsupported features with warnings, flat and
   broken files, undo, open together with an image, save dialog.

@@ -571,7 +571,10 @@ class GUI_details_class {
 			if(params_config.name == 'rectangle' && k == 'square'
 				|| params_config.name == 'ellipse' && k == 'circle'
 				|| params_config.name == 'pencil' && k == 'pressure'
-				|| params_config.name == 'pencil' && k == 'size'){
+				|| params_config.name == 'pencil' && k == 'size'
+				|| k == 'preset' || k == 'smoothing'
+				//layer was created before brush had this attribute
+				|| params_config.name == 'brush' && config.layer.params[k] === undefined){
 				continue;
 			}
 

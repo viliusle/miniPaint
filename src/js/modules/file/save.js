@@ -386,7 +386,7 @@ class File_save_class {
 	 * @param {boolean} enable
 	 */
 	block_gui(enable) {
-		var events = ['mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'];
+		var events = ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'];
 
 		if (enable == true && this.gui_blocker == null) {
 			this.gui_blocker = function (event) {

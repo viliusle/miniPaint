@@ -535,6 +535,8 @@ test('painting on mask of layer in group: preview equals result', async ({ page 
 		await window.Layers.Base_gui.GUI_tools.activate_tool('brush');
 		window.AppConfig.COLOR = '#000000';
 		window.AppConfig.TOOL.attributes.size = 30;
+		//brush is not behind the pointer, so preview has whole stroke
+		window.AppConfig.TOOL.attributes.smoothing.value = 0;
 	});
 	const before = await h.wait_idle(page);
 	const rect = await page.locator('#canvas_minipaint').boundingBox();
