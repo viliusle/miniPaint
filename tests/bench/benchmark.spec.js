@@ -221,6 +221,37 @@ test('layers with live filters (10 x 3000x2000, blur)', async ({ page }) => {
 		await page.evaluate(() => window.Layers.add_filter(window.AppConfig.layer.id, 'blur', { value: 2 }));
 	}
 	await measure_brush(page, 'brush with filters');
+
+	//all layers are moved, so layer cache can not be used
+	results['move 10 layers with filters render ms (median)'] = Math.round(await page.evaluate(async () => {
+		var layers = window.Layers;
+		var config = window.AppConfig;
+		var frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+		await layers.select(config.layers.filter((layer) => layer.type == 'image').pop().id);
+		do {
+			await frame();
+		} while (config.need_render === true);
+		var ctx = layers.ctx;
+		var times = [];
+		config.mouse.is_drag = true;
+		for (var i = 0; i < 40; i++) {
+			config.layers.filter((layer) => layer.type == 'image').forEach((layer) => layer.x += 2);
+			config.need_render = true;
+			var before = times.length;
+			var original = layers.render_main;
+			layers.render_main = function (...args) {
+				var start = performance.now();
+				original.apply(layers, args);
+				ctx.getImageData(0, 0, 1, 1); //force flush
+				times.push(performance.now() - start);
+			};
+			while (times.length == before) await frame();
+			layers.render_main = original;
+		}
+		config.mouse.is_drag = false;
+		times.sort((a, b) => a - b);
+		return times[Math.floor(times.length / 2)];
+	}) * 10) / 10;
 });
 
 test.afterAll(async () => {

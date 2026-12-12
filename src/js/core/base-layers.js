@@ -15,6 +15,7 @@ import Helper_class from "./../libs/helpers.js";
 import { apply_mask, mask_to_gray, gray_data_to_mask, transform_mask } from "./../libs/layer-mask.js";
 import { adjust_canvas } from "./../libs/adjustments-gl.js";
 import { normalize_styles, get_styles_margin, render_styles } from "./../libs/layer-styles.js";
+import { Filter_cache } from "./../libs/filter-cache.js";
 import { PASS_THROUGH, is_group, get_parent, get_ancestors, get_descendants, sort_layers } from "./../libs/layer-groups.js";
 import alertify from "./../../../node_modules/alertifyjs/build/alertify.min.js";
 
@@ -102,6 +103,9 @@ class Base_layers_class {
 		this.object_ids = new WeakMap();
 		this.object_id_counter = 0;
 		this.filter_modules = null;
+		this.filter_cache = new Filter_cache(); //see render_filtered()
+		this.filter_cache_view = "main";
+		this.filter_cache_moved = false; //some results were drawn between pixels while dragging
 		this.styles_enabled = true;
 		this.is_screen_render = false; //true while main canvas and preview are rendered, not export
 		this.normalized_styles = new WeakMap();
@@ -192,6 +196,13 @@ class Base_layers_class {
 		) {
 			//dimensions changed - re-init zoom lib
 			this.init_zoom_lib();
+		}
+
+		if (this.filter_cache_moved && !this.is_dragging()) {
+			//dragging ended: render layers with filters at exact position
+			this.filter_cache_moved = false;
+			this.render_cache = null;
+			config.need_render = true;
 		}
 
 		if (config.need_render == true) {
@@ -815,6 +826,13 @@ class Base_layers_class {
 		if (group.visible == false) {
 			return;
 		}
+		this.render_filtered(ctx, group, [], (target_ctx) => this.render_group_object(target_ctx, group, render_layers));
+	}
+
+	/**
+	 * render_group() without cache of filters
+	 */
+	render_group_object(ctx, group, render_layers) {
 		if (this.has_styles(group)) {
 			this.render_styled(ctx, group, (styled_ctx) => this.render_group_layers(styled_ctx, group, render_layers));
 			return;
@@ -904,6 +922,7 @@ class Base_layers_class {
 	 */
 	invalidate_render_cache() {
 		this.render_cache = null;
+		this.filter_cache.clear();
 		config.need_render = true;
 	}
 
@@ -930,6 +949,8 @@ class Base_layers_class {
 	 */
 	render_main(ctx, layers_sorted) {
 		this.is_screen_render = true;
+		this.filter_cache.prune((entry) => config.layers.some((layer) =>
+			layer.id === entry.layer_id && layer.filters.length > 0));
 		try {
 			this.render_cache = this.render_with_cache(ctx, layers_sorted, this.render_cache);
 		}
@@ -1172,6 +1193,7 @@ class Base_layers_class {
 		const newCanvas = this.create_new_canvas(this.ctx_preview);
 		newCanvas.getContext("2d").scale(w / config.WIDTH, h / config.HEIGHT);
 		this.is_screen_render = true;
+		this.filter_cache_view = "preview";
 		try {
 			this.render_objects(this.ctx_preview, newCanvas, layers, () => {
 				this.ctx_preview.save();
@@ -1181,6 +1203,7 @@ class Base_layers_class {
 		}
 		finally {
 			this.is_screen_render = false;
+			this.filter_cache_view = "main";
 		}
 
 		this.ctx_preview.restore();
@@ -1230,14 +1253,226 @@ class Base_layers_class {
 			return;
 		}
 
-		if (this.has_styles(object)) {
-			this.render_styled(ctx, object, (styled_ctx) => this.draw_object(styled_ctx, object, is_preview));
+		this.render_filtered(ctx, object, [], (target_ctx) => {
+			if (this.has_styles(object)) {
+				this.render_styled(target_ctx, object, (styled_ctx) => this.draw_object(styled_ctx, object, is_preview));
+				return;
+			}
+			this.pre_render_object(target_ctx, object);
+			this.draw_object(target_ctx, object, is_preview);
+			this.after_render_object(target_ctx, object);
+		});
+	}
+
+	//cache of layer filters
+
+	/**
+	 * Draws layer with filters. On screen its result is kept (libs/filter-cache.js) and filters run again only when
+	 * layer content, filters or zoom changes. Result of image layer is also reused when layer or view is moved.
+	 * Without cache: export, layers without filters, and layers whose content is being changed now.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates, with opacity and composition of layer
+	 * @param {object} object
+	 * @param {object[]} clipped other layers that are drawn by draw()
+	 * @param {function} draw function(ctx) draws layer with filters and styles
+	 */
+	render_filtered(ctx, object, clipped, draw) {
+		var margin = this.is_screen_render && this.render_cache_enabled === true ? this.get_filters_margin(object) : null;
+		if (margin == null || !this.is_content_stable(object) || !clipped.every((layer) => this.is_content_stable(layer))) {
+			draw(ctx);
+			return;
+		}
+		var matrix = ctx.getTransform();
+		var is_movable = object.type == "image" && clipped.length == 0;
+		//other layer types can draw many times, each time with opacity and composition of ctx
+		var is_single_draw = object.type == "image" || is_group(object);
+		//these also change pixels outside of the drawn image, so the size of cached part would be visible
+		var is_unbounded = ["source-in", "source-out", "destination-in", "destination-atop", "copy"]
+			.includes(ctx.globalCompositeOperation);
+		if (is_unbounded || (!is_single_draw && ctx.globalCompositeOperation !== "source-over")) {
+			draw(ctx);
 			return;
 		}
 
-		this.pre_render_object(ctx, object);
-		this.draw_object(ctx, object, is_preview);
-		this.after_render_object(ctx, object);
+		//shadow is visible through half transparent layer, so browser must get opacity before filter
+		var is_opacity_inside = !is_single_draw || object.filters.some((filter) => /shadow$/.test(filter.name));
+
+		var key = [is_opacity_inside ? ctx.globalAlpha : "", this.disabled_filter_id, this.styles_enabled, ctx.imageSmoothingEnabled, ctx.imageSmoothingQuality,
+			matrix.a, matrix.b, matrix.c, matrix.d];
+		var canvas_width = ctx.canvas.width;
+		var canvas_height = ctx.canvas.height;
+		var bounds = { left: 0, top: 0, right: canvas_width, bottom: canvas_height };
+		var anchor = { x: 0, y: 0 };
+		if (is_movable) {
+			key.push(this.get_object_id(object.link), object.width, object.height, object.rotate,
+				this.get_object_id(object.mask), object.mask_enabled,
+				JSON.stringify(object.filters), JSON.stringify(object.styles));
+			anchor = matrix.transformPoint(new DOMPoint(object.x + object.width / 2, object.y + object.height / 2));
+			bounds = this.get_filtered_bounds(object, matrix, anchor, margin);
+		}
+		else {
+			key.push(matrix.e, matrix.f, canvas_width, canvas_height,
+				...[object, ...clipped].map((layer) => this.get_layer_signature(layer)));
+		}
+		key = key.join("|");
+
+		var visible = {
+			left: Math.max(0, bounds.left),
+			top: Math.max(0, bounds.top),
+			right: Math.min(canvas_width, bounds.right),
+			bottom: Math.min(canvas_height, bounds.bottom),
+		};
+		if (!(visible.right > visible.left && visible.bottom > visible.top)) {
+			//not visible, or wrong position
+			draw(ctx);
+			return;
+		}
+
+		//clip masking draws same layer in document size too, and without its shadow
+		var slot = [this.filter_cache_view, matrix.isIdentity, object.id, object.filters.map((filter) => filter.id)].join("|");
+		var entry = this.filter_cache.get(slot);
+		var position = null;
+		if (entry != null && entry.key === key) {
+			//edge of layer is rounded to whole pixels, so it can differ by 1 px in other position
+			position = this.get_filter_cache_position(entry, anchor, {
+				left: Math.max(0, bounds.left + 1),
+				top: Math.max(0, bounds.top + 1),
+				right: Math.min(canvas_width, bounds.right - 1),
+				bottom: Math.min(canvas_height, bounds.bottom - 1),
+			});
+			if (position == null && is_movable) {
+				//layer or view is moved: render also pixels around visible part, so next frames can use them
+				visible = {
+					left: Math.max(bounds.left, visible.left - Math.ceil(canvas_width / 2)),
+					top: Math.max(bounds.top, visible.top - Math.ceil(canvas_height / 2)),
+					right: Math.min(bounds.right, visible.right + Math.ceil(canvas_width / 2)),
+					bottom: Math.min(bounds.bottom, visible.bottom + Math.ceil(canvas_height / 2)),
+				};
+			}
+		}
+		if (position == null) {
+			var canvas = this.filter_cache.take_canvas(slot, visible.right - visible.left, visible.bottom - visible.top);
+			var cache_ctx = canvas.getContext("2d");
+			cache_ctx.setTransform(new DOMMatrix().translateSelf(-visible.left, -visible.top).multiplySelf(matrix));
+			cache_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+			cache_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+			cache_ctx.globalAlpha = is_opacity_inside ? ctx.globalAlpha : 1;
+			draw(cache_ctx);
+			position = { x: visible.left, y: visible.top };
+			entry = {
+				key: key, layer_id: object.id, canvas: canvas,
+				left: visible.left, top: visible.top, anchor_x: anchor.x, anchor_y: anchor.y,
+			};
+			this.filter_cache.set(slot, entry);
+		}
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		if (is_opacity_inside) {
+			ctx.globalAlpha = 1;
+		}
+		ctx.drawImage(entry.canvas, position.x, position.y);
+		ctx.restore();
+	}
+
+	/**
+	 * returns where cached result must be drawn, or null if it can not be used
+	 *
+	 * @param {object} entry
+	 * @param {{x: number, y: number}} anchor position of layer on screen
+	 * @param {object} visible part of screen that must be covered
+	 * @returns {{x: number, y: number}|null}
+	 */
+	get_filter_cache_position(entry, anchor, visible) {
+		var x = entry.left + anchor.x - entry.anchor_x;
+		var y = entry.top + anchor.y - entry.anchor_y;
+		var rounded_x = Math.round(x);
+		var rounded_y = Math.round(y);
+		if (rounded_x > visible.left || rounded_x + entry.canvas.width < visible.right
+			|| rounded_y > visible.top || rounded_y + entry.canvas.height < visible.bottom) {
+			return null;
+		}
+		if (Math.abs(x - rounded_x) > 0.01 || Math.abs(y - rounded_y) > 0.01) {
+			//not whole pixels: good enough while moving, rendered again after that
+			if (!this.is_dragging()) {
+				return null;
+			}
+			this.filter_cache_moved = true;
+			return { x: x, y: y };
+		}
+		return { x: rounded_x, y: rounded_y };
+	}
+
+	/**
+	 * returns part of screen that image layer with filters and styles can cover, whole pixels
+	 */
+	get_filtered_bounds(layer, matrix, center, margin) {
+		var angle = (layer.rotate || 0) * Math.PI / 180;
+		var cos = Math.abs(Math.cos(angle));
+		var sin = Math.abs(Math.sin(angle));
+		var width = Math.abs(layer.width);
+		var height = Math.abs(layer.height);
+		//half size of rotated layer in document, then on screen
+		var w = (width * cos + height * sin) / 2;
+		var h = (width * sin + height * cos) / 2;
+		var styles = this.get_active_styles(layer);
+		if (styles != null) {
+			margin += get_styles_margin(styles, Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)));
+		}
+		var half_width = Math.abs(matrix.a) * w + Math.abs(matrix.c) * h + margin;
+		var half_height = Math.abs(matrix.b) * w + Math.abs(matrix.d) * h + margin;
+		return {
+			left: Math.floor(center.x - half_width),
+			top: Math.floor(center.y - half_height),
+			right: Math.ceil(center.x + half_width),
+			bottom: Math.ceil(center.y + half_height),
+		};
+	}
+
+	/**
+	 * returns how far from layer its filters can draw, in pixels of canvas (ctx.filter does not depend on zoom)
+	 *
+	 * @param {object} layer
+	 * @returns {number|null} null if there are no enabled filters, or they are not CSS filters
+	 */
+	get_filters_margin(layer) {
+		var margin = null;
+		for (var filter of layer.filters) {
+			if (filter.id == this.disabled_filter_id) {
+				continue;
+			}
+			var modules = this.get_filter_modules(filter.name.replace("drop-shadow", "shadow"));
+			if (modules.length == 0) {
+				return null;
+			}
+			for (var filter_class of modules) {
+				if (typeof filter_class.get_margin != "function") {
+					return null;
+				}
+				margin += filter_class.get_margin(filter.params || {});
+			}
+		}
+		return Number.isFinite(margin) ? margin + 2 : null;
+	}
+
+	/**
+	 * false if content of layer can change without change of its signature: tool preview, or active vector layer,
+	 * whose data can be changed in place
+	 */
+	is_content_stable(layer) {
+		if (layer._mask_target_id != null || layer._clip_selection === true) {
+			return false;
+		}
+		if (is_group(layer)) {
+			return this.get_group_layers(layer).every((item) => is_group(item) || this.is_content_stable(item));
+		}
+		if (layer.link_canvas != null || layer._mask_draft != null || layer._transform_preview != null) {
+			return false;
+		}
+		if (layer.type == "image") {
+			return layer.link != null && layer.link.complete !== false;
+		}
+		return this.is_adjustment(layer) || config.layer == null || layer.id !== config.layer.id;
 	}
 
 	/**
@@ -1449,11 +1684,13 @@ class Base_layers_class {
 		ctx.save();
 		ctx.globalAlpha = layer.opacity / 100;
 		ctx.globalCompositeOperation = this.get_composition(layer);
-		this.render_styled(ctx, layer, (styled_ctx) => {
-			//saved state is restored and saved again during render, one stays at the end
-			this.render_items(styled_ctx, null, [...clipped, base], () => styled_ctx.save());
-			styled_ctx.restore();
-		}, true);
+		this.render_filtered(ctx, layer, clipped, (target_ctx) => {
+			this.render_styled(target_ctx, layer, (styled_ctx) => {
+				//saved state is restored and saved again during render, one stays at the end
+				this.render_items(styled_ctx, null, [...clipped, base], () => styled_ctx.save());
+				styled_ctx.restore();
+			}, true);
+		});
 		ctx.restore();
 	}
 

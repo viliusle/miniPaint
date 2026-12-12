@@ -20,6 +20,8 @@ Spec files:
 - **tools.spec.js** - every tool in `config.TOOLS`: activate, drag on canvas, same checks.
 - **language.spec.js** - language dictionaries are loaded on demand.
 - **render.spec.js** - main canvas rendered with layer cache (`Layers.render_main`) matches direct rendering.
+- **filter-cache.spec.js** - layer filters (blur, shadow...) run only when a layer changes, not on every frame, and the cached
+  result matches direct rendering: moving, zoom, opacity, composition, clipping, styles, groups, tool previews.
 - **history.spec.js** - undo/redo of image layers from compressed history patches (`config.history_raw_budget = 0`).
 - **selection.spec.js** - selection mask operations (combine, color, expand, contract, feather) and outline
   against per-pixel reference, selection tools (rectangle, ellipse, lasso, polygonal lasso, magic wand) and magic eraser, with
