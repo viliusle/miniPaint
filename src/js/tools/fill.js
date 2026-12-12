@@ -57,7 +57,7 @@ class Fill_class extends Base_tools_class {
 			return;
 		}
 
-		if (config.layer.type != 'image' && config.layer.type !== null) {
+		if (!app.Layers.has_pixels() && config.layer.type !== null) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

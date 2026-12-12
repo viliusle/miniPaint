@@ -151,7 +151,11 @@ class Image_trim_class {
 		//collect info
 		for (let i = 0; i < config.layers.length; i++) {
 			let layer = config.layers[i];
-			
+
+			if (this.Base_layers.is_adjustment(layer)) {
+				//has no own pixels
+				continue;
+			}
 			if (layer.width == null || layer.height == null || layer.x == null || layer.y == null) {
 				//layer without dimensions
 				const trim_info = this.get_trim_info(layer.id, removeWhiteColor, power);

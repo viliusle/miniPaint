@@ -170,6 +170,10 @@ class Select_tool_class extends Base_tools_class {
 			await this.auto_select_object(e);
 			this.Base_selection.find_settings().keep_ratio = config.layer.type === 'image';
 			this.saved = false;
+			if (config.layer.x === null && this.Base_layers.is_adjustment(config.layer)) {
+				//adjustment layer without mask has no position
+				this.moving = false;
+			}
 		}
 
 		this.mousedown_dimensions = {
@@ -505,6 +509,10 @@ class Select_tool_class extends Base_tools_class {
 	}
 
 	move(direction_x, direction_y, event) {
+		if (config.layer.x === null && this.Base_layers.is_adjustment(config.layer)) {
+			//adjustment layer without mask has no position
+			return;
+		}
 		if (!this.keyboard_move_start_position) {
 			this.keyboard_move_start_position = {
 				x: config.layer.x,

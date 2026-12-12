@@ -14,7 +14,7 @@ class Tools_colorZoom_class {
 	color_zoom() {
 		var _this = this;
 
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

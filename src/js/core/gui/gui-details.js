@@ -153,7 +153,8 @@ class GUI_details_class {
 		else{
 			document.getElementById('text_detail_params').style.display = 'none';
 
-			if (config.layer != undefined && (config.layer.color === null || config.layer.type == 'image')) {
+			if (config.layer != undefined && (config.layer.color === null || config.layer.type == 'image'
+				|| config.layer.type == 'adjustment')) {
 				//hide color
 				document.getElementById('detail_color').closest('.row').style.display = 'none';
 			}

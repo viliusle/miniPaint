@@ -1,3 +1,4 @@
+import app from './../../app.js';
 import config from './../../config.js';
 import Base_tools_class from './../../core/base-tools.js';
 import Dialog_class from './../../libs/popup.js';
@@ -16,7 +17,7 @@ class Effects_browser_class extends Base_tools_class {
 		var _this = this;
 		var html = '';
 
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

@@ -3,6 +3,7 @@ import config from './../../../config.js';
 import Dialog_class from './../../../libs/popup.js';
 import Base_layers_class from './../../../core/base-layers.js';
 import Helper_class from './../../../libs/helpers.js';
+import alertify from './../../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 class Effects_common_class {
 
@@ -14,6 +15,10 @@ class Effects_common_class {
 	}
 
 	show_dialog(type, params, filter_id) {
+		if (app.Layers.is_adjustment(config.layer) && !app.Layers.has_pixels()) {
+			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			return;
+		}
 		var _this = this;
 		var title = this.Helper.ucfirst(type);
 		title = title.replace(/-/g, ' ');
@@ -48,7 +53,7 @@ class Effects_common_class {
 	}
 
 	save(params, type, filter_id) {
-		if (filter_id == null && (app.Selection.has_selection() || app.Layers.is_mask_edit(config.layer)) && config.layer.type == 'image') {
+		if (filter_id == null && (app.Selection.has_selection() || app.Layers.is_mask_edit(config.layer)) && app.Layers.has_pixels()) {
 			//layer filter applies to whole layer, so with pixel selection (or on layer mask) effect is applied to pixels instead
 			return this.apply_to_pixels(params, type);
 		}

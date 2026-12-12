@@ -66,7 +66,7 @@ export class Update_layer_image_action extends Base_action {
 		if (!layer) {
 			throw new Error('Aborted - layer with specified id doesn\'t exist');
 		}
-		if (layer.type != 'image') {
+		if (layer.type != 'image' && !app.Layers.is_mask_edit(layer)) {
 			alertify.error('Error: layer must be image.');
 			throw new Error('Aborted - layer is not an image');
 		}

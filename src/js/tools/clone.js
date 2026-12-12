@@ -122,7 +122,7 @@ class Clone_class extends Base_tools_class {
 		if (params.source_layer.value == 'Previous' && config.layer.type === null) {
 			this.Layer_raster.raster();
 		}
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
@@ -151,7 +151,7 @@ class Clone_class extends Base_tools_class {
 		if (params.source_layer.value == 'Previous' && config.layer.type === null) {
 			this.Layer_raster.raster();
 		}
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
@@ -184,7 +184,7 @@ class Clone_class extends Base_tools_class {
 		if (params.source_layer.value == 'Previous' && config.layer.type === null) {
 			this.Layer_raster.raster();
 		}
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

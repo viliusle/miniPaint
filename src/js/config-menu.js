@@ -405,6 +405,48 @@ const menuDefinition = [
 				divider: true
 			},
 			{
+				name: 'Adjustment Layer',
+				children: [
+					{
+						name: 'Levels',
+						ellipsis: true,
+						target: 'layer/adjustment.levels'
+					},
+					{
+						name: 'Curves',
+						ellipsis: true,
+						target: 'layer/adjustment.curves'
+					},
+					{
+						name: 'Hue / Saturation',
+						ellipsis: true,
+						target: 'layer/adjustment.hue_saturation'
+					},
+					{
+						name: 'Exposure',
+						ellipsis: true,
+						target: 'layer/adjustment.exposure'
+					},
+					{
+						name: 'Color Balance',
+						ellipsis: true,
+						target: 'layer/adjustment.color_balance'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Edit Adjustment',
+						ellipsis: true,
+						target: 'layer/adjustment.edit'
+					},
+					{
+						name: 'Clip to Layer Below',
+						target: 'layer/adjustment.clip'
+					}
+				]
+			},
+			{
 				name: 'Mask',
 				children: [
 					{

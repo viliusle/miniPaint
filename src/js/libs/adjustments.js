@@ -1,0 +1,395 @@
+/*
+ * Adjustment layers: math without app state and without DOM.
+ *
+ * Adjustment layer (layer.type = 'adjustment') has no pixels, it changes colors of everything below it.
+ * layer.data = {kind, ...values}, immutable: every change assigns new object. Values by kind:
+ * - levels: {rgb, red, green, blue}, each {in_black, gamma, in_white, out_black, out_white}
+ * - curves: {rgb, red, green, blue}, each array of points [input, output], 0-255
+ * - hue_saturation: {hue, saturation, lightness, colorize}
+ * - exposure: {exposure, offset, gamma}
+ * - color_balance: {shadows_red, shadows_green, shadows_blue, midtones_*, highlights_*, preserve_luminosity}
+ *
+ * compile_adjustment() turns data into a small program: lookup tables + HSL change + luminosity restore. Same
+ * program is run by WebGL shader (adjustments-gl.js) and by apply_adjustment() here (fallback and reference),
+ * so formulas in these 2 files must match.
+ */
+
+export const CHANNELS = ['rgb', 'red', 'green', 'blue'];
+
+//blend modes of adjusted colors over original colors. Other compositions work as normal.
+export const BLEND_MODES = ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge',
+	'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
+	'lighter'];
+
+/**
+ * returns new data that changes nothing
+ *
+ * @param {string} kind
+ * @returns {object}
+ */
+export function get_default_data(kind) {
+	var data = { kind: kind };
+	if (kind == 'levels') {
+		for (let channel of CHANNELS) {
+			data[channel] = { in_black: 0, gamma: 1, in_white: 255, out_black: 0, out_white: 255 };
+		}
+	}
+	else if (kind == 'curves') {
+		for (let channel of CHANNELS) {
+			data[channel] = [[0, 0], [255, 255]];
+		}
+	}
+	else if (kind == 'hue_saturation') {
+		Object.assign(data, { hue: 0, saturation: 0, lightness: 0, colorize: false });
+	}
+	else if (kind == 'exposure') {
+		Object.assign(data, { exposure: 0, offset: 0, gamma: 1 });
+	}
+	else if (kind == 'color_balance') {
+		for (let tone of ['shadows', 'midtones', 'highlights']) {
+			for (let channel of ['red', 'green', 'blue']) {
+				data[tone + '_' + channel] = 0;
+			}
+		}
+		data.preserve_luminosity = true;
+	}
+	else {
+		throw new Error('Unknown adjustment: ' + kind);
+	}
+	return data;
+}
+
+function clamp(value, min = 0, max = 1) {
+	return value < min ? min : (value > max ? max : value);
+}
+
+function number(value, fallback) {
+	value = parseFloat(value);
+	return isNaN(value) ? fallback : value;
+}
+
+function levels_function(values) {
+	values = values || {};
+	var in_black = clamp(number(values.in_black, 0), 0, 254) / 255;
+	var in_white = clamp(number(values.in_white, 255), in_black * 255 + 1, 255) / 255;
+	var gamma = clamp(number(values.gamma, 1), 0.01, 10);
+	var out_black = number(values.out_black, 0) / 255;
+	var out_white = number(values.out_white, 255) / 255;
+	return (x) => {
+		var t = clamp((x - in_black) / (in_white - in_black));
+		return clamp(out_black + Math.pow(t, 1 / gamma) * (out_white - out_black));
+	};
+}
+
+/**
+ * Curve through points, without overshoot between them (monotone cubic interpolation, Fritsch-Carlson).
+ * Flat before first and after last point.
+ *
+ * @param {number[][]} points [input, output] 0-255
+ * @returns {function} x => y, both 0-1
+ */
+export function curve_function(points) {
+	var list = (points || []).map((point) => [point[0] / 255, point[1] / 255]).sort((a, b) => a[0] - b[0]);
+	list = list.filter((point, i) => i == 0 || point[0] > list[i - 1][0]);
+	if (list.length == 0) {
+		return (x) => x;
+	}
+	var count = list.length;
+	var slopes = [];
+	for (var i = 0; i < count - 1; i++) {
+		slopes.push((list[i + 1][1] - list[i][1]) / (list[i + 1][0] - list[i][0]));
+	}
+	var tangents = [];
+	for (var i = 0; i < count; i++) {
+		if (count == 1) {
+			tangents.push(0);
+		}
+		else if (i == 0) {
+			tangents.push(slopes[0]);
+		}
+		else if (i == count - 1) {
+			tangents.push(slopes[count - 2]);
+		}
+		else {
+			tangents.push(slopes[i - 1] * slopes[i] <= 0 ? 0 : (slopes[i - 1] + slopes[i]) / 2);
+		}
+	}
+	for (var i = 0; i < count - 1; i++) {
+		if (slopes[i] == 0) {
+			tangents[i] = 0;
+			tangents[i + 1] = 0;
+			continue;
+		}
+		var a = tangents[i] / slopes[i];
+		var b = tangents[i + 1] / slopes[i];
+		var length = Math.hypot(a, b);
+		if (length > 3) {
+			tangents[i] = 3 * a / length * slopes[i];
+			tangents[i + 1] = 3 * b / length * slopes[i];
+		}
+	}
+	return (x) => {
+		if (x <= list[0][0]) {
+			return clamp(list[0][1]);
+		}
+		if (x >= list[count - 1][0]) {
+			return clamp(list[count - 1][1]);
+		}
+		var i = 0;
+		while (x > list[i + 1][0]) {
+			i++;
+		}
+		var width = list[i + 1][0] - list[i][0];
+		var t = (x - list[i][0]) / width;
+		var t2 = t * t;
+		var t3 = t2 * t;
+		return clamp((2 * t3 - 3 * t2 + 1) * list[i][1] + (t3 - 2 * t2 + t) * width * tangents[i]
+			+ (3 * t2 - 2 * t3) * list[i + 1][1] + (t3 - t2) * width * tangents[i + 1]);
+	};
+}
+
+/**
+ * exposure is calculated in linear light
+ */
+function exposure_function(data) {
+	var multiplier = Math.pow(2, number(data.exposure, 0));
+	var offset = number(data.offset, 0);
+	var gamma = clamp(number(data.gamma, 1), 0.01, 10);
+	return (x) => {
+		var linear = x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+		linear = Math.pow(clamp(linear * multiplier + offset), 1 / gamma);
+		return clamp(linear <= 0.0031308 ? linear * 12.92 : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055);
+	};
+}
+
+/**
+ * shadows, midtones and highlights overlap, each changes channel value by up to 70%
+ */
+function color_balance_function(data, channel) {
+	var shadows = number(data['shadows_' + channel], 0) / 100;
+	var midtones = number(data['midtones_' + channel], 0) / 100;
+	var highlights = number(data['highlights_' + channel], 0) / 100;
+	return (x) => {
+		var low = clamp((x - 0.333) / -0.25 + 0.5);
+		var high = clamp((x + 0.333 - 1) / 0.25 + 0.5);
+		var middle = clamp((x - 0.333) / 0.25 + 0.5) * clamp((x + 0.333 - 1) / -0.25 + 0.5);
+		return clamp(x + (shadows * low + midtones * middle + highlights * high) * 0.7);
+	};
+}
+
+/**
+ * turns adjustment data into program for shader and apply_adjustment()
+ *
+ * @param {object} data layer.data
+ * @returns {{lut: Uint8Array, hsl: object|null, preserve_luminosity: boolean}|null} null if nothing changes.
+ *     lut: 256 RGBA values (alpha not used)
+ */
+export function compile_adjustment(data) {
+	if (data == null) {
+		return null;
+	}
+	var functions = [null, null, null];
+	var hsl = null;
+	var preserve_luminosity = false;
+
+	if (data.kind == 'levels' || data.kind == 'curves') {
+		var create = data.kind == 'levels' ? levels_function : curve_function;
+		var all = create(data.rgb);
+		functions = ['red', 'green', 'blue'].map((channel) => {
+			var one = create(data[channel]);
+			return (x) => all(one(x));
+		});
+	}
+	else if (data.kind == 'exposure') {
+		functions.fill(exposure_function(data));
+	}
+	else if (data.kind == 'color_balance') {
+		functions = ['red', 'green', 'blue'].map((channel) => color_balance_function(data, channel));
+		preserve_luminosity = data.preserve_luminosity === true;
+	}
+	else if (data.kind == 'hue_saturation') {
+		var saturation = clamp(number(data.saturation, 0) / 100, -1, 1);
+		var lightness = clamp(number(data.lightness, 0) / 100, -1, 1);
+		var hue = number(data.hue, 0) / 360;
+		if (data.colorize === true) {
+			//slider in the middle is 50% saturation
+			hsl = { colorize: true, hue: hue - Math.floor(hue), saturation: (saturation + 1) / 2, lightness: lightness };
+		}
+		else if (hue != 0 || saturation != 0 || lightness != 0) {
+			//up to 3 times more saturation
+			hsl = { colorize: false, hue: hue, saturation: saturation < 0 ? 1 + saturation : 1 + saturation * 2, lightness: lightness };
+		}
+	}
+
+	var lut = new Uint8Array(256 * 4);
+	var changed = hsl != null;
+	for (var i = 0; i < 256; i++) {
+		for (var c = 0; c < 3; c++) {
+			var value = functions[c] ? Math.round(functions[c](i / 255) * 255) : i;
+			lut[i * 4 + c] = value;
+			if (value != i) {
+				changed = true;
+			}
+		}
+		lut[i * 4 + 3] = 255;
+	}
+	if (!changed) {
+		return null;
+	}
+	return { lut: lut, hsl: hsl, preserve_luminosity: preserve_luminosity };
+}
+
+//color functions, all colors are arrays of 3 values 0-1. Same functions are in shader.
+
+function luminosity(c) {
+	return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+}
+
+function set_luminosity(c, target) {
+	var d = target - luminosity(c);
+	var r = [c[0] + d, c[1] + d, c[2] + d];
+	var l = luminosity(r);
+	var n = Math.min(r[0], r[1], r[2]);
+	var x = Math.max(r[0], r[1], r[2]);
+	if (n < 0) {
+		r = r.map((v) => l + (v - l) * l / (l - n));
+	}
+	if (x > 1) {
+		r = r.map((v) => l + (v - l) * (1 - l) / (x - l));
+	}
+	return r;
+}
+
+function color_saturation(c) {
+	return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+}
+
+function set_saturation(c, s) {
+	var n = Math.min(c[0], c[1], c[2]);
+	var d = Math.max(c[0], c[1], c[2]) - n;
+	return d > 0 ? c.map((v) => (v - n) * s / d) : [0, 0, 0];
+}
+
+function rgb_to_hsl(c) {
+	var x = Math.max(c[0], c[1], c[2]);
+	var n = Math.min(c[0], c[1], c[2]);
+	var l = (x + n) / 2;
+	var d = x - n;
+	if (d <= 0) {
+		return [0, 0, l];
+	}
+	var s = d / (1 - Math.abs(2 * l - 1));
+	var h;
+	if (x == c[0]) {
+		h = (c[1] - c[2]) / d;
+	}
+	else if (x == c[1]) {
+		h = (c[2] - c[0]) / d + 2;
+	}
+	else {
+		h = (c[0] - c[1]) / d + 4;
+	}
+	return [h / 6, s, l];
+}
+
+function hsl_to_rgb(h, s, l) {
+	var chroma = (1 - Math.abs(2 * l - 1)) * s;
+	return [0, 4, 2].map((shift) => {
+		var k = h * 6 + shift;
+		k -= Math.floor(k / 6) * 6;
+		return l + chroma * (clamp(Math.abs(k - 3) - 1) - 0.5);
+	});
+}
+
+function apply_hsl(c, hsl) {
+	var r;
+	if (hsl.colorize) {
+		r = hsl_to_rgb(hsl.hue, hsl.saturation, luminosity(c));
+	}
+	else {
+		var values = rgb_to_hsl(c);
+		r = hsl_to_rgb(values[0] + hsl.hue, clamp(values[1] * hsl.saturation), values[2]);
+	}
+	//lightness: mix with white or black
+	if (hsl.lightness > 0) {
+		return r.map((v) => v + (1 - v) * hsl.lightness);
+	}
+	return r.map((v) => v * (1 + hsl.lightness));
+}
+
+function blend_channel(mode, b, s) {
+	switch (mode) {
+		case 'multiply': return b * s;
+		case 'screen': return b + s - b * s;
+		case 'overlay': return blend_channel('hard-light', s, b);
+		case 'darken': return Math.min(b, s);
+		case 'lighten': return Math.max(b, s);
+		case 'color-dodge': return b <= 0 ? 0 : (s >= 1 ? 1 : Math.min(1, b / (1 - s)));
+		case 'color-burn': return b >= 1 ? 1 : (s <= 0 ? 0 : 1 - Math.min(1, (1 - b) / s));
+		case 'hard-light': return s <= 0.5 ? b * 2 * s : b + (2 * s - 1) - b * (2 * s - 1);
+		case 'soft-light':
+			if (s <= 0.5) {
+				return b - (1 - 2 * s) * b * (1 - b);
+			}
+			return b + (2 * s - 1) * ((b <= 0.25 ? ((16 * b - 12) * b + 4) * b : Math.sqrt(b)) - b);
+		case 'difference': return Math.abs(b - s);
+		case 'exclusion': return b + s - 2 * b * s;
+		case 'lighter': return Math.min(1, b + s);
+		default: return s;
+	}
+}
+
+function blend(mode, b, s) {
+	switch (mode) {
+		case 'hue': return set_luminosity(set_saturation(s, color_saturation(b)), luminosity(b));
+		case 'saturation': return set_luminosity(set_saturation(b, color_saturation(s)), luminosity(b));
+		case 'color': return set_luminosity(s, luminosity(b));
+		case 'luminosity': return set_luminosity(b, luminosity(s));
+		default: return [0, 1, 2].map((i) => blend_channel(mode, b[i], s[i]));
+	}
+}
+
+/**
+ * applies adjustment to pixels in place. Alpha does not change.
+ *
+ * @param {Uint8ClampedArray} pixels RGBA
+ * @param {object} program from compile_adjustment()
+ * @param {object} [options]
+ * @param {number} [options.opacity] 0-1
+ * @param {string} [options.mode] one of BLEND_MODES
+ * @param {Uint8ClampedArray} [options.mask] RGBA, alpha = strength of adjustment
+ */
+export function apply_adjustment(pixels, program, options = {}) {
+	var opacity = options.opacity == null ? 1 : options.opacity;
+	var mode = BLEND_MODES.includes(options.mode) ? options.mode : 'source-over';
+	var mask = options.mask;
+	var lut = program.lut;
+	var only_lut = program.hsl == null && !program.preserve_luminosity && mode == 'source-over';
+
+	for (var i = 0; i < pixels.length; i += 4) {
+		var strength = mask ? opacity * mask[i + 3] / 255 : opacity;
+		if (pixels[i + 3] == 0 || strength == 0) {
+			continue;
+		}
+		if (only_lut) {
+			for (var c = 0; c < 3; c++) {
+				pixels[i + c] += (lut[pixels[i + c] * 4 + c] - pixels[i + c]) * strength;
+			}
+			continue;
+		}
+		var old = [pixels[i] / 255, pixels[i + 1] / 255, pixels[i + 2] / 255];
+		var color = [lut[pixels[i] * 4] / 255, lut[pixels[i + 1] * 4 + 1] / 255, lut[pixels[i + 2] * 4 + 2] / 255];
+		if (program.hsl != null) {
+			color = apply_hsl(color, program.hsl);
+		}
+		if (program.preserve_luminosity) {
+			color = set_luminosity(color, luminosity(old));
+		}
+		if (mode != 'source-over') {
+			color = blend(mode, old, color);
+		}
+		for (var c = 0; c < 3; c++) {
+			pixels[i + c] = (old[c] + (color[c] - old[c]) * strength) * 255;
+		}
+	}
+}

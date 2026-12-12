@@ -230,7 +230,7 @@ class Selection_class extends Base_tools_class {
 	delete_selection() {
 		var layer = config.layer;
 
-		if (layer.type != 'image') {
+		if (!app.Layers.has_pixels(layer)) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

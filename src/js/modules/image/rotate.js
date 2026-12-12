@@ -99,6 +99,9 @@ class Image_rotate_class {
 	}
 
 	left() {
+		if (config.layer.rotate === null) {
+			return;
+		}
 		let new_rotate = config.layer.rotate;
 		new_rotate -= 90;
 		if (new_rotate < 0)

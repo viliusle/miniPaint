@@ -36,6 +36,9 @@ const ALLOWED_ALERTS = {
 	'layer/mask.invert': ['Layer has no mask'],
 	'layer/mask.apply': ['Layer has no mask'],
 	'layer/mask.delete': ['Layer has no mask'],
+	//active layer of test document is image, see adjustment.spec.js
+	'layer/adjustment.edit': ['Active layer is not adjustment layer'],
+	'layer/adjustment.clip': ['Active layer is not adjustment layer'],
 };
 
 const targets = h.get_menu_targets();

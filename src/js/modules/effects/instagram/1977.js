@@ -13,7 +13,7 @@ class Effects_1977_class {
 	}
 
 	1977() {
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

@@ -58,7 +58,7 @@ class Magic_erase_class extends Base_tools_class {
 	 */
 	magic_erase(x, y) {
 		var layer = config.layer;
-		if (layer.type != 'image') {
+		if (!app.Layers.has_pixels(layer)) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

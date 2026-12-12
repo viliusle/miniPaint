@@ -48,7 +48,7 @@ class Remove_class extends Base_tools_class {
 			alertify.error('Please wait, previous removal is still processing.');
 			return;
 		}
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

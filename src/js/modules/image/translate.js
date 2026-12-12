@@ -3,6 +3,7 @@ import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Tools_settings_class from './../tools/settings.js';
 import Helper_class from './../../libs/helpers.js';
+import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 class Image_translate_class {
 
@@ -14,6 +15,10 @@ class Image_translate_class {
 
 	translate() {
 		var _this = this;
+		if (config.layer.x === null) {
+			alertify.error('This layer has no position.');
+			return;
+		}
 		var units = this.Tools_settings.get_setting('default_units');
 		var resolution = this.Tools_settings.get_setting('resolution');
 

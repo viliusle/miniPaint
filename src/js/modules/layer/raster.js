@@ -10,6 +10,10 @@ class Layer_raster_class {
 	}
 
 	raster() {
+		if (this.Base_layers.is_adjustment(config.layer)) {
+			alertify.error('Adjustment layer has no pixels. Use Merge Down to apply it.');
+			return;
+		}
 		var canvas = this.Base_layers.convert_layer_to_canvas();
 		var current_layer = config.layer;
 		var current_id = current_layer.id;

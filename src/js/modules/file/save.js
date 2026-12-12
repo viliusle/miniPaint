@@ -926,7 +926,7 @@ class File_save_class {
 
 			//add frames
 			for (var i = 0; i < config.layers.length; i++) {
-				if (config.layers[i].visible == false)
+				if (config.layers[i].visible == false || this.Base_layers.is_adjustment(config.layers[i]))
 					continue;
 
 				ctx.clearRect(0, 0, config.WIDTH, config.HEIGHT);
@@ -1150,6 +1150,14 @@ class File_save_class {
 		//image data
 		export_data.data = [];
 		for (var i in config.layers) {
+			if (this.Base_layers.is_adjustment(config.layers[i]) && config.layers[i].mask != null) {
+				//only mask
+				export_data.data.push({
+					id: config.layers[i].id,
+					data: null,
+					mask: config.layers[i].mask.toDataURL("image/png"),
+				});
+			}
 			if (config.layers[i].type != 'image')
 				continue;
 

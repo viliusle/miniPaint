@@ -179,6 +179,21 @@ class Image_resize_class {
 		let xratio = width / config.WIDTH;
 		let yratio = height / config.HEIGHT;
 		
+		//adjustment layer: only position and size of its mask
+		if (this.Base_layers.is_adjustment(layer)) {
+			if (layer.mask == null) {
+				return [];
+			}
+			return [
+				new app.Actions.Update_layer_action(layer.id, {
+					x: new_x,
+					y: new_y,
+					width: layer.width * xratio,
+					height: layer.height * yratio
+				})
+			];
+		}
+
 		//is text
 		if (layer.type == 'text') {
 			let data = JSON.parse(JSON.stringify(layer.data));

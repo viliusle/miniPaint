@@ -4,8 +4,12 @@ import Base_layers_class from './../../core/base-layers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import { create_mask, mask_from_alpha, invert_mask, apply_mask } from './../../libs/layer-mask.js';
 
+//adjustment layer without mask
+export const NO_POSITION = { x: null, y: null, width: null, height: null, width_original: null,
+	height_original: null, rotate: null };
+
 /**
- * Layer > Mask: layer masks of image layers. Mask is alpha canvas in layer pixel space (layer.mask), see
+ * Layer > Mask: layer masks of image and adjustment layers. Mask is alpha canvas in layer pixel space (layer.mask), see
  * libs/layer-mask.js. When mask is edited (Layers.is_mask_edit()), tools and effects change mask instead of pixels:
  * paint black to hide, white to show.
  */
@@ -23,8 +27,8 @@ class Layer_mask_class {
 	 */
 	get_layer(need_mask) {
 		var layer = config.layer;
-		if (layer == null || layer.type != 'image') {
-			alertify.error('Layer mask can be used only on image layer. Convert layer to raster first.');
+		if (!this.Base_layers.can_have_mask(layer)) {
+			alertify.error('Layer mask can be used only on image or adjustment layer. Convert layer to raster first.');
 			return null;
 		}
 		if (need_mask && layer.mask == null) {
@@ -57,20 +61,11 @@ class Layer_mask_class {
 		if (layer == null) {
 			return;
 		}
-		var width = layer.width_original || layer.width;
-		var height = layer.height_original || layer.height;
-		var actions = [];
-		var mask;
-		var selection = app.Selection.get_layer_mask(layer);
-		if (selection != null) {
-			//like Photoshop: mask from selection, then selection is cleared
-			mask = mask_from_alpha(selection, width, height, hide);
-			actions.push(new app.Actions.Set_selection_mask_action(null));
-		}
-		else {
-			mask = create_mask(width, height, hide ? 0 : 255);
-		}
-		actions.unshift(new app.Actions.Update_layer_action(layer.id, { mask: mask, mask_enabled: true }));
+		var result = this.create_layer_mask(layer, hide);
+		var actions = [
+			new app.Actions.Update_layer_action(layer.id, result.settings),
+			...(result.from_selection ? [new app.Actions.Set_selection_mask_action(null)] : []),
+		];
 
 		var layer_id = layer.id;
 		return app.State.do_action(
@@ -82,6 +77,34 @@ class Layer_mask_class {
 	}
 
 	/**
+	 * creates mask from selection, or mask that shows or hides everything. Mask of adjustment layer has document
+	 * size, other adjustment layer settings (position) describe only the mask.
+	 *
+	 * @param {object} layer
+	 * @param {boolean} hide
+	 * @returns {{settings: object, from_selection: boolean}} settings: layer properties to set
+	 */
+	create_layer_mask(layer, hide) {
+		var settings = { mask: null, mask_enabled: true };
+		if (this.Base_layers.is_adjustment(layer)) {
+			Object.assign(settings, { x: 0, y: 0, width: config.WIDTH, height: config.HEIGHT,
+				width_original: config.WIDTH, height_original: config.HEIGHT, rotate: 0 });
+			layer = Object.assign({}, layer, settings);
+		}
+		var width = layer.width_original || layer.width;
+		var height = layer.height_original || layer.height;
+		var selection = app.Selection.get_layer_mask(layer);
+		if (selection != null) {
+			//like Photoshop: mask from selection, then selection is cleared
+			settings.mask = mask_from_alpha(selection, width, height, hide);
+		}
+		else {
+			settings.mask = create_mask(width, height, hide ? 0 : 255);
+		}
+		return { settings: settings, from_selection: selection != null };
+	}
+
+	/**
 	 * removes mask without applying it
 	 */
 	delete() {
@@ -89,9 +112,14 @@ class Layer_mask_class {
 		if (layer == null) {
 			return;
 		}
+		var settings = { mask: null, mask_enabled: true };
+		if (this.Base_layers.is_adjustment(layer)) {
+			//position is used only by mask
+			Object.assign(settings, NO_POSITION);
+		}
 		return app.State.do_action(
 			new app.Actions.Bundle_action('delete_layer_mask', 'Delete Layer Mask', [
-				new app.Actions.Update_layer_action(layer.id, { mask: null, mask_enabled: true }),
+				new app.Actions.Update_layer_action(layer.id, settings),
 			])
 		);
 	}
@@ -102,6 +130,10 @@ class Layer_mask_class {
 	apply() {
 		var layer = this.get_layer(true);
 		if (layer == null) {
+			return;
+		}
+		if (this.Base_layers.is_adjustment(layer)) {
+			alertify.error('Mask can not be applied to adjustment layer.');
 			return;
 		}
 		var actions = [];

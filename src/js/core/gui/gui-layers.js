@@ -12,6 +12,7 @@ import Effects_browser_class from './../../modules/effects/browser.js';
 import Layer_duplicate_class from './../../modules/layer/duplicate.js';
 import Layer_raster_class from './../../modules/layer/raster.js';
 import Layer_mask_class from './../../modules/layer/mask.js';
+import Layer_adjustment_class from './../../modules/layer/adjustment.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 
 var template = `
@@ -39,6 +40,7 @@ class GUI_layers_class {
 		this.Layer_duplicate = new Layer_duplicate_class();
 		this.Layer_raster = new Layer_raster_class();
 		this.Layer_mask = new Layer_mask_class();
+		this.Layer_adjustment = new Layer_adjustment_class();
 		this.Tools_translate = new Tools_translate_class();
 	}
 
@@ -73,6 +75,13 @@ class GUI_layers_class {
 			else if (target.id == 'layer_mask_add') {
 				//add layer mask
 				_this.Layer_mask.add();
+			}
+			else if (target.id == 'layer_adjustment') {
+				//edit adjustment layer
+				var adjustment_id = parseInt(target.dataset.id);
+				var activate = adjustment_id == config.layer.id ? Promise.resolve()
+					: app.State.do_action(new app.Actions.Select_layer_action(adjustment_id));
+				activate.then(() => _this.Layer_adjustment.edit());
 			}
 			else if (target.id == 'layer_mask') {
 				//layer mask: click - edit mask or pixels, Shift+click - disable / enable
@@ -190,8 +199,14 @@ class GUI_layers_class {
 				if (value.id == config.layer.id){
 					class_extra += ' active';
 				}
-				var has_mask = value.type == 'image' && value.mask != null;
+				var has_mask = this.Base_layers.can_have_mask(value) && value.mask != null;
 				var mask_edit = has_mask && this.Base_layers.is_mask_edit(value);
+				var is_adjustment = this.Base_layers.is_adjustment(value);
+				if (is_adjustment) {
+					//mask is always edited, show it only on active layer
+					mask_edit = mask_edit && value.id == config.layer.id;
+					class_extra += ' adjustment';
+				}
 				if (has_mask) {
 					class_extra += ' has_mask';
 				}
@@ -209,6 +224,10 @@ class GUI_layers_class {
 					var mask_class = (mask_edit ? ' editing' : '') + (value.mask_enabled === false ? ' disabled' : '');
 					html += '	<canvas class="layer_mask' + mask_class + '" id="layer_mask" data-id="' + value.id + '"'
 						+ ' width="34" height="34" title="Layer mask: click to edit, Shift+click to disable or enable"></canvas>';
+				}
+
+				if (is_adjustment) {
+					html += '	<button class="layer_adjustment trn" id="layer_adjustment" data-id="' + value.id + '" title="Edit Adjustment">&#9680;</button>';
 				}
 
 				if(value.composition === 'source-atop'){
@@ -242,6 +261,7 @@ class GUI_layers_class {
 
 		//register
 		document.getElementById(target_id).innerHTML = html;
+		this.rendered_masks = this.get_masks_state();
 		this.render_mask_thumbnails(document.getElementById(target_id));
 		if (config.LANG != 'en') {
 			this.Tools_translate.translate(config.LANG, document.getElementById(target_id));
@@ -249,12 +269,26 @@ class GUI_layers_class {
 	}
 
 	/**
+	 * returns string that changes when layers get or lose mask, or it is disabled
+	 */
+	get_masks_state() {
+		return config.layers.map((layer) => layer.mask == null ? '' : layer.id + ':' + layer.mask_enabled).join(',');
+	}
+
+	/**
 	 * draws layer masks into thumbnails: white = visible, black = hidden
 	 */
 	render_mask_thumbnails(container) {
-		container = container || document.getElementById('layers');
 		if (container == null) {
-			return;
+			container = document.getElementById('layers');
+			if (container == null) {
+				return;
+			}
+			if (this.rendered_masks != null && this.rendered_masks !== this.get_masks_state()) {
+				//mask added, deleted or disabled (also by undo): list shows old state
+				this.render_layers();
+				return;
+			}
 		}
 		var canvases = container.querySelectorAll('canvas.layer_mask');
 		for (var canvas of canvases) {

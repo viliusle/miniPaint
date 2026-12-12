@@ -15,6 +15,11 @@ class Layer_merge_class {
 			return false;
 		}
 
+		if (this.Base_layers.is_adjustment(this.Base_layers.find_previous(config.layer.id))) {
+			alertify.error('Can not merge into adjustment layer.');
+			return false;
+		}
+
 		//create tmp canvas
 		var canvas = document.createElement('canvas');
 		canvas.width = config.WIDTH;

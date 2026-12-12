@@ -208,7 +208,8 @@ class Base_selection_mask_class {
 		canvas.width = config.WIDTH;
 		canvas.height = config.HEIGHT;
 		var ctx = canvas.getContext('2d', { willReadFrequently: true });
-		if (layer == null) {
+		if (layer == null || app.Layers.is_adjustment(layer)) {
+			//adjustment layer has no own pixels
 			app.Layers.convert_layers_to_canvas(ctx, null, false);
 		}
 		else if (layer.visible !== false && layer.type != null) {

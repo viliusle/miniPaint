@@ -27,6 +27,8 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
   editing the mask leave layer pixels unchanged, brush live preview equals result, selection respected, geometry
   changes transform the mask, JSON save/open, duplicate, merge, render cache. Document state of all tests
   includes layer masks.
+- **adjustment.spec.js** - adjustment layers: formulas, WebGL result against CPU reference for every kind and blend mode,
+  dialogs with live preview and one history step, masks, clipping to layer below, merge, flatten, render cache, JSON.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
   (only selected rows are computed).
 

@@ -816,6 +816,47 @@ canvas{
 .layers_list .item.shorter.has_mask .layer_name{
 	width: calc(100% - 85px);
 }
+/* adjustment layer */
+.layers_list .layer_adjustment{
+	float:right;
+	cursor:pointer;
+	width:19px;
+	height:19px;
+	min-width: 0;
+	margin-left: 4px;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--text-color);
+	font-size: 15px;
+	line-height: 19px;
+	text-align: center;
+}
+.layers_list .item.adjustment .layer_name{
+	width: calc(100% - 66px);
+}
+.layers_list .item.adjustment.has_mask .layer_name,
+.layers_list .item.adjustment.shorter .layer_name{
+	width: calc(100% - 90px);
+}
+.layers_list .item.adjustment.has_mask.shorter .layer_name{
+	width: calc(100% - 109px);
+}
+#popups .adjustment_histogram,
+#popups .adjustment_curve{
+	display: block;
+	margin: 0 auto;
+	background: #fff;
+	border: 1px solid var(--border-color);
+}
+#popups .adjustment_curve{
+	cursor: crosshair;
+	touch-action: none;
+}
+#popups .adjustment_info{
+	text-align: center;
+	min-height: 1.5em;
+}
 .layers_list .item.active.mask_edit .layer_name{
 	background-color:#989898;
 	background-color: var(--area-background-color);

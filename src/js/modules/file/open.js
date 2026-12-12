@@ -648,6 +648,10 @@ class File_open_class {
 					}
 				}
 			}
+			else if (value.type == 'adjustment') {
+				var image_data = (json.data || []).find((item) => item.id == value.id);
+				value.mask = image_data ? image_data.mask : null;
+			}
 			actions.push(
 				new app.Actions.Insert_layer_action(value, false)
 			);

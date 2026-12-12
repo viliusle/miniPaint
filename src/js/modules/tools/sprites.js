@@ -49,7 +49,7 @@ class Tools_sprites_class {
 		var trim_details_array = [];
 		for (var i = 0; i < config.layers.length; i++) {
 			var layer = config.layers[i];
-			if (layer.visible == false)
+			if (layer.visible == false || this.Base_layers.is_adjustment(layer))
 				continue;
 
 			trim_details_array[layer.id] = this.Image_trim.get_trim_info(layer.id);
@@ -58,7 +58,7 @@ class Tools_sprites_class {
 		//move layers
 		for (var i = 0; i < config.layers.length; i++) {
 			var layer = config.layers[i];
-			if (layer.visible == false)
+			if (layer.visible == false || this.Base_layers.is_adjustment(layer))
 				continue;
 
 			var trim_details = trim_details_array[layer.id];

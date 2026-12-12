@@ -57,7 +57,7 @@ class Erase_class extends Base_tools_class {
 		if (mouse.click_valid == false) {
 			return;
 		}
-		if (!['image', 'brush', 'pencil'].includes(config.layer.type)) {
+		if (!app.Layers.has_pixels() && !['brush', 'pencil'].includes(config.layer.type)) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
@@ -65,7 +65,7 @@ class Erase_class extends Base_tools_class {
 			alertify.error('Layer is vector, convert it to raster to apply this tool.');
 			return;
 		}
-		if (config.layer.type !== 'image' && app.Selection.has_selection()) {
+		if (!app.Layers.has_pixels() && app.Selection.has_selection()) {
 			alertify.error('Layer is vector, convert it to raster to erase inside selection.');
 			return;
 		}
@@ -76,7 +76,7 @@ class Erase_class extends Base_tools_class {
 		this.started = true;
 
 		//get canvas from layer
-		if (config.layer.type === 'image') {
+		if (app.Layers.has_pixels()) {
 			this.tmpCanvas = document.createElement('canvas');
 			this.tmpCanvasCtx = this.tmpCanvas.getContext("2d");
 			this.tmpCanvas.width = config.layer.width_original;
@@ -95,7 +95,7 @@ class Erase_class extends Base_tools_class {
 		this.erase_general(this.tmpCanvasCtx, 'click', mouse, params.size, params.strict, params.circle);
 
 		//register tmp canvas for faster redraw
-		if (config.layer.type === 'image') {
+		if (app.Layers.has_pixels()) {
 			config.layer.link_canvas = this.tmpCanvas;
 		}
 
@@ -131,7 +131,7 @@ class Erase_class extends Base_tools_class {
 		}
 		delete config.layer.link_canvas;
 
-		if (config.layer.type === 'image') {
+		if (app.Layers.has_pixels()) {
 			app.State.do_action(
 				new app.Actions.Bundle_action('erase_tool', 'Erase Tool', [
 					new app.Actions.Update_layer_image_action(this.tmpCanvas)
@@ -163,7 +163,7 @@ class Erase_class extends Base_tools_class {
 		var mouse_last_x = parseInt(mouse.last_x) - config.layer.x;
 		var mouse_last_y = parseInt(mouse.last_y) - config.layer.y;
 
-		if (config.layer.type === 'image') {
+		if (app.Layers.has_pixels()) {
 
 			ctx.beginPath();
 			ctx.lineWidth = size;

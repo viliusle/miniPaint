@@ -13,6 +13,7 @@ import View_ruler_class from "./../modules/view/ruler.js";
 import zoomView from "./../libs/zoomView.js";
 import Helper_class from "./../libs/helpers.js";
 import { apply_mask, mask_to_gray, gray_data_to_mask, transform_mask } from "./../libs/layer-mask.js";
+import { adjust_canvas } from "./../libs/adjustments-gl.js";
 import alertify from "./../../../node_modules/alertifyjs/build/alertify.min.js";
 
 var instance = null;
@@ -44,6 +45,10 @@ var instance = null;
  * - status (string)
  * - filters (array)
  * - render_function (function)
+ * - mask (canvas), mask_enabled (bool) - layer mask of image or adjustment layer, see libs/layer-mask.js
+ *
+ * Layer of type "adjustment" has no pixels, it changes colors of layers below it, see libs/adjustments.js.
+ * Its x, y, width, height are only position of its mask, null without mask (then it affects whole document).
  */
 class Base_layers_class {
 	constructor() {
@@ -78,6 +83,7 @@ class Base_layers_class {
 		this.rendering_mask_draft = null;
 		this.mask_temp = null;
 		this.mask_temp_canvases = [];
+		this.adjustment_temp = null;
 
 		//render cache, used while dragging, see render_main()
 		this.render_cache_enabled = true;
@@ -450,6 +456,7 @@ class Base_layers_class {
 	render_objects(ctx, tempCanvas, layers, prepare, shouldSkip) {
 		// Temporary canvas is needed only for clip masking. If not provided, shared one is created when needed.
 		let tempCtx = null;
+		let group_opened = false;
 		const get_temp_ctx = () => {
 			if (tempCtx == null) {
 				if (tempCanvas == null) {
@@ -474,6 +481,29 @@ class Base_layers_class {
 				continue;
 			}
 
+			// Adjustment layers clipped to this layer change only this layer
+			const clipped = this.get_clipped_adjustments(layers, i);
+			if (clipped.length > 0) {
+				this.render_clipped_adjustments(ctx, layer, clipped.filter((item) => !shouldSkip || !shouldSkip(item)));
+				i -= clipped.length;
+				continue;
+			}
+			if (this.is_adjustment(layer)) {
+				// Inside of clip masking group it changes only the group, which is in temporary canvas
+				const in_group = tempCtx != null && group_opened;
+				this.render_object(in_group ? tempCtx : ctx, layer);
+				if (in_group && nextLayer?.composition !== "source-atop") {
+					ctx.save();
+					ctx.globalAlpha = 1;
+					ctx.globalCompositeOperation = "source-over";
+					ctx.drawImage(tempCanvas, 0, 0);
+					ctx.restore();
+					tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+					group_opened = false;
+				}
+				continue;
+			}
+
 			// If the layer or next layer has clip masking effect (source-atop).
 			// If there are such layers, this will make sure that layers will be rendered
 			// in an isolated temporary canvas
@@ -489,6 +519,7 @@ class Base_layers_class {
 				// If the next layer has the clip masking effect then
 				// isolated the shadow filter from temporary canvas and keep that in the original canvas
 				if (nextLayer?.composition === "source-atop") {
+					group_opened = true;
 					// Render the layer
 					this.render_object(ctx, layer);
 					// Then remove the shadow (if it exists) from the render process in the temporary canvas
@@ -514,6 +545,7 @@ class Base_layers_class {
 					// Clear temporary canvas 
 					tempCtx.globalCompositeOperation = null;
 					tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+					group_opened = false;
 				}
 			} else {
 				ctx.globalAlpha = layer.opacity / 100;
@@ -601,10 +633,15 @@ class Base_layers_class {
 			this.draw_cached_layers(ctx, this.render_cache.below, plan.below, view_key);
 		}
 
-		//active layer
-		ctx.globalAlpha = plan.active.opacity / 100;
-		ctx.globalCompositeOperation = plan.active.composition;
-		this.render_object(ctx, plan.active);
+		//active layer, with adjustment layers clipped to it
+		if (plan.active.length > 1) {
+			this.render_objects(ctx, null, plan.active, prepare);
+		}
+		else {
+			ctx.globalAlpha = plan.active[0].opacity / 100;
+			ctx.globalCompositeOperation = plan.active[0].composition;
+			this.render_object(ctx, plan.active[0]);
+		}
 
 		//layers above active
 		if (plan.above.length > 0) {
@@ -622,7 +659,7 @@ class Base_layers_class {
 	 * decides if render cache can be used, returns layers split by active layer or null
 	 *
 	 * @param {Object[]} layers_sorted
-	 * @returns {{below: Object[], active: Object, above: Object[], above_cacheable: boolean}|null}
+	 * @returns {{below: Object[], active: Object[], above: Object[], above_cacheable: boolean}|null}
 	 */
 	get_render_cache_plan(layers_sorted) {
 		if (this.render_cache_enabled !== true || config.layer == null) {
@@ -635,15 +672,26 @@ class Base_layers_class {
 		if (index == -1) {
 			return null;
 		}
-		const active = layers_sorted[index];
-		const above = layers_sorted.slice(0, index);
-		const below = layers_sorted.slice(index + 1);
+		//layer and adjustment layers clipped to it are rendered together
+		const is_clipped = (layer) => layer != null && this.is_adjustment(layer) && layer.composition === "source-atop";
+		let first = index;
+		let last = index;
+		while (is_clipped(layers_sorted[last]) && last + 1 < layers_sorted.length) {
+			last++;
+		}
+		while (first > 0 && is_clipped(layers_sorted[first - 1])) {
+			first--;
+		}
+		const active = layers_sorted.slice(first, last + 1);
+		const base = active[active.length - 1];
+		const above = layers_sorted.slice(0, first);
+		const below = layers_sorted.slice(last + 1);
 		if (above.length + below.length < 2) {
 			//nothing to gain
 			return null;
 		}
 		//clip masking groups and unset composition depend on neighbour layers, don't split them
-		if (active.composition == null || active.composition === "source-atop"
+		if (base.composition == null || (base.composition === "source-atop" && !this.is_adjustment(base))
 			|| (above.length > 0 && above[above.length - 1].composition === "source-atop")) {
 			return null;
 		}
@@ -651,8 +699,9 @@ class Base_layers_class {
 			below: below,
 			active: active,
 			above: above,
-			//cache is drawn with source-over, so it equals rendering layers directly only if they use it too
-			above_cacheable: above.every((layer) => layer.composition === "source-over"),
+			//cache is drawn with source-over, so it equals rendering layers directly only if they use it too.
+			//adjustment layers need pixels below them.
+			above_cacheable: above.every((layer) => layer.composition === "source-over" && !this.is_adjustment(layer)),
 		};
 	}
 
@@ -763,6 +812,11 @@ class Base_layers_class {
 			return;
 		}
 
+		if (this.is_adjustment(object)) {
+			this.render_adjustment(ctx, object);
+			return;
+		}
+
 		if (object._clip_selection === true && this.Selection.has_selection()) {
 			//draft of painting tool, shown inside pixel selection only (see Base_tools_class.start_draft_in_selection)
 			var temp = this.Selection.get_temp_canvas(2, ctx.canvas.width, ctx.canvas.height);
@@ -818,7 +872,122 @@ class Base_layers_class {
 		this.after_render_object(ctx, object);
 	}
 
+	//adjustment layers
+
+	/**
+	 * true if layer changes colors of layers below it, instead of drawing something
+	 *
+	 * @param {object} layer
+	 * @returns {boolean}
+	 */
+	is_adjustment(layer) {
+		return layer != null && layer.type == 'adjustment';
+	}
+
+	/**
+	 * returns adjustment layers clipped to layer (composition source-atop, directly above it), from bottom to top.
+	 * Empty if there are other kinds of layers clipped to same layer: then they are rendered as clip masking group.
+	 *
+	 * @param {object[]} layers sorted, top layer first
+	 * @param {int} index
+	 * @returns {object[]}
+	 */
+	get_clipped_adjustments(layers, index) {
+		var result = [];
+		if (this.is_adjustment(layers[index]) || layers[index].composition === 'source-atop') {
+			return result;
+		}
+		for (var i = index - 1; i >= 0 && layers[i].composition === 'source-atop'; i--) {
+			if (!this.is_adjustment(layers[i])) {
+				return [];
+			}
+			result.push(layers[i]);
+		}
+		return result;
+	}
+
+	/**
+	 * renders layer separately, changes it with its clipped adjustment layers, then draws result with opacity and
+	 * composition of layer
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 * @param {object[]} adjustments
+	 */
+	render_clipped_adjustments(ctx, layer, adjustments) {
+		if (layer.visible == false || layer.type == null) {
+			return;
+		}
+		var width = ctx.canvas.width;
+		var height = ctx.canvas.height;
+		var canvas = this.adjustment_temp;
+		if (canvas == null || canvas.width != width || canvas.height != height) {
+			canvas = this.adjustment_temp = this.create_new_canvas(null, width, height);
+		}
+		var temp_ctx = canvas.getContext('2d');
+		temp_ctx.reset();
+		temp_ctx.setTransform(ctx.getTransform());
+		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+		temp_ctx.save();
+		this.render_object(temp_ctx, layer);
+		temp_ctx.restore();
+		for (var adjustment of adjustments) {
+			this.render_object(temp_ctx, adjustment);
+		}
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.filter = 'none';
+		ctx.globalAlpha = layer.opacity / 100;
+		ctx.globalCompositeOperation = layer.composition;
+		ctx.drawImage(canvas, 0, 0);
+		ctx.restore();
+	}
+
+	/**
+	 * changes colors that are already drawn on canvas. Opacity, composition (as blend mode) and mask of adjustment
+	 * layer are used here, alpha of canvas does not change.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 */
+	render_adjustment(ctx, layer) {
+		var mask = null;
+		if (this.has_active_mask(layer)) {
+			mask = this.get_screen_mask(ctx, layer, this.get_mask_preview(layer));
+			if (mask == null) {
+				//mask is outside of canvas
+				return;
+			}
+		}
+		adjust_canvas(ctx, layer.data, {
+			opacity: layer.opacity / 100,
+			mode: layer.composition,
+			mask: mask,
+		});
+	}
+
 	//layer masks
+
+	/**
+	 * true if layer of this type can have mask
+	 */
+	can_have_mask(layer) {
+		return layer != null && (layer.type == 'image' || layer.type == 'adjustment');
+	}
+
+	/**
+	 * true if tools and effects can edit pixels of layer: image layer, or mask of adjustment layer. Use
+	 * get_pixel_source() to read them.
+	 *
+	 * @param {object} [layer] active layer by default
+	 * @returns {boolean}
+	 */
+	has_pixels(layer) {
+		layer = layer || config.layer;
+		return layer != null && (layer.type == 'image' || this.is_mask_edit(layer));
+	}
 
 	/**
 	 * draws image of image layer with layer position, size and rotation. Changes ctx transform.
@@ -840,19 +1009,23 @@ class Base_layers_class {
 	 * @returns {boolean}
 	 */
 	has_active_mask(layer) {
-		return layer != null && layer.type == 'image' && layer.mask != null && layer.mask_enabled !== false;
+		return this.can_have_mask(layer) && layer.mask != null && layer.mask_enabled !== false;
 	}
 
 	/**
 	 * true if layer mask is edited instead of layer pixels: tools and effects get gray view of mask from
-	 * get_pixel_source(), and Update_layer_image_action saves result into mask.
+	 * get_pixel_source(), and Update_layer_image_action saves result into mask. Adjustment layer has only mask, so
+	 * it is always edited.
 	 *
 	 * @param {object} [layer] active layer by default
 	 * @returns {boolean}
 	 */
 	is_mask_edit(layer) {
 		layer = layer || config.layer;
-		return layer != null && layer.type == 'image' && layer.mask != null && this.mask_edit_layer_id == layer.id;
+		if (!this.can_have_mask(layer) || layer.mask == null) {
+			return false;
+		}
+		return this.is_adjustment(layer) || this.mask_edit_layer_id == layer.id;
 	}
 
 	/**
@@ -893,7 +1066,7 @@ class Base_layers_class {
 	 * @returns {Update_layer_image_action|null}
 	 */
 	get_mask_transform_action(layer, width, height, draw) {
-		if (layer == null || layer.type != 'image' || layer.mask == null) {
+		if (!this.can_have_mask(layer) || layer.mask == null) {
 			return null;
 		}
 		var mask = transform_mask(layer.mask, width, height, draw);
@@ -971,6 +1144,41 @@ class Base_layers_class {
 	 * @param {{draft: object|null}} preview see get_mask_preview()
 	 */
 	render_mask_preview(ctx, layer, preview) {
+		var mask = this.get_screen_mask(ctx, layer, preview);
+		if (mask == null) {
+			return;
+		}
+		var width = mask.width;
+		var height = mask.height;
+
+		//layer pixels through mask
+		var b = this.get_mask_temp_canvas(1, width, height);
+		var b_ctx = b.getContext('2d');
+		b_ctx.save();
+		b_ctx.setTransform(new DOMMatrix().translateSelf(-mask.x, -mask.y).multiplySelf(ctx.getTransform()));
+		b_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		this.draw_layer_source(b_ctx, layer, layer.link);
+		b_ctx.restore();
+		b_ctx.globalCompositeOperation = 'destination-in';
+		b_ctx.drawImage(mask.canvas, 0, 0, width, height, 0, 0, width, height);
+		b_ctx.globalCompositeOperation = 'source-over';
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(b, 0, 0, width, height, mask.x, mask.y, width, height);
+		ctx.restore();
+	}
+
+	/**
+	 * Renders layer mask in resolution of target canvas, only visible part.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 * @param {{draft: object|null}|null} preview mask is being painted, see get_mask_preview()
+	 * @returns {{canvas: HTMLCanvasElement, x: int, y: int, width: int, height: int}|null} position on ctx canvas.
+	 *     Mask is in top left part of canvas, alpha = value. Canvas is reused for next mask. null if not visible.
+	 */
+	get_screen_mask(ctx, layer, preview) {
 		var matrix = ctx.getTransform();
 		var pixels_matrix = matrix.multiply(this.Selection.get_layer_matrix(layer));
 		var w = layer.width_original || layer.width;
@@ -981,11 +1189,23 @@ class Base_layers_class {
 		var right = Math.min(ctx.canvas.width, Math.ceil(Math.max(...points.map((p) => p.x))));
 		var bottom = Math.min(ctx.canvas.height, Math.ceil(Math.max(...points.map((p) => p.y))));
 		if (right <= left || bottom <= top) {
-			return;
+			return null;
 		}
 		var width = right - left;
 		var height = bottom - top;
 		var offset = new DOMMatrix().translateSelf(-left, -top).multiplySelf(matrix);
+		var result = { canvas: null, x: left, y: top, width: width, height: height };
+
+		if (preview == null) {
+			var canvas = result.canvas = this.get_mask_temp_canvas(2, width, height);
+			var mask_ctx = canvas.getContext('2d');
+			mask_ctx.save();
+			mask_ctx.setTransform(offset);
+			mask_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+			this.draw_layer_source(mask_ctx, layer, layer.mask);
+			mask_ctx.restore();
+			return result;
+		}
 
 		//gray view of mask with changes
 		var a = this.get_mask_temp_canvas(0, width, height);
@@ -1015,23 +1235,8 @@ class Base_layers_class {
 		var image_data = a_ctx.getImageData(0, 0, width, height);
 		gray_data_to_mask(image_data.data);
 		a_ctx.putImageData(image_data, 0, 0);
-
-		//layer pixels through mask
-		var b = this.get_mask_temp_canvas(1, width, height);
-		var b_ctx = b.getContext('2d');
-		b_ctx.save();
-		b_ctx.setTransform(offset);
-		b_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
-		this.draw_layer_source(b_ctx, layer, layer.link);
-		b_ctx.restore();
-		b_ctx.globalCompositeOperation = 'destination-in';
-		b_ctx.drawImage(a, 0, 0, width, height, 0, 0, width, height);
-		b_ctx.globalCompositeOperation = 'source-over';
-
-		ctx.save();
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.drawImage(b, 0, 0, width, height, left, top, width, height);
-		ctx.restore();
+		result.canvas = a;
+		return result;
 	}
 
 	/**
@@ -1409,10 +1614,11 @@ class Base_layers_class {
 		var link = this.get_layer(layer_id);
 		var offset_x = 0;
 		var offset_y = 0;
+		var pixels_only = actual_area === true && this.has_pixels(link);
 
 		//create tmp canvas
 		var canvas = document.createElement("canvas");
-		if (actual_area === true && link.type == "image") {
+		if (pixels_only) {
 			canvas.width = link.width_original;
 			canvas.height = link.height_original;
 			can_trim = false;
@@ -1422,7 +1628,7 @@ class Base_layers_class {
 		}
 
 		//add data
-		if (actual_area === true && link.type == "image") {
+		if (pixels_only) {
 			//pixels to edit: layer pixels, or gray view of mask if mask is edited
 			canvas.getContext("2d").drawImage(this.get_pixel_source(link), 0, 0);
 		} else {

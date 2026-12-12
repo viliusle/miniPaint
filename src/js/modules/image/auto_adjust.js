@@ -38,7 +38,7 @@ class Image_autoAdjust_class {
 	}
 
 	auto_adjust() {
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}

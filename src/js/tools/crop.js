@@ -225,7 +225,12 @@ class Crop_class extends Base_tools_class {
 			x -= parseInt(selection.x);
 			y -= parseInt(selection.y);
 
-			if (link.type == 'image') {
+			if (this.Base_layers.is_adjustment(link) && link.mask == null) {
+				//affects whole document
+				continue;
+			}
+
+			if (this.Base_layers.can_have_mask(link)) {
 				//also remove unvisible data
 				let left = 0;
 				if (x < 0)
@@ -257,10 +262,12 @@ class Crop_class extends Base_tools_class {
 					draw_ctx.translate(-left / width_ratio, -top / height_ratio);
 					draw_ctx.drawImage(source, 0, 0);
 				};
-				draw(ctx, link.link);
-				actions.push(
-					new app.Actions.Update_layer_image_action(canvas, link.id, null, { selection: false, target: 'link' })
-				);
+				if (link.type == 'image') {
+					draw(ctx, link.link);
+					actions.push(
+						new app.Actions.Update_layer_image_action(canvas, link.id, null, { selection: false, target: 'link' })
+					);
+				}
 				let mask_action = this.Base_layers.get_mask_transform_action(link, canvas.width, canvas.height, draw);
 				if (mask_action) {
 					actions.push(mask_action);

@@ -51,7 +51,11 @@ class Layer_duplicate_class {
 			params.name = name_number[1] + " #" + (parseInt(name_number[2]) + 1)
 		}
 
-		if(params.x != 0 || params.y != 0 || params.width != config.WIDTH || params.height != config.HEIGHT){
+		if (this.Base_layers.is_adjustment(config.layer)) {
+			//stays in same place, mask canvas is never changed, so it can be shared
+			params.mask = config.layer.mask;
+		}
+		else if(params.x != 0 || params.y != 0 || params.width != config.WIDTH || params.height != config.HEIGHT){
 			params.x += 10;
 			params.y += 10;
 		}

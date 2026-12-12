@@ -23,6 +23,7 @@
  *		on_finish: function(params){...},
  *		on_cancel: function(params){...},
  *		on_close: function(params){...}, //called on every close: ok, cancel, escape
+ *		live: true, //optional: on_change is called while slider is dragged, also without preview
  *		overlay: true, //false - no dimmed background, canvas stays visible and can be zoomed
  * };
  * this.POP.show(settings);
@@ -78,6 +79,7 @@ class Dialog_class {
 		this.oncancel = false;
 		this.onclose = false;
 		this.overlay = true;
+		this.live = false;
 		this.preview = false;
 		this.preview_padding = 0;
 		this.selection_preview = null;
@@ -117,6 +119,7 @@ class Dialog_class {
 		this.oncancel = config.on_cancel || false;
 		this.onclose = config.on_close || false;
 		this.overlay = config.overlay !== false;
+		this.live = config.live === true;
 		this.preview = config.preview || false;
 		this.preview_padding = config.preview_padding || 0;
 		this.preview_effects_selection = config.selection; //false: preview ignores pixel selection
@@ -312,6 +315,8 @@ class Dialog_class {
 		canvas.width = Math.max(layer.width, config.WIDTH);
 		canvas.height = Math.max(layer.height, config.HEIGHT);
 		var gray_layer = Object.assign({}, layer, {
+			type: 'image', //can be mask of adjustment layer
+			opacity: 100,
 			link: this.Base_layers.get_pixel_source(layer),
 			link_canvas: null,
 			mask: null,
@@ -356,7 +361,7 @@ class Dialog_class {
 
 	//renders preview. If input=range supported, is called on every param update - must be fast...
 	preview_handler(e) {
-		if (this.preview !== false) {
+		if (this.preview !== false || this.live) {
 			this.onChangeEvent(e);
 		}
 	}
