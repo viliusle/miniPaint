@@ -17,6 +17,9 @@ const SKIP = {
 	'file/open.open_url': 'needs network URL',
 	'file/open.search': 'external image search',
 	'file/open.open_template_test': 'loads external images',
+	'image/remove_background.remove_background': 'downloads AI model, see ai.spec.js',
+	'image/remove_background.select_subject': 'downloads AI model, see ai.spec.js',
+	'image/upscale.upscale': 'slow on computers without GPU, see ai.spec.js',
 };
 
 /**

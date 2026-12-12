@@ -48,6 +48,8 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
   are replaced with files in private storage of browser; all other tests run without them (`open_app`), so files are downloaded.
 - **layout.spec.js** - keyboard shortcuts (defaults, Photoshop keys of tools, other keyboard layouts, inputs and dialogs, changing them in
   Help > Keyboard Shortcuts), History panel, panels (collapse, order, floating, hidden, width, remembered layout), themes.
+- **ai.spec.js** - remove background, select subject (with a tiny model made in the test, nothing is downloaded), AI upscale with the
+  real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
   (only selected rows are computed).
 

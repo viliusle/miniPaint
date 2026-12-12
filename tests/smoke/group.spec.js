@@ -562,7 +562,7 @@ test('painting on mask of layer in group: preview equals result', async ({ page 
 
 //commands that change layers or document must also work when group is active
 for (const item of h.get_menu_targets().filter((item) => /^(layer|image|effects|edit|tools)\//.test(item.target)
-	&& !/instagram|translate/.test(item.target))) {
+	&& !/instagram|translate|upscale/.test(item.target))) { //upscale: see ai.spec.js
 	test('group is active: ' + item.path, async ({ page }) => {
 		const report = await h.open_app(page);
 		await h.add_test_layers(page);

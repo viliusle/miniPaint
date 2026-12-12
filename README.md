@@ -26,7 +26,7 @@ miniPaint operates directly in the browser. You can create images by pasting fro
 
 **Edit**: undo, cut, copy, paste, selection, paste from the clipboard.
 
-**Image**: information, EXIF, trim, zoom, resize (Hermite resample, default resize), rotate, flip, color corrections (brightness, contrast, hue, saturation, luminance), automatic color adjustment, grid, histogram, negative.
+**Image**: information, EXIF, trim, zoom, resize (Hermite resample, default resize), AI upscale, remove background, rotate, flip, color corrections (brightness, contrast, hue, saturation, luminance), automatic color adjustment, grid, histogram, negative.
 
 **Layers**: multi-layer system, differences, merging, flattening, transparency support.
 

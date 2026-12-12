@@ -48,6 +48,7 @@
     "gif.js.optimized": "^1.0.1",
     "hermite-resize": "git+https://github.com/viliusle/Hermite-resize.git",
     "jquery": "^3.5.1",
+    "onnxruntime-web": "1.31.1",
     "pica": "^7.0.0",
     "semver-compare": "^1.0.0",
     "webfontloader": "^1.6.28"

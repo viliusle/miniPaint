@@ -765,6 +765,22 @@ canvas{
 	/* plain alertify.message() has no background by default, typed ones (success, error, warning) override it */
 	background: rgba(255, 255, 255, 0.95);
 }
+.ai_progress{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	text-align: left;
+}
+.ai_progress button{
+	flex: none;
+	padding: 3px 10px;
+	color: black;
+	background: #e0e0e0;
+	border: 1px solid #a0a0a0;
+	border-radius: 3px;
+	cursor: pointer;
+}
 .effectsPreview{
 	cursor: pointer;
 	background-color: #ddd;

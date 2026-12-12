@@ -138,6 +138,10 @@ const menuDefinition = [
 				divider: true
 			},
 			{
+				name: 'Subject',
+				target: 'image/remove_background.select_subject'
+			},
+			{
 				name: 'Color Range',
 				ellipsis: true,
 				target: 'edit/selection.color_range'
@@ -312,6 +316,11 @@ const menuDefinition = [
 				target: 'image/resize.resize'
 			},
 			{
+				name: 'AI Upscale',
+				ellipsis: true,
+				target: 'image/upscale.upscale'
+			},
+			{
 				name: 'Rotate',
 				ellipsis: true,
 				target: 'image/rotate.rotate'
@@ -347,6 +356,13 @@ const menuDefinition = [
 				name: 'Opacity',
 				ellipsis: true,
 				target: 'image/opacity.opacity'
+			},
+			{
+				divider: true
+			},
+			{
+				name: 'Remove Background',
+				target: 'image/remove_background.remove_background'
 			},
 			{
 				divider: true

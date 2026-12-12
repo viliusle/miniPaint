@@ -33,6 +33,9 @@ config.enable_autoresize_by_default = true;
 config.history_raw_budget = 256 * 1024 * 1024; // undo history: bytes of changed pixels kept uncompressed, older ones are compressed to PNG
 config.background_tasks = 0; // effects running in workers (libs/filters/filters.js), PSD files being opened or created
 
+// AI models hosted in other place, e.g. {background: {url: 'models/isnet.onnx', host: null}}, see libs/ai/models.js
+config.ai_models = {};
+
 //requires styles in reset.css
 config.themes = [
 	'dark',
