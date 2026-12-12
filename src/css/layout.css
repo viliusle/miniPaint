@@ -914,3 +914,15 @@ canvas{
 .layers_list .item.drop_inside{
 	outline: 2px solid var(--background-color-active);
 }
+
+/* files are dragged over the window */
+body.drop_active::after{
+	content: "";
+	position: fixed;
+	inset: 8px;
+	border: 3px dashed #2d9bf0;
+	border-radius: 8px;
+	background-color: rgba(45, 155, 240, 0.15);
+	pointer-events: none;
+	z-index: 300;
+}

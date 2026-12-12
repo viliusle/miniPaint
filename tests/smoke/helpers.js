@@ -76,6 +76,9 @@ async function open_app(page) {
 
 	await page.addInitScript(() => {
 		window.print = function () {};
+		//native dialogs can not be used, files are saved as downloads. See file.spec.js.
+		window.showOpenFilePicker = undefined;
+		window.showSaveFilePicker = undefined;
 	});
 
 	await page.goto('/');

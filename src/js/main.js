@@ -21,6 +21,7 @@ import Base_tools_class from './core/base-tools.js';
 import Base_state_class from './core/base-state.js';
 import Base_search_class from './core/base-search.js';
 import Base_selection_mask_class from './core/base-selection-mask.js';
+import Base_document_file_class from './core/base-document-file.js';
 import File_open_class from './modules/file/open.js';
 import File_save_class from './modules/file/save.js';
 import * as Actions from './actions/index.js';
@@ -35,12 +36,14 @@ window.addEventListener('load', function (e) {
 	var File_save = new File_save_class();
 	var Base_search = new Base_search_class();
 	var Selection = new Base_selection_mask_class();
+	var Document_file = new Base_document_file_class();
 
 	// Register singletons in app module
 	app.Actions = Actions;
 	app.Config = config;
 	app.FileOpen = File_open;
 	app.FileSave = File_save;
+	app.DocumentFile = Document_file;
 	app.GUI = GUI;
 	app.Layers = Layers;
 	app.State = Base_state;
@@ -53,6 +56,7 @@ window.addEventListener('load', function (e) {
 	window.State = Base_state;
 	window.FileOpen = File_open;
 	window.FileSave = File_save;
+	window.DocumentFile = Document_file;
 	window.Selection = Selection;
 
 	// Render all

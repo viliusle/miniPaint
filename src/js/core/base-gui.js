@@ -3,6 +3,7 @@
  * author: Vilius L.
  */
 
+import app from './../app.js';
 import config from './../config.js';
 import Base_layers_class from './base-layers.js';
 import GUI_tools_class from './gui/gui-tools.js';
@@ -216,7 +217,7 @@ class Base_gui_class {
 		//confirmation on exit
 		var exit_confirm = this.Tools_settings.get_setting('exit_confirm');
 		window.addEventListener('beforeunload', function (e) {
-			if(exit_confirm && (config.layers.length > 1 || _this.Base_layers.is_layer_empty(config.layer.id) == false)){
+			if(exit_confirm && app.DocumentFile.has_unsaved_changes() && (config.layers.length > 1 || _this.Base_layers.is_layer_empty(config.layer.id) == false)){
 				e.preventDefault();
 				e.returnValue = '';
 			}

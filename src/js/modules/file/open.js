@@ -4,16 +4,23 @@ import Base_layers_class from './../../core/base-layers.js';
 import Base_gui_class from './../../core/base-gui.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
-import Clipboard_class from './../../libs/clipboard.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import EXIF from './../../../../node_modules/exif-js/exif.js';
+import Tools_settings_class from './../tools/settings.js';
 import GUI_tools_class from "../../core/gui/gui-tools";
 import { validate_parents } from './../../libs/layer-groups.js';
+import { can_pick_files, pick_open_files } from './../../libs/file-access.js';
+import {
+	get_files, get_html_image, get_text_image, get_text_svg, read_directories,
+} from './../../libs/data-transfer.js';
 import semver_compare from './../../../../node_modules/semver-compare/';
 
 var instance = null;
 
 const PSD_EXTENSION = /\.(psd|psb)$/i;
+const JSON_EXTENSION = /\.json$/i;
+//some browsers give empty type for files from directories
+const IMAGE_EXTENSION = /\.(png|jpe?g|jfif|webp|gif|avif|bmp|svg|ico|tiff?)$/i;
 
 /** 
  * manages files / open
@@ -29,17 +36,16 @@ class File_open_class {
 		}
 		instance = this;
 
-		var _this = this;
 		this.POP = new Dialog_class();
 		this.Base_layers = new Base_layers_class();
 		this.Base_gui = new Base_gui_class();
 		this.Helper = new Helper_class();
+		this.Tools_settings = new Tools_settings_class();
 		this.GUI_tools = new GUI_tools_class();
 
-		//clipboard class
-		this.Clipboard_class = new Clipboard_class(function (data, w, h) {
-			_this.on_paste(data, w, h);
-		});
+		//if something from this page is dragged
+		this.is_internal_drag = false;
+		this.drop_timer = null;
 
 		this.events();
 
@@ -47,16 +53,38 @@ class File_open_class {
 	}
 
 	events() {
-		var _this = this;
-
-		window.ondrop = function (e) {
-			//drop
-			e.preventDefault();
-			_this.open_handler(e);
+		window.addEventListener('dragstart', () => {
+			this.is_internal_drag = true;
+		});
+		for (var type of ['dragend', 'pointerdown']) {
+			//"dragend" is missing if dragged element was removed
+			window.addEventListener(type, () => {
+				this.is_internal_drag = false;
+			}, true);
+		}
+		window.ondragover = (event) => {
+			if (!this.is_external_drag(event)) {
+				return;
+			}
+			event.preventDefault();
+			var types = [...event.dataTransfer.types];
+			var can_drop = !this.is_dialog_open() && (types.includes('Files') || types.includes('text/uri-list'));
+			event.dataTransfer.dropEffect = can_drop ? 'copy' : 'none';
+			this.show_drop_hint(can_drop);
 		};
-		window.ondragover = function (e) {
-			e.preventDefault();
+		window.ondrop = (event) => {
+			this.show_drop_hint(false);
+			if (!this.is_external_drag(event)) {
+				return;
+			}
+			event.preventDefault();
+			if (!this.is_dialog_open()) {
+				this.open_handler(event);
+			}
 		};
+		document.addEventListener('paste', (event) => {
+			this.on_paste(event);
+		}, false);
 		document.addEventListener('keydown', (event) => {
 			var code = event.key.toLowerCase();
 			if (this.Helper.is_input(event.target))
@@ -70,21 +98,164 @@ class File_open_class {
 		}, false);
 	}
 
-	on_paste(data, width, height) {
-		var new_layer = {
-			name: 'Paste',
-			type: 'image',
-			data: data,
-		};
-		app.State.do_action(
-			new app.Actions.Insert_layer_action(new_layer)
-		);
+	/**
+	 * @param {DragEvent} event
+	 * @returns {boolean} false if browser must do default action: text dropped to input, or drag started in this page
+	 */
+	is_external_drag(event) {
+		var types = [...event.dataTransfer.types];
+		if (types.includes('Files')) {
+			return !this.is_internal_drag;
+		}
+		var is_input = event.target instanceof Element && this.Helper.is_input(event.target);
+		return !this.is_internal_drag && !is_input;
 	}
 
-	open_file() {
-		var _this = this;
+	is_dialog_open() {
+		return document.querySelector('#popups .popup') != null;
+	}
 
+	/**
+	 * shows that files can be dropped. Hides itself, because "dragleave" is not reliable.
+	 *
+	 * @param {boolean} visible
+	 */
+	show_drop_hint(visible) {
+		clearTimeout(this.drop_timer);
+		document.body.classList.toggle('drop_active', visible);
+		if (visible) {
+			this.drop_timer = setTimeout(() => this.show_drop_hint(false), 600);
+		}
+	}
+
+	/**
+	 * Ctrl+V: files (also PSD and JSON), image, address of image, SVG code
+	 *
+	 * @param {ClipboardEvent} event
+	 */
+	async on_paste(event) {
+		var data = event.clipboardData;
+		if (data == null || this.is_dialog_open()) {
+			return;
+		}
+		var text = data.getData('text/plain');
+		if (this.Helper.is_input(event.target)) {
+			//image can be pasted also when number input of tool is focused, text belongs to input
+			if (event.target.tagName == 'TEXTAREA' || event.target.isContentEditable || text != '' || data.files.length == 0) {
+				return;
+			}
+		}
+
+		var { items } = get_files(data);
+		if (items.length > 0) {
+			event.preventDefault();
+			await this.open_pasted_files(items.map((item) => item.file));
+			return;
+		}
+		if (await this.open_pasted_text(data.getData('text/html'), text, () => event.preventDefault())) {
+			return;
+		}
+	}
+
+	/**
+	 * Edit > Paste. Browser can ask user for permission.
+	 *
+	 * @returns {Promise<boolean>} false if browser does not allow to read clipboard
+	 */
+	async paste_from_clipboard() {
+		var files = [];
+		var html = '';
+		var text = '';
+		try {
+			for (var item of await navigator.clipboard.read()) {
+				var type = item.types.find((type) => type.startsWith('image/'));
+				if (type) {
+					files.push(new File([await item.getType(type)], 'image.' + type.split('/')[1].split('+')[0], { type: type }));
+					continue;
+				}
+				if (item.types.includes('text/html'))
+					html = await (await item.getType('text/html')).text();
+				if (item.types.includes('text/plain'))
+					text = await (await item.getType('text/plain')).text();
+			}
+		}
+		catch (error) {
+			return false;
+		}
+		if (files.length > 0) {
+			await this.open_pasted_files(files);
+		}
+		else if (!await this.open_pasted_text(html, text)) {
+			alertify.error('There is no image in clipboard.');
+		}
+		return true;
+	}
+
+	/**
+	 * @param {File[]} files
+	 */
+	async open_pasted_files(files) {
+		await this.open_files(files.map((file) => ({
+			file: file,
+			//browsers use this name if clipboard has only pixels
+			name: /^image\.(?!svg)\w+$/.test(file.name) ? 'Paste' : file.name,
+		})), { is_document: false });
+	}
+
+	/**
+	 * @param {string} html
+	 * @param {string} text
+	 * @param {function} on_found called before anything is loaded
+	 * @returns {Promise<boolean>} false if there is no image
+	 */
+	async open_pasted_text(html, text, on_found = () => {}) {
+		var svg = get_text_svg(text);
+		var url = svg ? null : get_html_image(html) || get_text_image(text);
+		if (svg == null && url == null) {
+			return false;
+		}
+		on_found();
+		if (svg != null) {
+			await this.open_files([{ file: svg }], { is_document: false });
+		}
+		else {
+			this.open_image_address(url);
+		}
+		return true;
+	}
+
+	/**
+	 * @param {string} url normal or data URL
+	 */
+	open_image_address(url) {
+		if (/^data:/i.test(url))
+			this.file_open_data_url_handler(url);
+		else
+			this.file_open_url_handler({ url: url });
+	}
+
+	async open_file() {
 		alertify.success('You can also drag and drop items into browser.');
+
+		if (can_pick_files()) {
+			//files opened this way can be saved back
+			var handles = await pick_open_files();
+			if (handles != null) {
+				var items = [];
+				try {
+					for (var handle of handles) {
+						items.push({ file: await handle.getFile(), handle: handle });
+					}
+				}
+				catch (error) {
+					console.warn(error);
+					alertify.error('File could not be read.');
+					return;
+				}
+				await this.open_files(items);
+				return;
+			}
+		}
 
 		document.getElementById("tmp").innerHTML = '';
 		var a = document.createElement('input');
@@ -92,12 +263,12 @@ class File_open_class {
 		a.type = 'file';
 		a.multiple = 'multiple';
 		document.getElementById("tmp").appendChild(a);
-		document.getElementById('file_open').addEventListener('change', function (e) {
-			_this.open_handler(e);
+		a.addEventListener('change', (e) => {
+			this.open_handler(e);
 		}, false);
 
 		//force click
-		document.querySelector('#file_open').click();
+		a.click();
 	}
 	
 	open_webcam(){
@@ -261,167 +432,182 @@ class File_open_class {
 		this.POP.show(settings);
 	}
 
+	/**
+	 * opens files from <input type="file"> or drop
+	 *
+	 * @param {Event} e
+	 */
 	async open_handler(e) {
-		var _this = this;
-		var files = e.target.files;
-
-		if (files == undefined) {
-			//drag and drop
-			files = e.dataTransfer.files;
-		}
-		//list of dropped files is available only during event
-		files = [...files];
-
-		//sort
-		var orders = [];
-		for (var i = 0, f; i < files.length; i++) {
-			orders.push(files[i].name);
-		}
-		orders.sort();
-		var order_map = [];
-		for (var i in orders) {
-			order_map[orders[i]] = parseInt(i);
-		}
-
-		//check if dropped directory
-		var dir_opened = false;
-		if (e.dataTransfer && e.dataTransfer.items)	{
-			var items = e.dataTransfer.items;
-			for (var i=0; i<items.length; i++) {
-				var item = items[i].webkitGetAsEntry();
-				if(item && item.isDirectory){
-					dir_opened = true;
+		if (e.dataTransfer) {
+			//everything is read before first "await", later it is not available
+			var { items, directories } = get_files(e.dataTransfer);
+			if (items.length == 0 && directories.length == 0) {
+				//image from other page
+				var url = get_html_image(e.dataTransfer.getData('text/html'))
+					|| (e.dataTransfer.getData('text/uri-list') || '').split('\n').map((line) => line.trim())
+						.find((line) => /^(https?:|data:image\/)/i.test(line));
+				if (url) {
+					this.open_image_address(url);
 				}
+				return;
+			}
+			for (var item of items) {
+				item.handle = await item.handle;
+			}
+			await this.open_files(items, { is_document: directories.length == 0 });
+			if (directories.length > 0) {
+				await this.open_directory_files(await read_directories(directories));
+			}
+			return;
+		}
+
+		var files = [...e.target.files];
+		if (e.target.webkitdirectory) {
+			await this.open_directory_files(files);
+			return;
+		}
+		await this.open_files(files.map((file) => ({ file: file })));
+	}
+
+	/**
+	 * opens only images, other files are skipped
+	 *
+	 * @param {File[]} files
+	 */
+	async open_directory_files(files) {
+		files = files.filter((file) => this.is_image(file));
+		if (files.length == 0) {
+			alertify.error('No images found.');
+			return;
+		}
+		await this.open_files(files.map((file) => ({ file: file })), { is_document: false });
+	}
+
+	/**
+	 * opens files: PSD and JSON replace document, images are added as layers
+	 *
+	 * @param {Array<{file: File, handle: FileSystemFileHandle, name: string}>} items handle gives access to file on disk,
+	 *   name is for layer
+	 * @param {object} options is_document = false: image is only a layer, "Save" does not write to its file
+	 */
+	async open_files(items, options = {}) {
+		//sort, first one is the lowest layer
+		items = [...items].sort((a, b) => (a.file.name < b.file.name ? -1 : (a.file.name > b.file.name ? 1 : 0)));
+
+		//these files replace document, so they are opened before images
+		var is_layered = (file) => this.is_psd(file) || JSON_EXTENSION.test(file.name);
+		var documents = items.filter((item) => is_layered(item.file));
+		var images = items.filter((item) => !is_layered(item.file));
+		if (documents.length > 1) {
+			alertify.error('Only one PSD or JSON file can be opened at the same time.');
+		}
+
+		config.background_tasks++;
+		try {
+			if (documents.length > 0) {
+				await this.open_document_file(documents[0]);
+			}
+			for (var item of images) {
+				if (!this.is_image(item.file)) {
+					alertify.error('Wrong file type, must be image, PSD or JSON.');
+					continue;
+				}
+				var is_document = options.is_document !== false && items.length == 1 && this.is_document_empty();
+				await this.open_image_file(item, is_document);
 			}
 		}
-
-		//PSD replaces document, so it is opened before other files
-		var psd_files = files.filter((file) => this.is_psd(file));
-		if (psd_files.length > 0) {
-			files = files.filter((file) => !this.is_psd(file));
-			if (psd_files.length > 1) {
-				alertify.error('Only one PSD file can be opened at the same time.');
-			}
-			await this.open_psd(await psd_files[0].arrayBuffer());
-		}
-
-		var auto_increment = this.Base_layers.auto_increment;
-
-		for (var i = 0, f; i < files.length; i++) {
-			f = files[i];
-			if (!f.type.match('image.*') && !f.name.match('.json')) {
-				if(dir_opened == false) {
-					alertify.error('Wrong file type, must be image or json.');
-				}
-				continue;
-			}
-			if (files.length == 1) {
-				this.SAVE_NAME = f.name.split('.')[f.name.split('.').length - 2];
-			}
-
-			var FR = new FileReader();
-			FR.file = files[i];
-
-			FR.onload = function (event) {
-				if (this.file.type.match('image.*')) {
-					var order = auto_increment + order_map[this.file.name];
-					//image
-					var new_layer = {
-						name: this.file.name,
-						type: 'image',
-						data: event.target.result,
-						order: order,
-						_exif: _this.extract_exif(this.file)
-					};
-					app.State.do_action(
-						new app.Actions.Bundle_action('open_image', 'Open Image', [
-							new app.Actions.Insert_layer_action(new_layer)
-						])
-					);
-				}
-				else {
-					//json
-					var response = _this.load_json(event.target.result);
-					if (response === true) {
-						return false;
-					}
-				}
-			};
-			if (f.type == "text/plain")
-				FR.readAsText(f);
-			else if (f.name.match('.json'))
-				FR.readAsText(f);
-			else
-				FR.readAsDataURL(f);
-
-			//sleep after last image import, it maybe not be finished yet
-			await new Promise(r => setTimeout(r, 10));
-		}
-
-		//try to open dropped directory
-		if (e.dataTransfer && e.dataTransfer.items)	{
-			var items = e.dataTransfer.items;
-			for (var i=0; i<items.length; i++) {
-				var item = items[i].webkitGetAsEntry();
-				if (item && item.isDirectory == true) {
-					this.traverseFileTree(item);
-				}
-			}
+		finally {
+			config.background_tasks--;
 		}
 	}
 
-	traverseFileTree(item, path) {
-		var _this = this;
-		var auto_increment = this.Base_layers.auto_increment;
-
-		path = path || "";
-		if (item.isFile) {
-			item.file(async function(file) {
-				var FR = new FileReader();
-				FR.file = file;
-
-				if (_this.is_psd(file)) {
-					//can not be added as layer
-					return;
-				}
-
-				FR.onload = function (event) {
-					if (this.file.type.match('image.*')
-						//below is fix for firefox, it has empty type
-						|| (this.file.type == '' && this.file.name.match(/\.(png|jpg|jpeg|webp|gif|avif)/g))) {
-						//image
-						var new_layer = {
-							name: this.file.name,
-							type: 'image',
-							data: event.target.result,
-							_exif: _this.extract_exif(this.file)
-						};
-						app.State.do_action(
-							new app.Actions.Bundle_action('open_image', 'Open Image', [
-								new app.Actions.Insert_layer_action(new_layer)
-							])
-						);
-					}
-				};
-
-				FR.readAsDataURL(file);
-
-				//sleep after last image import, it maybe not be finished yet
-				await new Promise(r => setTimeout(r, 10));
-
-			});
+	/**
+	 * opens PSD or JSON file
+	 */
+	async open_document_file({ file, handle }) {
+		var document_file = app.DocumentFile.create_file(file.name, { handle: handle || null, last_modified: file.lastModified });
+		try {
+			var content = this.is_psd(file) ? await file.arrayBuffer() : await file.text();
 		}
-		else if (item.isDirectory) {
-			// Get folder contents
-			var dirReader = item.createReader();
-			dirReader.readEntries(function(entries) {
-				for (var i=0; i<entries.length; i++) {
-					_this.traverseFileTree(entries[i], path + item.name + "/");
-				}
-			});
+		catch (error) {
+			console.warn(error);
+			alertify.error('File could not be read.');
+			return;
+		}
+		if (this.is_psd(file)) {
+			await this.open_psd(content, document_file);
+			return;
+		}
+		try {
+			await this.load_json(content, document_file);
+		}
+		catch (error) {
+			console.warn(error);
+			alertify.error('JSON file could not be opened.');
 		}
 	}
-	
+
+	/**
+	 * adds image as layer
+	 *
+	 * @param {object} item
+	 * @param {boolean} is_document true if image is the whole document, then "Save" writes to its file
+	 */
+	async open_image_file({ file, handle, name }, is_document) {
+		var url = await new Promise((resolve) => {
+			var reader = new FileReader();
+			reader.onload = () => resolve(reader.result);
+			reader.onerror = () => resolve(null);
+			reader.readAsDataURL(file);
+		});
+		var is_readable = url != null && await new Promise((resolve) => {
+			var image = new Image();
+			image.onload = () => resolve(true);
+			image.onerror = () => resolve(false);
+			image.src = url;
+		});
+		if (!is_readable) {
+			alertify.error('Sorry, image could not be loaded.');
+			return;
+		}
+
+		var actions = [
+			new app.Actions.Insert_layer_action({
+				name: name || file.name,
+				type: 'image',
+				data: url,
+				_exif: this.extract_exif(file),
+			}),
+		];
+		var document_file = null;
+		if (is_document) {
+			document_file = app.DocumentFile.create_file(file.name, { handle: handle || null, last_modified: file.lastModified });
+			if (document_file != null) {
+				actions.push(new app.Actions.Set_document_file_action(document_file));
+			}
+		}
+		await app.State.do_action(
+			new app.Actions.Bundle_action('open_image', 'Open Image', actions)
+		);
+		app.DocumentFile.mark_saved(document_file);
+	}
+
+	/**
+	 * @returns {boolean} true if opened image becomes whole document: canvas gets its size
+	 */
+	is_document_empty() {
+		return config.layers.length == 1 && config.layers[0].type == null && this.Base_layers.is_layer_empty(config.layers[0].id)
+			&& this.Tools_settings.get_setting('enable_autoresize') != false;
+	}
+
+	/**
+	 * @param {File} file
+	 * @returns {boolean}
+	 */
+	is_image(file) {
+		return !this.is_psd(file) && (file.type.startsWith('image/') || (file.type == '' && IMAGE_EXTENSION.test(file.name)));
+	}
+
 	/**
 	 * @param {File} file
 	 * @returns {boolean} true if it is Photoshop file. Browsers also give it type "image/...".
@@ -434,14 +620,18 @@ class File_open_class {
 	 * opens Photoshop file (PSD, PSB), it replaces current document
 	 *
 	 * @param {ArrayBuffer} buffer
+	 * @param {object|null} document_file where to save it later, see app.DocumentFile
 	 */
-	async open_psd(buffer) {
+	async open_psd(buffer, document_file = null) {
 		var notice = alertify.message('Opening PSD file...', 0);
 		config.background_tasks++;
 		try {
 			const { open_psd } = await import(/* webpackChunkName: "psd" */ './../../libs/psd/psd-open.js');
-			const { document, warnings } = await open_psd(buffer);
-			await this.load_document(document, 'open_psd_file', 'Open PSD File');
+			const { document, warnings, lost } = await open_psd(buffer);
+			if (document_file != null) {
+				document_file.lost = lost;
+			}
+			await this.load_document(document, 'open_psd_file', 'Open PSD File', document_file);
 			if (warnings.length > 0) {
 				alertify.warning('Some parts of this PSD file can look different: ' + warnings.join(', ') + '.', 15);
 			}
@@ -464,7 +654,7 @@ class File_open_class {
 		window.fetch("images/test-collection.json").then(function(response) {
 			return response.json();
 		}).then(function(json) {
-			_this.load_json(json, false);
+			_this.load_json(json);
 		}).catch(function(ex) {
 			alertify.error('Sorry, image could not be loaded.');
 		});
@@ -495,7 +685,7 @@ class File_open_class {
 			window.fetch(resource_url).then(function(response) {
 				return response.json();
 			}).then(function(json) {
-				_this.load_json(json, false);
+				_this.load_json(json, app.DocumentFile.create_file(_this.get_url_file_name(resource_url)));
 			}).catch(function(ex) {
 				alertify.error('Sorry, image could not be loaded.');
 			});
@@ -524,7 +714,7 @@ class File_open_class {
 					throw new Error(response.status);
 				return response.arrayBuffer();
 			}).then(function(buffer) {
-				return _this.open_psd(buffer);
+				return _this.open_psd(buffer, app.DocumentFile.create_file(_this.get_url_file_name(url)));
 			}).catch(function(ex) {
 				alertify.error('Sorry, image could not be loaded.');
 			});
@@ -559,7 +749,25 @@ class File_open_class {
 		img.src = url;
 	}
 
-	async load_json(data) {
+	/**
+	 * @param {string} url
+	 * @returns {string}
+	 */
+	get_url_file_name(url) {
+		var name = url.replace(/[?#].*$/, '').replace(/^.*[\\\/]/, '');
+		try {
+			return decodeURIComponent(name);
+		}
+		catch (error) {
+			return name;
+		}
+	}
+
+	/**
+	 * @param {string|object} data
+	 * @param {object|null} document_file where to save it later, see app.DocumentFile
+	 */
+	async load_json(data, document_file = null) {
 		var json;
 		if(typeof data == 'string')
 			json = JSON.parse(data);
@@ -675,7 +883,7 @@ class File_open_class {
 			}
 		}
 
-		await this.load_document(json, 'open_json_file', 'Open JSON File');
+		await this.load_document(json, 'open_json_file', 'Open JSON File', document_file);
 	}
 
 	/**
@@ -684,8 +892,9 @@ class File_open_class {
 	 * @param {object} json content of JSON file of current version. Images and masks can also be canvases.
 	 * @param {string} action_id
 	 * @param {string} action_name
+	 * @param {object|null} document_file where to save it later, see app.DocumentFile
 	 */
-	async load_document(json, action_id, action_name) {
+	async load_document(json, action_id, action_name, document_file = null) {
 		const actions = [];
 
 		//reset zoom
@@ -693,6 +902,7 @@ class File_open_class {
 
 		//set attributes
 		actions.push(
+			new app.Actions.Set_document_file_action(document_file),
 			new app.Actions.Refresh_action_attributes_action('undo'),
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
@@ -754,6 +964,7 @@ class File_open_class {
 		await app.State.do_action(
 			new app.Actions.Bundle_action(action_id, action_name, actions)
 		);
+		app.DocumentFile.mark_saved(document_file);
 	}
 
 	/**

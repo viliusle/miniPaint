@@ -52,6 +52,11 @@ const menuDefinition = [
 				divider: true
 			},
 			{
+				name: 'Save',
+				shortcut: 'Ctrl+S',
+				target: 'file/save.save_file'
+			},
+			{
 				name: 'Export',
 				ellipsis: true,
 				shortcut: 'S',

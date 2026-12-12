@@ -9,6 +9,7 @@ import filesaver from './../../../../node_modules/file-saver/dist/FileSaver.min.
 import GIF from './../../../../node_modules/gif.js.optimized/';
 import CanvasToTIFF from './../../libs/canvastotiff.js';
 import Tools_settings_class from "../tools/settings";
+import { remove_extension } from './../../libs/file-access.js';
 
 var instance = null;
 
@@ -77,21 +78,39 @@ class File_save_class {
 	set_events() {
 		document.addEventListener('keydown', (event) => {
 			var code = event.key.toLowerCase();
+			if (code == "s" && (event.ctrlKey || event.metaKey) && !event.altKey) {
+				//also in inputs, browser must not save the page
+				event.preventDefault();
+				if (event.repeat || document.querySelector('#popups .popup') != null)
+					return;
+				if (event.shiftKey)
+					this.save();
+				else
+					this.save_file();
+				return;
+			}
 			if (this.Helper.is_input(event.target))
 				return;
 
 			if (code == "s") {
 				if(event.shiftKey){
-					//export
+					//save as
 					this.save();
 				}
 				else{
-					//save
+					//export
 					this.export();
 				}
 				event.preventDefault();
 			}
 		}, false);
+	}
+
+	/**
+	 * saves to the same file that was opened or saved before
+	 */
+	save_file(){
+		app.DocumentFile.save();
 	}
 
 	/**
@@ -127,6 +146,11 @@ class File_save_class {
 		//find default format
 		var save_default = null;
 		var save_default_cookie = this.Helper.getCookie('save_default');
+		var document_file = app.DocumentFile.file;
+		if (document_file != null && file_types[document_file.type] != undefined) {
+			//same type as opened file
+			save_default_cookie = document_file.type;
+		}
 
 		for(var i in file_types) {
 			if(save_default_cookie == i){
@@ -146,6 +170,9 @@ class File_save_class {
 		if (parts.length > 1)
 			file_name = parts[parts.length - 2];
 		file_name = file_name.replace(/ /g, "-");
+		if (document_file != null) {
+			file_name = remove_extension(document_file.name);
+		}
 		file_name = this.Helper.escapeHtml(file_name);
 
 		var save_types = [];
@@ -941,7 +968,14 @@ class File_save_class {
 			var ctx = canvas.getContext("2d");
 		}
 
-		if (this.PREVIEW_TYPES.indexOf(type) != -1) {
+		if (this.LAYERED_TYPES.indexOf(type) != -1 && autoname !== true) {
+			//whole document, later "Save" writes to the same file
+			var encoded = null;
+			if (type == 'PSD')
+				encoded = this.get_save_cache(type, quality, user_response.layers);
+			app.DocumentFile.save_as(type, fname, encoded);
+		}
+		else if (this.PREVIEW_TYPES.indexOf(type) != -1) {
 			//PNG, JPG, WEBP, AVIF, BMP, TIFF
 			var extension = type.toLowerCase();
 			if (this.Helper.strpos(fname, '.' + extension) == false)
@@ -982,26 +1016,6 @@ class File_save_class {
 			var blob = new Blob([data_json], {type: "text/plain"});
 			//var data = window.URL.createObjectURL(blob); //html5
 			filesaver.saveAs(blob, fname);
-		}
-		else if (type == 'PSD') {
-			//psd - Photoshop file with layers
-			if (this.Helper.strpos(fname, '.psd') == false)
-				fname = fname + ".psd";
-
-			var psd_notice = alertify.message('Saving PSD file...', 0);
-			var psd_promise = this.get_save_cache(type, quality, user_response.layers) || this.encode_psd();
-			psd_promise.then(function (result) {
-				psd_notice.dismiss();
-				filesaver.saveAs(result.blob, fname);
-				if (result.warnings.length > 0) {
-					alertify.warning('PSD file does not support everything: ' + result.warnings.join(', ')
-						+ '. Use JSON format to keep all data.', 15);
-				}
-			}).catch((error) => {
-				psd_notice.dismiss();
-				console.warn(error);
-				alertify.error('PSD file could not be saved. ' + this.Helper.escapeHtml(String(error.message)));
-			});
 		}
 		else if (type == 'GIF') {
 			//gif

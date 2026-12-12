@@ -316,11 +316,17 @@ class Psd_converter_class {
 
 /**
  * @param {ArrayBuffer} buffer PSD or PSB file, can not be used after this
- * @returns {Promise<{document: object, warnings: string[]}>} warnings are names of features that can look different
+ * @returns {Promise<{document: object, warnings: string[], lost: string[]}>} warnings are names of features that can look
+ *   different, lost is also what would be lost if document is saved to the same file
  */
 export async function open_psd(buffer) {
 	var { psd, images } = await read_psd_file(buffer);
 	var converter = new Psd_converter_class(psd, images);
 	var document = await converter.convert();
-	return { document: document, warnings: [...converter.warnings] };
+	var warnings = [...converter.warnings];
+	return {
+		document: document,
+		warnings: warnings,
+		lost: psd.is_rgb8 ? warnings : [...warnings, 'color mode or bit depth (saved as RGB, 8 bit)'],
+	};
 }

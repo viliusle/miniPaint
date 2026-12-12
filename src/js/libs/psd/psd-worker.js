@@ -93,6 +93,8 @@ function read(buffer) {
 			children: is_flat ? [] : psd.children.map(copy_layer),
 			guides: (resources.gridAndGuidesInformation && resources.gridAndGuidesInformation.guides) || [],
 			global_angle: resources.globalAngle,
+			//only 8 bit RGB can be saved
+			is_rgb8: (psd.bitsPerChannel || 8) == 8 && (psd.colorMode == null || psd.colorMode == 3),
 		},
 	});
 

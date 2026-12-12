@@ -27,6 +27,7 @@ class Help_shortcuts_class {
 				{title: "R", value: 'Resize'},
 				{title: "L", value: 'Rotate left'},
 				{title: "U", value: 'Ruler'},
+				{title: "Ctrl + S", value: 'Save'},
 				{title: "Shift + S", value: 'Save As'},
 				{title: "CTRL + A", value: 'Select All'},
 				{title: "H", value: 'Shapes'},
