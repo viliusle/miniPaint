@@ -1,118 +1,67 @@
-import app from './../app.js';
-import config from './../config.js';
-import Base_tools_class from './../core/base-tools.js';
-import Base_layers_class from './../core/base-layers.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
-import glfx from './../libs/glfx.js';
-import Helper_class from './../libs/helpers.js';
+import Base_pixel_brush_class from './../core/base-pixel-brush.js';
+import { Liquify } from './../libs/liquify.js';
 
-class BulgePinch_class extends Base_tools_class {
+//change of one brush mark at 100% strength
+const MAX_STRENGTH = 0.15;
+//while mouse does not move, brush mark is repeated
+const HOLD_INTERVAL = 40; //ms
+
+/**
+ * Bulge makes painted area bigger, pinch makes it smaller. Alt switches between them for one stroke. Effect grows while
+ * button is held.
+ */
+class BulgePinch_class extends Base_pixel_brush_class {
 
 	constructor(ctx) {
-		super();
-		this.Base_layers = new Base_layers_class();
-		this.fx_filter = false;
-		this.Helper = new Helper_class();
-		this.ctx = ctx;
-		this.name = 'bulge_pinch';
-		this.tmpCanvas = null;
-		this.tmpCanvasCtx = null;
-		this.started = false;
+		super(ctx, 'bulge_pinch', 'Bulge/Pinch Tool');
+		//offsets are collected in liquify, image is always drawn from original pixels
+		this.accumulate = false;
+		this.hold_timer = null;
 	}
 
-	load() {
-		this.default_events();
+	init_stroke(e, stroke) {
+		var params = stroke.params;
+		var is_pinch = (params.mode.value == 'Pinch') != (e.altKey === true);
+		stroke.strength = params.strength / 100 * MAX_STRENGTH * (is_pinch ? -1 : 1);
+		stroke.liquify = new Liquify(stroke.width, stroke.height);
+		//offsets are interpolated between nodes, so change is a bit wider than brush
+		stroke.margin = stroke.liquify.step + 1;
+		stroke.last_dab = null;
+		stroke.has_moved = false;
+
+		clearInterval(this.hold_timer);
+		this.hold_timer = setInterval(() => this.hold(stroke), HOLD_INTERVAL);
 	}
 
-	default_dragMove(event) {
-		if (config.TOOL.name != this.name)
-			return;
-
-		//mouse cursor
-		var mouse = this.get_mouse_info(event);
-		var params = this.getParams();
-		this.show_mouse_cursor(mouse.x, mouse.y, params.radius, 'circle');
+	stroke_end(e, input) {
+		clearInterval(this.hold_timer);
+		this.hold_timer = null;
+		super.stroke_end(e, input);
 	}
 
-	mousedown(e) {
-		this.started = false;
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-		if (mouse.click_valid == false) {
-			return;
-		}
-		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+	hold(stroke) {
+		if (this.stroke !== stroke) {
+			clearInterval(this.hold_timer);
 			return;
 		}
-		this.started = true;
-
-		//get canvas from layer
-		this.tmpCanvas = document.createElement('canvas');
-		this.tmpCanvasCtx = this.tmpCanvas.getContext("2d");
-		this.tmpCanvas.width = config.layer.width_original;
-		this.tmpCanvas.height = config.layer.height_original;
-		this.tmpCanvasCtx.drawImage(app.Layers.get_pixel_source(config.layer), 0, 0);
-
-		//apply
-		this.bulgePinch_general(mouse, params.power, params.radius, params.bulge);
-
-		//register tmp canvas for faster redraw
-		config.layer.link_canvas = this.tmpCanvas;
-		config.need_render = true;
+		if (!stroke.has_moved && stroke.last_dab != null) {
+			this.draw_dabs([stroke.last_dab]);
+		}
+		stroke.has_moved = false;
 	}
 
-	mouseup(e) {
-		if (this.started == false) {
-			return;
+	paint(pixels, rect, dabs, stroke) {
+		for (var dab of dabs) {
+			stroke.liquify.add_dab(dab, stroke.strength);
 		}
-		delete config.layer.link_canvas;
+		stroke.last_dab = dabs[dabs.length - 1];
+		stroke.has_moved = true;
 
-		app.State.do_action(
-			new app.Actions.Bundle_action('bulge_pinch_tool', 'Bulge/Pinch Tool', [
-				new app.Actions.Update_layer_image_action(this.tmpCanvas)
-			])
-		);
-
-		//decrease memory
-		this.tmpCanvas.width = 1;
-		this.tmpCanvas.height = 1;
-		this.tmpCanvas = null;
-		this.tmpCanvasCtx = null;
-	}
-
-	bulgePinch_general(mouse, power, radius, bulge) {
-		if (this.fx_filter == false) {
-			//init glfx lib
-			this.fx_filter = glfx.canvas();
-		}
-
-		var ctx = this.tmpCanvasCtx;
-		var mouse_x = Math.round(mouse.x) - config.layer.x;
-		var mouse_y = Math.round(mouse.y) - config.layer.y;
-
-		//adapt to origin size
-		mouse_x = this.adaptSize(mouse_x, 'width');
-		mouse_y = this.adaptSize(mouse_y, 'height');
-
-		//convert float coords to integers
-		mouse_x = Math.round(mouse_x);
-		mouse_y = Math.round(mouse_y);
-
-		power = power / 100;
-		if (power > 1) {
-			//max 100%
-			power = 1;
-		}
-
-		if (bulge == false)
-			power = -1 * power;
-
-		var texture = this.fx_filter.texture(this.tmpCanvas);
-		this.fx_filter.draw(texture).bulgePinch(mouse_x, mouse_y, radius, power).update();	//effect
-		this.tmpCanvasCtx.clearRect(0, 0, this.tmpCanvas.width, this.tmpCanvas.height);
-		this.tmpCanvasCtx.drawImage(this.fx_filter, 0, 0);
+		var source_rect = stroke.liquify.get_source_rect(rect);
+		var source = stroke.pixels_ctx.getImageData(source_rect.x, source_rect.y, source_rect.width, source_rect.height);
+		stroke.liquify.render(pixels, rect, source.data, source_rect);
 	}
 
 }
+
 export default BulgePinch_class;

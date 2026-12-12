@@ -106,10 +106,6 @@ const menuDefinition = [
 				target: 'edit/selection.delete'
 			},
 			{
-				name: 'Copy Selection',
-				target: 'layer/new.new_selection'
-			},
-			{
 				name: 'Cut',
 				target: 'edit/copy.cut'
 			},
@@ -367,16 +363,6 @@ const menuDefinition = [
 				]
 			},
 			{
-				name: 'Translate',
-				ellipsis: true,
-				target: 'image/translate.translate'
-			},
-			{
-				name: 'Opacity',
-				ellipsis: true,
-				target: 'image/opacity.opacity'
-			},
-			{
 				divider: true
 			},
 			{
@@ -397,16 +383,12 @@ const menuDefinition = [
 				target: 'image/adjust.curves'
 			},
 			{
-				name: 'Color Corrections',
-				ellipsis: true,
-				target: 'image/color_corrections.color_corrections'
-			},
-			{
 				name: 'Auto Adjust Colors',
 				target: 'image/auto_adjust.auto_adjust'
 			},
 			{
 				name: 'Decrease Color Depth',
+				ellipsis: true,
 				target: 'image/decrease_colors.decrease_colors'
 			},
 			{
@@ -756,11 +738,6 @@ const menuDefinition = [
 				target: 'effects/blueprint.blueprint'
 			},
 			{
-				name: 'Box Blur',
-				ellipsis: true,
-				target: 'effects/box_blur.box_blur'
-			},
-			{
 				name: 'Denoise',
 				ellipsis: true,
 				target: 'effects/denoise.denoise'
@@ -782,11 +759,6 @@ const menuDefinition = [
 			{
 				name: 'Emboss',
 				target: 'effects/emboss.emboss'
-			},
-			{
-				name: 'Enrich',
-				ellipsis: true,
-				target: 'effects/enrich.enrich'
 			},
 			{
 				name: 'Grains',
@@ -874,6 +846,11 @@ const menuDefinition = [
 				name: 'Color Zoom',
 				ellipsis: true,
 				target: 'tools/color_zoom.color_zoom'
+			},
+			{
+				name: 'Color to Alpha',
+				ellipsis: true,
+				target: 'tools/color_to_alpha.color_to_alpha'
 			},
 			{
 				name: 'Replace Color',

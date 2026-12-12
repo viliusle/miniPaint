@@ -249,7 +249,7 @@ config.TOOLS = [
 		attributes: {
 			power: 5,
 			anti_aliasing: false,
-			contiguous: false,
+			contiguous: true,
 		},
 	},
 	{
@@ -719,9 +719,17 @@ config.TOOLS = [
 		name: 'bulge_pinch',
 		title: 'Bulge/Pinch Tool',
 		attributes: {
-			radius: 80,
-			power: 50,
-			bulge: true,
+			size: 80,
+			mode: {
+				value: 'Bulge',
+				values: ['Bulge', 'Pinch'],
+			},
+			strength: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
+			pressure: false,
 		},
 	},
 	{

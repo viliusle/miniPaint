@@ -1,75 +1,31 @@
-import app from './../../app.js';
-import config from './../../config.js';
-import Dialog_class from './../../libs/popup.js';
-import Base_layers_class from './../../core/base-layers.js';
-import { apply_pixel_effect_to_layer, get_effect_canvas } from './../../libs/filters/effect-area.js';
-import Helper_class from './../../libs/helpers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import { Pixel_effect_class } from './abstract/effect.js';
+import { get_effect_canvas } from './../../libs/filters/effect-area.js';
 
-class Effects_backAndWhite_class {
+class Effects_backAndWhite_class extends Pixel_effect_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
-		this.Helper = new Helper_class();
+		super('Black and White');
 	}
 
 	black_and_white() {
-		var _this = this;
-
-		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-
-		//pixels that will be changed
-		var canvas = get_effect_canvas();
-		var ctx = canvas.getContext("2d");
-
-		//calc default level
-		var default_level = this.thresholding(ctx, canvas.width, canvas.height, true);
-
-		var settings = {
-			title: 'Black and White',
-			preview: true,
-			effects: true,
-			params: [
-				{name: "level", title: "Level:", value: default_level, range: [0, 255]},
-				{name: "dithering", title: "Dithering:", value: false},
-			],
-			on_change: function (params, canvas_preview, w, h) {
-				//check params
-				var level = document.getElementById("pop_data_level");
-				if (params.dithering == false)
-					level.disabled = false;
-				else
-					level.disabled = true;
-
-				var img = canvas_preview.getImageData(0, 0, w, h);
-				var data = _this.change(img, params);
-				canvas_preview.putImageData(data, 0, 0);
-			},
-			on_finish: function (params) {
-				_this.save(params);
-			},
-		};
-		this.POP.show(settings);
+		return this.start();
 	}
 
-	save(params) {
-		//only selected part of layer is processed, or whole layer
-		return apply_pixel_effect_to_layer((data) => this.change(data, params),
-			{ description: 'Black and White' });
+	get_dialog_params(canvas = get_effect_canvas()) {
+		return [
+			{name: "level", title: "Level:", value: this.get_default_level(canvas), range: [0, 255]},
+			{name: "dithering", title: "Dithering:", value: false},
+		];
+	}
+
+	preview(params, ctx, width, height, canvas) {
+		document.getElementById("pop_data_level").disabled = params.dithering != false;
+		super.preview(params, ctx, width, height, canvas);
 	}
 
 	change(data, params) {
 		var W = data.width;
 		var H = data.height;
-
-		//create tmp canvas
-		var canvas = document.createElement('canvas');
-		canvas.width = W;
-		canvas.height = H;
 
 		var imgData = data.data;
 		var grey, c, quant_error, m;
@@ -90,8 +46,7 @@ class Effects_backAndWhite_class {
 		}
 		else {
 			//Floyd–Steinberg dithering
-			var img2 = canvas.getContext("2d").getImageData(0, 0, W, H);
-			var imgData2 = img2.data;
+			var imgData2 = new Uint8ClampedArray(imgData.length);
 			for (var j = 0; j < H; j++) {
 				for (var i = 0; i < W; i++) {
 					var k = ((j * (W * 4)) + (i * 4));
@@ -129,34 +84,16 @@ class Effects_backAndWhite_class {
 		return data;
 	}
 
-	thresholding(ctx, W, H, only_level) {
-		var img = ctx.getImageData(0, 0, W, H);
-		var imgData = img.data;
-		var hist_data = [];
-		var grey;
-		for (var i = 0; i <= 255; i++)
-			hist_data[i] = 0;
-		for (var i = 0; i < imgData.length; i += 4) {
-			grey = Math.round(0.2126 * imgData[i] + 0.7152 * imgData[i + 1] + 0.0722 * imgData[i + 2]);
-			hist_data[grey]++;
+	/**
+	 * returns level that separates dark and bright pixels best
+	 */
+	get_default_level(canvas) {
+		var pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+		var histogram = new Array(256).fill(0);
+		for (var i = 0; i < pixels.length; i += 4) {
+			histogram[Math.round(0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2])]++;
 		}
-		var level = this.otsu(hist_data, W * H);
-		if (only_level === true)
-			return level;
-		var c;
-		for (var i = 0; i < imgData.length; i += 4) {
-			if (imgData[i + 3] == 0)
-				continue;	//transparent
-			grey = Math.round(0.2126 * imgData[i] + 0.7152 * imgData[i + 1] + 0.0722 * imgData[i + 2]);
-			if (grey < level)
-				c = 0;
-			else
-				c = 255;
-			imgData[i] = c;
-			imgData[i + 1] = c;
-			imgData[i + 2] = c;
-		}
-		ctx.putImageData(img, 0, 0);
+		return this.otsu(histogram, canvas.width * canvas.height);
 	}
 
 	//http://en.wikipedia.org/wiki/Otsu%27s_Method
@@ -187,22 +124,6 @@ class Effects_backAndWhite_class {
 			}
 		}
 		return threshold;
-	}
-
-	demo(canvas_id, canvas_thumb){
-		var canvas = document.getElementById(canvas_id);
-		var ctx = canvas.getContext("2d");
-		ctx.drawImage(canvas_thumb, 0, 0);
-
-		//now update
-		var img = ctx.getImageData(0, 0, canvas_thumb.width, canvas_thumb.height);
-		var default_level = this.thresholding(ctx, canvas_thumb.width, canvas_thumb.height, true);
-		var params = {
-			level: default_level,
-			dithering: false,
-		}
-		var data = this.change(img, params);
-		ctx.putImageData(data, 0, 0);
 	}
 
 }

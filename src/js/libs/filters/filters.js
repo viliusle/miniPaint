@@ -19,21 +19,18 @@ const PROGRESS_MESSAGE_DELAY = 400; //ms
 
 /**
  * how ImageFilters functions can be split into strips. Functions not listed here run as one piece.
- * overlap(args) - rows above and below strip needed to compute strip pixels exactly
- * overlap_x(args) - same for columns, if different
+ * overlap(args) - rows above and below strip (and columns at sides of selection) needed to compute pixels exactly
  * align(args) - strip top must be multiple of this (e.g. mosaic blocks)
  */
 const STRIP_RULES = {
 	Sharpen: { overlap: () => 1 },
 	Edge: { overlap: () => 1 },
 	Emboss: { overlap: () => 1 },
-	Enrich: { overlap: () => 1 },
 	Solarize: { overlap: () => 0 },
 	Oil: { overlap: (args) => args[0] },
 	Mosaic: { overlap: () => 0, align: (args) => args[0] },
-	//each pass blurs vertically by vRadius
-	BoxBlur: { overlap: (args) => args[1] * args[2], overlap_x: (args) => args[0] * args[2] },
-	//Dither: error diffusion depends on all previous pixels, can not be split
+	MapColors: { overlap: () => 0 },
+	//Dither, DitherColors: error diffusion depends on all previous pixels, can not be split
 };
 
 var workers = null; //[{worker, pending}]
@@ -199,15 +196,14 @@ export function get_filter_source_rect(name, args, area, width, height) {
 	var rule = STRIP_RULES[name];
 	if (rule == undefined)
 		return area;
-	var overlap_y = Math.ceil(rule.overlap(args));
-	var overlap_x = rule.overlap_x ? Math.ceil(rule.overlap_x(args)) : overlap_y;
+	var overlap = Math.ceil(rule.overlap(args));
 	var align = rule.align ? rule.align(args) : 1;
-	if (!(overlap_x >= 0 && overlap_y >= 0) || !(align >= 1) || Math.floor(align) != align)
+	if (!(overlap >= 0) || !(align >= 1) || Math.floor(align) != align)
 		return whole;
-	var left = Math.floor(Math.max(0, area.x - overlap_x) / align) * align;
-	var top = Math.floor(Math.max(0, area.y - overlap_y) / align) * align;
-	var right = Math.ceil((area.x + area.width + overlap_x) / align) * align;
-	var bottom = Math.ceil((area.y + area.height + overlap_y) / align) * align;
+	var left = Math.floor(Math.max(0, area.x - overlap) / align) * align;
+	var top = Math.floor(Math.max(0, area.y - overlap) / align) * align;
+	var right = Math.ceil((area.x + area.width + overlap) / align) * align;
+	var bottom = Math.ceil((area.y + area.height + overlap) / align) * align;
 	return clip_rect({ x: left, y: top, width: right - left, height: bottom - top }, width, height) || whole;
 }
 

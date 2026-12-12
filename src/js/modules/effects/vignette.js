@@ -1,81 +1,21 @@
-import app from './../../app.js';
-import config from './../../config.js';
-import Dialog_class from './../../libs/popup.js';
-import Base_layers_class from './../../core/base-layers.js';
-import { apply_effect_to_layer, whole_place } from './../../libs/filters/effect-area.js';
-import glfx from './../../libs/glfx.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import Base_effect_class from './abstract/effect.js';
+import { whole_place } from './../../libs/filters/effect-area.js';
 
-class Effects_vignette_class {
+class Effects_vignette_class extends Base_effect_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
-		this.fx_filter = false;
+		super('Vignette', [
+			{name: "param1", title: "Level:", value: 0.5, range: [0, 1], step: 0.01},
+			{name: "param2", title: "Size:", value: 0.5, range: [0, 1], step: 0.01},
+		]);
 	}
 
 	vignette() {
-		var _this = this;
-
-		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-
-		var settings = {
-			title: 'Vignette',
-			preview: true,
-			effects: true,
-			params: [
-				{name: "param1", title: "Level:", value: "0.5", range: [0, 1], step: 0.01},
-				{name: "param2", title: "Size:", value: "0.5", range: [0, 1], step: 0.01},
-			],
-			on_change: function (params, canvas_preview, w, h, canvas_) {
-				var data = _this.change(canvas_, params);
-				canvas_preview.clearRect(0, 0, canvas_.width, canvas_.height);
-				canvas_preview.drawImage(data, 0, 0);
-			},
-			on_finish: function (params) {
-				_this.save(params);
-			},
-		};
-		this.POP.show(settings);
-	}
-
-	save(params) {
-		//only selected part of layer is processed, or whole layer
-		return apply_effect_to_layer((canvas, place) => this.change(canvas, params, place),
-			{ description: 'Vignette' });
+		return this.start();
 	}
 
 	change(canvas, params, place = whole_place(canvas)) {
-		if (this.fx_filter == false) {
-			//init glfx lib
-			this.fx_filter = glfx.canvas();
-		}
-
-		var param1 = parseFloat(params.param1);
-		var param2 = parseFloat(params.param2);
-
-		var texture = this.fx_filter.texture(canvas);
-		this.fx_filter.draw(texture).vignette(param1, param2, place).update();	//effect
-
-		return this.fx_filter;
-	}
-
-	demo(canvas_id, canvas_thumb){
-		var canvas = document.getElementById(canvas_id);
-		var ctx = canvas.getContext("2d");
-
-		//modify
-		var params = {
-			param1: 0.5,
-			param2: 0.5,
-		};
-		var data = this.change(canvas_thumb, params);
-
-		//draw
-		ctx.drawImage(data, 0, 0);
+		return this.apply_glfx(canvas, 'vignette', parseFloat(params.param1), parseFloat(params.param2), place);
 	}
 
 }

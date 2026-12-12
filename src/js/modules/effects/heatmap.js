@@ -1,26 +1,13 @@
-import app from './../../app.js';
-import config from './../../config.js';
-import Dialog_class from './../../libs/popup.js';
-import Base_layers_class from './../../core/base-layers.js';
-import { apply_pixel_effect_to_layer } from './../../libs/filters/effect-area.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import { Pixel_effect_class } from './abstract/effect.js';
 
-class Effects_heatmap_class {
+class Effects_heatmap_class extends Pixel_effect_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
+		super('Heatmap');
 	}
 
 	heatmap() {
-		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-
-		//only selected part of layer is processed, or whole layer
-		return apply_pixel_effect_to_layer((data) => this.change(data),
-			{ description: 'Heatmap' });
+		return this.start();
 	}
 
 	change(data) {
@@ -84,17 +71,6 @@ class Effects_heatmap_class {
 		RGB.B = Math.round(RGB.B);
 
 		return RGB;
-	}
-
-	demo(canvas_id, canvas_thumb){
-		var canvas = document.getElementById(canvas_id);
-		var ctx = canvas.getContext("2d");
-		ctx.drawImage(canvas_thumb, 0, 0);
-
-		//now update
-		var img = ctx.getImageData(0, 0, canvas_thumb.width, canvas_thumb.height);
-		var data = this.change(img);
-		ctx.putImageData(data, 0, 0);
 	}
 
 }

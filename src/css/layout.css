@@ -299,9 +299,6 @@ body .sp-preview{
 	filter: var(--menu-icons-filter-active);
 }
 
-/*
-IMPORTANT: any new icon should also must be added on /service-worker.js + its version should be updated - FEATURE DISABLED
- */
 .sidebar_left .select:after{ background-image: url('images/icons/select.svg'); }
 .sidebar_left .selection:after{ background-image: url('images/icons/selection.svg'); }
 .sidebar_left .lasso:after{ background-image: url('images/icons/lasso.svg'); }

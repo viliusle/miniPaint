@@ -1,50 +1,18 @@
-import app from './../../app.js';
-import config from './../../config.js';
-import Dialog_class from './../../libs/popup.js';
-import Base_layers_class from './../../core/base-layers.js';
-import { apply_pixel_effect_to_layer } from './../../libs/filters/effect-area.js';
+import { Pixel_effect_class } from './abstract/effect.js';
 import Helper_class from './../../libs/helpers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
-class Effects_grains_class {
+const Helper = new Helper_class();
+
+class Effects_grains_class extends Pixel_effect_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
-		this.Helper = new Helper_class();
+		super('Grains', [
+			{name: "level", title: "Level:", value: 30, range: [0, 50]},
+		]);
 	}
 
 	grains() {
-		var _this = this;
-
-		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-
-		var settings = {
-			title: 'Grains',
-			preview: true,
-			effects: true,
-			params: [
-				{name: "level", title: "Level:", value: "30", range: [0, 50]},
-			],
-			on_change: function (params, canvas_preview, w, h) {
-				var img = canvas_preview.getImageData(0, 0, w, h);
-				var data = _this.change(img, params);
-				canvas_preview.putImageData(data, 0, 0);
-			},
-			on_finish: function (params) {
-				_this.save(params);
-			},
-		};
-		this.POP.show(settings);
-	}
-
-	save(params) {
-		//only selected part of layer is processed, or whole layer
-		return apply_pixel_effect_to_layer((data) => this.change(data, params),
-			{ description: 'Grains' });
+		return this.start();
 	}
 
 	change(data, params) {
@@ -61,7 +29,7 @@ class Effects_grains_class {
 				if (imgData[x + 3] == 0)
 					continue;	//transparent
 				//increase it's lightness
-				var delta = this.Helper.getRandomInt(0, params.level);
+				var delta = Helper.getRandomInt(0, params.level);
 				if (delta == 0)
 					continue;
 
@@ -81,20 +49,6 @@ class Effects_grains_class {
 		}
 
 		return data;
-	}
-
-	demo(canvas_id, canvas_thumb){
-		var canvas = document.getElementById(canvas_id);
-		var ctx = canvas.getContext("2d");
-		ctx.drawImage(canvas_thumb, 0, 0);
-
-		//now update
-		var img = ctx.getImageData(0, 0, canvas_thumb.width, canvas_thumb.height);
-		var params = {
-			level: 30,
-		}
-		var data = this.change(img, params);
-		ctx.putImageData(data, 0, 0);
 	}
 
 }

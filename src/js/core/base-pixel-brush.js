@@ -12,7 +12,7 @@ import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
  * Base class for brushes that change existing pixels of layer, or of layer mask if it is edited (dodge, burn, smudge,
- * blur, sharpen, desaturate).
+ * blur, sharpen, desaturate, bulge / pinch).
  *
  * Stroke is a row of round brush marks ("dabs") at equal distances, so result does not depend on mouse speed. Works on
  * moved, resized and rotated layers. Tool must have "size" attribute and these methods:
@@ -129,6 +129,14 @@ class Base_pixel_brush_class extends Base_brush_class {
 				});
 			}
 		}
+		this.draw_dabs(dabs);
+	}
+
+	/**
+	 * @param {object[]} dabs in layer pixels
+	 */
+	draw_dabs(dabs) {
+		var stroke = this.stroke;
 		var rect = get_dabs_rect(dabs, stroke.width, stroke.height, stroke.margin);
 		if (rect == null) {
 			return;

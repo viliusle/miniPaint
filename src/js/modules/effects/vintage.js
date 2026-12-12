@@ -1,71 +1,25 @@
-import app from './../../app.js';
 import config from './../../config.js';
-import Dialog_class from './../../libs/popup.js';
-import Base_layers_class from './../../core/base-layers.js';
-import { apply_effect_to_layer } from './../../libs/filters/effect-area.js';
+import Base_effect_class from './abstract/effect.js';
 import Vintage_class from './../../libs/vintage.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
-class Effects_vintage_class {
+class Effects_vintage_class extends Base_effect_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
+		super('Vintage', [
+			{name: "level", title: "Level:", value: 50, range: [0, 100]},
+		]);
 		this.Vintage = new Vintage_class(config.WIDTH, config.HEIGHT);
 	}
 
 	vintage() {
-		var _this = this;
-
-		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-
+		//preview and result have the same random values
 		this.Vintage.reset_random_values(config.WIDTH, config.HEIGHT);
-
-		var settings = {
-			title: 'Vintage',
-			preview: true,
-			effects: true,
-			params: [
-				{name: "level", title: "Level:", value: 50, range: [0, 100]},
-			],
-			on_change: function (params, canvas_preview, w, h, canvas_) {
-				_this.change(canvas_, params);
-			},
-			on_finish: function (params) {
-				_this.save(params);
-			},
-		};
-		this.POP.show(settings);
-	}
-
-	save(params) {
-		//only selected part of layer is processed, or whole layer
-		return apply_effect_to_layer((canvas, place) => {
-			this.change(canvas, params, place);
-			return canvas;
-		},
-			{ description: 'Vintage' });
+		return this.start();
 	}
 
 	change(canvas, params, place) {
-		var level = parseInt(params.level);
-
-		this.Vintage.apply_all(canvas, level, place);
-	}
-
-	demo(canvas_id, canvas_thumb){
-		var canvas = document.getElementById(canvas_id);
-		var ctx = canvas.getContext("2d");
-		ctx.drawImage(canvas_thumb, 0, 0);
-
-		//now update
-		var params = {
-			level: 50,
-		};
-		this.change(canvas, params);
+		this.Vintage.apply_all(canvas, parseInt(params.level), place);
+		return canvas;
 	}
 
 }

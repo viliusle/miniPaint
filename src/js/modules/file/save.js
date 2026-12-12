@@ -4,7 +4,6 @@ import Base_layers_class from './../../core/base-layers.js';
 import Helper_class from './../../libs/helpers.js';
 import Dialog_class from './../../libs/popup.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
-import canvasToBlob from './../../../../node_modules/blueimp-canvas-to-blob/js/canvas-to-blob.min.js';
 import filesaver from './../../../../node_modules/file-saver/dist/FileSaver.min.js';
 import GIF from './../../../../node_modules/gif.js.optimized/';
 import CanvasToTIFF from './../../libs/canvastotiff.js';
@@ -1163,19 +1162,6 @@ class File_save_class {
 		ctx.fill();
 	}
 	
-	check_format_support(canvas, data_header, show_error) {
-		var data = canvas.toDataURL(data_header);
-		var actualType = data.replace(/^data:([^;]*).*/, '$1');
-
-		if (data_header != actualType && data_header != "text/plain") {
-			if (show_error == undefined || show_error == true) {
-				//error - no support
-				alertify.error('Your browser does not support this format.');
-			}
-			return false;
-		}
-		return true;
-	}
 	
 	/**
 	 * exports all layers to JSON

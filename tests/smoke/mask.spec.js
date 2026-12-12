@@ -345,7 +345,7 @@ const EFFECTS = [
 	//CSS filter: applied to mask pixels, not added as layer filter
 	{ target: 'effects/common/invert.invert', exact_invert: true },
 	//worker filter
-	{ target: 'effects/box_blur.box_blur' },
+	{ target: 'effects/mosaic.mosaic' },
 	//convert_layer_to_canvas
 	{ target: 'effects/vignette.vignette', reveal_all: true }, //darkens corners
 ];

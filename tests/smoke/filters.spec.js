@@ -8,9 +8,7 @@ const h = require('./helpers.js');
 //module -> [method, params]. Params are chosen so that strips need overlap rows / alignment.
 const EFFECTS = {
 	'effects/sharpen': ['save', { param1: 3 }],
-	'effects/box_blur': ['save', { param1: 4, param2: 6, param3: 3 }],
 	'effects/dither': ['save', { param1: 4 }],
-	'effects/enrich': ['save', {}],
 	'effects/oil': ['save', { param1: 3, param2: 16 }],
 	'effects/mosaic': ['save', { size: 7 }],
 	'effects/edge': ['edge', null],

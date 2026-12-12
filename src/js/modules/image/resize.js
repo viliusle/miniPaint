@@ -5,7 +5,6 @@ import Base_gui_class from './../../core/base-gui.js';
 import Dialog_class from './../../libs/popup.js';
 import ImageFilters_class from './../../libs/imagefilters.js';
 import { scale_styles } from './../../libs/layer-styles.js';
-import Hermite_class from 'hermite-resize';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import Helper_class from './../../libs/helpers.js';
 import Tools_settings_class from './../tools/settings.js';
@@ -26,7 +25,6 @@ class Image_resize_class {
 		this.Base_gui = new Base_gui_class();
 		this.POP = new Dialog_class();
 		this.ImageFilters = ImageFilters_class;
-		this.Hermite = new Hermite_class();
 		this.Tools_settings = new Tools_settings_class();
 		this.pica = null; //loaded on first use, see get_pica()
 		this.Helper = new Helper_class();
@@ -59,7 +57,7 @@ class Image_resize_class {
 				{name: "height", title: "Height:", value: '', placeholder: height, comment: units},
 				{name: "width_percent", title: "Width (%):", value: '', placeholder: 100, comment: "%"},
 				{name: "height_percent", title: "Height (%):", value: '', placeholder: 100, comment: "%"},
-				{name: "mode", title: "Mode:", values: ["Lanczos", "Hermite", "Basic"]},
+				{name: "mode", title: "Mode:", values: ["Lanczos", "Basic"]},
 
 				{name: "sharpen", title: "Sharpen:", value: false},
 				{name: "layers", title: "Layers:", values: ["All", "Active"], value: "All"},
@@ -75,19 +73,19 @@ class Image_resize_class {
 
 	async do_resize(params) {
 		//validate
-		if (isNaN(params.width) && isNaN(params.height) && isNaN(params.width_percent) && isNaN(params.height_percent)) {
+		var new_size = this.get_document_size(params);
+		if (isNaN(new_size.width) || isNaN(new_size.height)) {
 			alertify.error('Missing at least 1 size parameter.');
 			return false;
 		}
-		
+
 		// Build a list of actions to execute for resize
 		let actions = [];
 		
 		if (params.layers == 'All') {
 			//resize all layers
 			var skips = 0;
-			var size = this.get_document_size(params);
-			var styles_ratio = Math.sqrt(size.width * size.height / (config.WIDTH * config.HEIGHT));
+			var styles_ratio = Math.sqrt(new_size.width * new_size.height / (config.WIDTH * config.HEIGHT));
 			for (var i in config.layers) {
 				try {
 					actions = actions.concat(await this.resize_layer(config.layers[i], params));
@@ -122,55 +120,21 @@ class Image_resize_class {
 	 * @returns {Promise<object>} Returns array of actions to perform
 	 */
 	async resize_layer(layer, params) {
-		var units = this.Tools_settings.get_setting('default_units');
-		var resolution = this.Tools_settings.get_setting('resolution');
 		var mode = params.mode;
-		var width = parseFloat(params.width);
-		var height = parseFloat(params.height);
-		var width_100 = parseInt(params.width_percent);
-		var height_100 = parseInt(params.height_percent);
-		var canvas_width = layer.width;
-		var canvas_height = layer.height;
 		var sharpen = params.sharpen;
 		var _this = this;
 
-		//convert units
-		if (isNaN(width) == false){
-			width = this.Helper.get_internal_unit(width, units, resolution);
-		}
-		if (isNaN(height) == false){
-			height = this.Helper.get_internal_unit(height, units, resolution);
-		}
+		//all layers: they change together with document. Active layer: given size is size of layer
+		var resize_all = params.layers == 'All';
+		var old_size = resize_all ? { width: config.WIDTH, height: config.HEIGHT } : layer;
+		var new_size = this.get_new_size(params, old_size.width, old_size.height);
+		let xratio = old_size.width ? new_size.width / old_size.width : 1; //straight line has no width or height
+		let yratio = old_size.height ? new_size.height / old_size.height : 1;
+		let new_x = resize_all ? Math.round(layer.x * xratio) : layer.x;
+		let new_y = resize_all ? Math.round(layer.y * yratio) : layer.y;
+		var width = Math.max(1, Math.round(layer.width * xratio));
+		var height = Math.max(1, Math.round(layer.height * yratio));
 
-		//if dimension with percent provided
-		if (isNaN(width) && isNaN(height)) {
-			if (isNaN(width_100) == false) {
-				width = Math.round(config.WIDTH * width_100 / 100);
-				canvas_width = Math.round(config.WIDTH * width_100 / 100);
-			}
-			if (isNaN(height_100) == false) {
-				height = Math.round(config.HEIGHT * height_100 / 100);
-				canvas_height = Math.round(config.HEIGHT * height_100 / 100);
-			}
-		}
-
-		//if only 1 dimension was provided
-		if (isNaN(width) || isNaN(height)) {
-			var ratio = layer.width / layer.height;
-			var canvas_ratio = config.WIDTH / config.HEIGHT;
-			if (isNaN(width))
-				width = Math.round(height * ratio);
-				canvas_width = Math.round(canvas_height * canvas_ratio);
-			if (isNaN(height))
-				height = Math.round(width / ratio);
-				canvas_height = Math.round(canvas_width / canvas_ratio);
-		}
-
-		let new_x = params.layers == 'All' ? Math.round(layer.x * width / config.WIDTH) : layer.x;
-		let new_y = params.layers == 'All' ? Math.round(layer.y * height / config.HEIGHT) : layer.y;
-		let xratio = width / config.WIDTH;
-		let yratio = height / config.HEIGHT;
-		
 		if (this.Base_layers.is_group(layer) && params.layers == 'All') {
 			//its layers are resized
 			return [];
@@ -242,12 +206,6 @@ class Image_resize_class {
 		var ctx = canvas.getContext("2d");
 		ctx.drawImage(layer.link, 0, 0);
 
-		//validate
-		if (mode == "Hermite" && (width > canvas.width || height > canvas.height)) {
-			alertify.warning('Scaling up is not supported in Hermite, using Lanczos.');
-			mode = "Lanczos";
-		}
-		
 		//resize
 		if (mode == "Lanczos") {
 			//Pica resize with max quality
@@ -266,10 +224,6 @@ class Image_resize_class {
 				canvas.height = height;
 				ctx.drawImage(tmp_data, 0, 0, width, height);
 			});
-		}
-		else if (mode == "Hermite") {
-			//Hermite resample
-			this.Hermite.resample_single(canvas, width, height, true);
 		}
 		else {
 			//simple resize
@@ -317,6 +271,18 @@ class Image_resize_class {
 	 * @returns {{width: int, height: int}}
 	 */
 	get_document_size(params) {
+		return this.get_new_size(params, config.WIDTH, config.HEIGHT);
+	}
+
+	/**
+	 * returns size entered by user. If only 1 dimension is given, proportions are kept.
+	 *
+	 * @param {object} params
+	 * @param {number} old_width
+	 * @param {number} old_height
+	 * @returns {{width: int, height: int}} NaN if no size is given
+	 */
+	get_new_size(params, old_width, old_height) {
 		var units = this.Tools_settings.get_setting('default_units');
 		var resolution = this.Tools_settings.get_setting('resolution');
 
@@ -336,23 +302,23 @@ class Image_resize_class {
 		//if dimension with percent provided
 		if (isNaN(width) && isNaN(height)) {
 			if (isNaN(width_100) == false) {
-				width = Math.round(config.WIDTH * width_100 / 100);
+				width = Math.round(old_width * width_100 / 100);
 			}
 			if (isNaN(height_100) == false) {
-				height = Math.round(config.HEIGHT * height_100 / 100);
+				height = Math.round(old_height * height_100 / 100);
 			}
 		}
 
 		//if only 1 dimension was provided
 		if (isNaN(width) || isNaN(height)) {
-			var ratio = config.WIDTH / config.HEIGHT;
+			var ratio = old_width / old_height;
 			if (isNaN(width))
 				width = Math.round(height * ratio);
 			if (isNaN(height))
 				height = Math.round(width / ratio);
 		}
 
-		return { width: parseInt(width), height: parseInt(height) };
+		return { width: Math.max(1, parseInt(width)), height: Math.max(1, parseInt(height)) };
 	}
 
 	resize_gui(params) {

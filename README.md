@@ -26,13 +26,13 @@ miniPaint operates directly in the browser. You can create images by pasting fro
 
 **Edit**: undo, cut, copy, paste, selection, paste from the clipboard.
 
-**Image**: information, EXIF, trim, zoom, resize (Hermite resample, default resize), AI upscale, remove background, rotate, flip, color corrections (brightness, contrast, hue, saturation, luminance), automatic color adjustment, grid, histogram, negative.
+**Image**: information, EXIF, trim, zoom, resize (Lanczos, basic), AI upscale, remove background, rotate, flip, levels, curves, automatic color adjustment, grid, histogram, negative.
 
 **Layers**: multi-layer system, differences, merging, flattening, transparency support.
 
-**Effects**: black and white, blur (box, gaussian, stack, zoom), bulge/pinch, denoise, desaturation, dither, dot screen, edge, emboss, enrich, gamma, grains, grayscale, heatmap, jpg compression, mosaic, oil, sepia, sharpen, solarize, tilt shift, vignette, vibrance, vintage, blueprint, night vision, pencil, also instagram filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii.
+**Effects**: black and white, blur (gaussian, stack, zoom), bulge/pinch, denoise, desaturation, dither, dot screen, edge, emboss, gamma, grains, grayscale, heatmap, jpg compression, mosaic, oil, sepia, sharpen, solarize, tilt shift, vignette, vibrance, vintage, blueprint, night vision, pencil, also instagram filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii.
 
-**Tools**: pencil, brush, magic wand, eraser, fill, color picker, letter, crop, blur, sharpener, desaturation, clone, borders, sprites, keypoints, color zoom, change color, restore transparency, content fill. 
+**Tools**: pencil, brush, magic wand, eraser, fill, color picker, letter, crop, blur, sharpener, desaturation, clone, borders, sprites, keypoints, color zoom, change color, color to alpha, restore transparency, content fill. 
 
 **Help**: keyboard shortcuts, translation.
 

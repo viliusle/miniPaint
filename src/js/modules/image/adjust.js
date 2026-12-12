@@ -119,16 +119,23 @@ class Image_adjust_class {
 	/**
 	 * returns pixels of image for histogram, only selected part if something is selected
 	 *
+	 * @param {CanvasImageSource} source pixels of active layer
+	 * @param {int} width
+	 * @param {int} height
+	 * @param {object} [options]
+	 * @param {int} [options.size] max size of result, bigger image is reduced
+	 * @param {boolean} [options.smoothing] false: reduced image has only colors of original
 	 * @returns {Uint8ClampedArray} RGBA
 	 */
-	get_small_pixels(source, width, height) {
+	get_small_pixels(source, width, height, { size = HISTOGRAM_SIZE, smoothing = true } = {}) {
 		var selection = app.Selection.get_layer_selection(config.layer, width, height);
 		var rect = selection != null && selection.rect != null ? selection.rect : { x: 0, y: 0, width: width, height: height };
-		var scale = Math.min(1, HISTOGRAM_SIZE / Math.max(rect.width, rect.height));
+		var scale = Math.min(1, size / Math.max(rect.width, rect.height));
 		var canvas = document.createElement('canvas');
 		canvas.width = Math.max(1, Math.round(rect.width * scale));
 		canvas.height = Math.max(1, Math.round(rect.height * scale));
 		var ctx = canvas.getContext('2d');
+		ctx.imageSmoothingEnabled = smoothing;
 		ctx.drawImage(source, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
 		if (selection != null && selection.rect != null) {
 			ctx.globalCompositeOperation = 'destination-in';

@@ -195,9 +195,9 @@ test('shortcuts can be changed', async ({ page }) => {
 	await expect(get_keys(page, 'tool/lasso')).toHaveText(['B']);
 	await expect(get_keys(page, 'tool/brush')).toHaveCount(0);
 	//second key
-	await page.locator('tr[data-command="image/trim.trim"] .key.add').click();
+	await page.locator('tr[data-command="image/palette.palette"] .key.add').click();
 	await page.keyboard.press('Control+Alt+x');
-	await expect(get_keys(page, 'image/trim.trim')).toHaveText(['Ctrl+Alt+X']);
+	await expect(get_keys(page, 'image/palette.palette')).toHaveText(['Ctrl+Alt+X']);
 	//removed, canceled and not allowed keys
 	await get_keys(page, 'tool/crop').click();
 	await page.keyboard.press('Backspace');
@@ -220,7 +220,7 @@ test('shortcuts can be changed', async ({ page }) => {
 		expect(await get_tool(page)).toBe('select');
 		await expect(page.locator('#tools_container #lasso')).toHaveAttribute('title', 'Lasso Selection (B)');
 		await page.locator('#main_menu .menu_bar a', { hasText: 'Image' }).click();
-		await expect(page.locator('#main_menu .menu_dropdown a', { hasText: 'Trim' })).toContainText('Ctrl+Alt+X');
+		await expect(page.locator('#main_menu .menu_dropdown a', { hasText: 'Color Palette' })).toContainText('Ctrl+Alt+X');
 		await page.keyboard.press('Escape');
 	};
 	await check();

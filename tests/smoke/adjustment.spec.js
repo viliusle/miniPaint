@@ -23,7 +23,9 @@ const SAMPLES = {
  * CPU reference from source file, in node
  */
 function load_reference() {
-	var code = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'js', 'libs', 'adjustments.js'), 'utf8');
+	var code = ['hsl.js', 'adjustments.js'].map((file) =>
+		fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'js', 'libs', file), 'utf8')).join('\n');
+	code = code.replace(/^import .*$/gm, '');
 	code = code.replace(/^export /gm, '');
 	return new Function(code + '\nreturn { get_default_data, compile_adjustment, apply_adjustment, curve_function, count_histogram, BLEND_MODES };')();
 }
@@ -332,7 +334,7 @@ test('mask: from selection, painted, not changed outside, geometry, JSON', async
 	//effect on mask
 	const blur = await page.evaluate(async () => {
 		var old = window.AppConfig.layer.mask;
-		await window.Layers.Base_gui.modules['effects/common/blur'].save({ value: 5 }, 'blur');
+		await window.Layers.Base_gui.modules['effects/common/blur'].save({ value: 5 });
 		return { changed: window.AppConfig.layer.mask !== old, filters: window.AppConfig.layer.filters.length };
 	});
 	expect(blur).toEqual({ changed: true, filters: 0 });

@@ -14,6 +14,8 @@
  * so formulas in these 2 files must match.
  */
 
+import { rgb_to_hsl, hsl_to_rgb } from './hsl.js';
+
 export const CHANNELS = ['rgb', 'red', 'green', 'blue'];
 
 //blend modes of adjusted colors over original colors. Other compositions work as normal.
@@ -273,6 +275,43 @@ export function count_histogram(pixels, lut) {
 	return result;
 }
 
+/**
+ * returns levels that stretch each channel to full range, so image gets black and white, and color cast is removed
+ *
+ * @param {object} histogram from count_histogram()
+ * @param {object} [options]
+ * @param {number} [options.clip] part of the darkest and of the brightest pixels that is ignored
+ * @param {number} [options.max_contrast] limit, so image of almost one color does not become noise
+ * @returns {object} data of levels adjustment
+ */
+export function get_auto_levels(histogram, { clip = 0.001, max_contrast = 4 } = {}) {
+	var data = get_default_data('levels');
+	for (let channel of ['red', 'green', 'blue']) {
+		let counts = histogram[channel];
+		let total = counts.reduce((sum, value) => sum + value, 0);
+		if (total == 0) {
+			continue;
+		}
+		let low = 0;
+		for (let sum = counts[0]; sum <= total * clip; sum += counts[low]) {
+			low++;
+		}
+		let high = 255;
+		for (let sum = counts[255]; sum <= total * clip; sum += counts[high]) {
+			high--;
+		}
+		let range = high - low;
+		let new_range = Math.max(range, 255 / max_contrast);
+		if (new_range > range) {
+			//free space is divided so that single color does not change
+			low -= (new_range - range) * low / (255 - range);
+		}
+		data[channel].in_black = low;
+		data[channel].in_white = low + new_range;
+	}
+	return data;
+}
+
 //color functions, all colors are arrays of 3 values 0-1. Same functions are in shader.
 
 function luminosity(c) {
@@ -304,44 +343,13 @@ function set_saturation(c, s) {
 	return d > 0 ? c.map((v) => (v - n) * s / d) : [0, 0, 0];
 }
 
-function rgb_to_hsl(c) {
-	var x = Math.max(c[0], c[1], c[2]);
-	var n = Math.min(c[0], c[1], c[2]);
-	var l = (x + n) / 2;
-	var d = x - n;
-	if (d <= 0) {
-		return [0, 0, l];
-	}
-	var s = d / (1 - Math.abs(2 * l - 1));
-	var h;
-	if (x == c[0]) {
-		h = (c[1] - c[2]) / d;
-	}
-	else if (x == c[1]) {
-		h = (c[2] - c[0]) / d + 2;
-	}
-	else {
-		h = (c[0] - c[1]) / d + 4;
-	}
-	return [h / 6, s, l];
-}
-
-function hsl_to_rgb(h, s, l) {
-	var chroma = (1 - Math.abs(2 * l - 1)) * s;
-	return [0, 4, 2].map((shift) => {
-		var k = h * 6 + shift;
-		k -= Math.floor(k / 6) * 6;
-		return l + chroma * (clamp(Math.abs(k - 3) - 1) - 0.5);
-	});
-}
-
 function apply_hsl(c, hsl) {
 	var r;
 	if (hsl.colorize) {
 		r = hsl_to_rgb(hsl.hue, hsl.saturation, luminosity(c));
 	}
 	else {
-		var values = rgb_to_hsl(c);
+		var values = rgb_to_hsl(c[0], c[1], c[2]);
 		r = hsl_to_rgb(values[0] + hsl.hue, clamp(values[1] * hsl.saturation), values[2]);
 	}
 	//lightness: mix with white or black

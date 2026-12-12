@@ -274,6 +274,47 @@ class Base_selection_mask_class {
 		return shape;
 	}
 
+	/**
+	 * finds pixels of layer with color similar to pixel at document point. Works in layer pixel space, so also on
+	 * moved, scaled and rotated layers and outside of document. Does not use or change the selection.
+	 *
+	 * @param {object} layer image layer, or layer whose mask is edited
+	 * @param {object} point {x, y} document coordinates
+	 * @param {object} options
+	 * @param {int} options.tolerance 0-255
+	 * @param {boolean} options.contiguous only area connected to the point
+	 * @param {boolean} options.anti_aliasing
+	 * @returns {{canvas: HTMLCanvasElement, shape: object}|null} canvas is copy of layer pixels (can be changed),
+	 *     shape is mask in layer pixels. null if point is outside of layer.
+	 */
+	get_similar_layer_pixels(layer, point, options) {
+		var width = layer.width_original;
+		var height = layer.height_original;
+		var pixel = this.get_layer_matrix(layer).invertSelf().transformPoint(new DOMPoint(point.x, point.y));
+		var x = Math.floor(pixel.x);
+		var y = Math.floor(pixel.y);
+		if (!(x >= 0 && y >= 0 && x < width && y < height)) {
+			return null;
+		}
+
+		//read from CPU backed copy
+		var canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		var ctx = canvas.getContext('2d', { willReadFrequently: true });
+		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
+		var pixels = ctx.getImageData(0, 0, width, height).data;
+		var k = (y * width + x) * 4;
+		var color = [pixels[k], pixels[k + 1], pixels[k + 2], pixels[k + 3]];
+
+		var shape = Mask.from_color(pixels, width, height, color, options.tolerance,
+			options.contiguous ? { x: x, y: y } : null);
+		if (options.anti_aliasing) {
+			shape = Mask.soften(shape, width, height);
+		}
+		return { canvas: canvas, shape: shape };
+	}
+
 	//quick mask: selection edited as image layer
 
 	/**

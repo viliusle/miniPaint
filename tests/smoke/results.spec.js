@@ -1,0 +1,336 @@
+/*
+ * Exact results of tools and modules, for which generic tests (no errors, undo / redo) are not enough.
+ */
+const { test, expect } = require('@playwright/test');
+const h = require('./helpers.js');
+
+const WHITE = [255, 255, 255, 255];
+const BLACK = [0, 0, 0, 255];
+const RED = [255, 0, 0, 255];
+
+/**
+ * opens app with document 400x300 and image layers: [{x, y, width, height, draw}], draw (code) is executed in page
+ */
+async function setup(page, layers) {
+	const report = await h.open_app(page);
+	await page.evaluate(async (layers) => {
+		for (const { draw, ...layer } of [{ width: 400, height: 300, draw: '' }, ...layers]) {
+			const canvas = document.createElement('canvas');
+			canvas.width = layer.width;
+			canvas.height = layer.height;
+			new Function('ctx', draw)(canvas.getContext('2d'));
+			await window.Layers.insert({ name: 'Test', type: 'image', data: canvas, ...layer });
+		}
+		//document must not follow size of layers
+		window.AppConfig.WIDTH = 400;
+		window.AppConfig.HEIGHT = 300;
+		window.AppConfig.COLOR = '#ff0000';
+		window.AppConfig.ALPHA = 255;
+	}, layers);
+	await h.wait_idle(page);
+	return report;
+}
+
+/**
+ * returns pixels of active layer (own pixels, without position, filters and styles)
+ */
+function get_pixels(page, points) {
+	return page.evaluate((points) => {
+		const link = window.AppConfig.layer.link;
+		const canvas = document.createElement('canvas');
+		canvas.width = link.width;
+		canvas.height = link.height;
+		const ctx = canvas.getContext('2d');
+		ctx.drawImage(link, 0, 0);
+		return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data]);
+	}, points);
+}
+
+async function fill(page, x, y, params = {}) {
+	await page.evaluate(async ({ x, y, params }) => {
+		const tools = window.Layers.Base_gui.GUI_tools;
+		await tools.activate_tool('fill');
+		Object.assign(window.AppConfig.TOOL.attributes, { power: 5, anti_aliasing: false, contiguous: true }, params);
+		await tools.tools_modules.fill.object.fill({ x, y });
+	}, { x, y, params });
+	await h.wait_idle(page);
+}
+
+function get_history_length(page) {
+	return page.evaluate(() => window.State.action_history_index);
+}
+
+//2 white squares on black
+const SQUARES = `ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 100, 100);
+	ctx.fillStyle = '#fff'; ctx.fillRect(10, 10, 20, 20); ctx.fillRect(60, 60, 20, 20);`;
+
+test('fill: connected area, or all similar pixels', async ({ page }) => {
+	const report = await setup(page, [{ width: 100, height: 100, draw: SQUARES }]);
+	const points = [[10, 10], [29, 29], [70, 70], [50, 50], [30, 30]];
+
+	await fill(page, 20, 20);
+	expect(await get_pixels(page, points)).toEqual([RED, RED, WHITE, BLACK, BLACK]);
+	await page.evaluate(() => window.State.undo_action());
+	expect(await get_pixels(page, points)).toEqual([WHITE, WHITE, WHITE, BLACK, BLACK]);
+
+	await fill(page, 20, 20, { contiguous: false });
+	expect(await get_pixels(page, points)).toEqual([RED, RED, RED, BLACK, BLACK]);
+	expect(report.errors).toEqual([]);
+});
+
+test('fill: area of 1 pixel', async ({ page }) => {
+	await setup(page, [{ width: 100, height: 100,
+		draw: 'ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 100, 100); ctx.fillStyle = "#000"; ctx.fillRect(50, 50, 1, 1);' }]);
+	await fill(page, 50.5, 50.5);
+	expect(await get_pixels(page, [[50, 50], [49, 50], [51, 50]])).toEqual([RED, WHITE, WHITE]);
+});
+
+test('fill: layer bigger than document, moved, resized and rotated', async ({ page }) => {
+	const draw = `ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 900, 700);
+		ctx.fillStyle = '#000'; ctx.fillRect(450, 0, 2, 700);`;
+	await setup(page, [{ width: 900, height: 700, x: -100, y: -100, draw }]);
+	await fill(page, 10, 10);
+	expect(await get_pixels(page, [[0, 0], [110, 110], [449, 699], [451, 600], [500, 600]]))
+		.toEqual([RED, RED, RED, BLACK, WHITE]);
+	await page.evaluate(() => window.State.undo_action());
+
+	//center of layer is at 200, 150. Turned by 180: left side of document is right side of layer
+	await page.evaluate(() => Object.assign(window.AppConfig.layer, { x: -25, y: -25, width: 450, height: 350, rotate: 180 }));
+	await fill(page, 50, 150);
+	expect(await get_pixels(page, [[100, 350], [449, 350], [452, 350], [899, 699]])).toEqual([WHITE, WHITE, RED, RED]);
+});
+
+test('fill: only selected pixels change, empty layer gets new one', async ({ page }) => {
+	await setup(page, [{ width: 100, height: 100, draw: 'ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 100, 100);' }]);
+	await page.evaluate(() => window.Selection.select_rect(20, 20, 30, 30));
+	await h.wait_idle(page);
+	expect(await page.evaluate(() => window.Selection.has_selection())).toBe(true);
+	await fill(page, 80, 80);
+	expect(await get_pixels(page, [[19, 30], [20, 20], [49, 49], [50, 49], [80, 80]])).toEqual([WHITE, RED, RED, WHITE, WHITE]);
+
+	await page.evaluate(() => window.Layers.insert({}));
+	await h.wait_idle(page);
+	await fill(page, 30, 30);
+	const layer = await page.evaluate(() => {
+		const { x, y, width, height, type } = window.AppConfig.layer;
+		return { x, y, width, height, type };
+	});
+	expect(layer).toEqual({ x: 0, y: 0, width: 400, height: 300, type: 'image' });
+	expect(await get_pixels(page, [[19, 30], [30, 30], [80, 80]])).toEqual([[0, 0, 0, 0], RED, [0, 0, 0, 0]]);
+});
+
+test('resize: layers keep their proportions to document', async ({ page }) => {
+	const report = await setup(page, [{ width: 100, height: 60, x: 40, y: 20, draw: 'ctx.fillRect(0, 0, 100, 60);' }]);
+	const resize = async (params) => {
+		await page.evaluate((params) => window.Layers.Base_gui.modules['image/resize'].do_resize({
+			width: '', height: '', width_percent: '', height_percent: '', mode: 'Basic', ...params }), params);
+		await h.wait_idle(page);
+		const result = await page.evaluate(() => {
+			const C = window.AppConfig;
+			return [[C.WIDTH, C.HEIGHT], ...C.layers.filter((layer) => layer.type == 'image')
+				.map((layer) => [layer.x, layer.y, layer.width, layer.height, layer.link.width, layer.link.height])];
+		});
+		await page.evaluate(() => window.State.undo_action());
+		await h.wait_idle(page);
+		return result;
+	};
+
+	const half = [[200, 150], [0, 0, 200, 150, 200, 150], [20, 10, 50, 30, 50, 30]];
+	for (const mode of ['Basic', 'Lanczos']) {
+		expect(await resize({ width_percent: 50, height_percent: 50, layers: 'All', mode }), mode).toEqual(half);
+	}
+	expect(await resize({ width_percent: 50, layers: 'All' })).toEqual(half);
+	expect(await resize({ width: 200, layers: 'All' })).toEqual(half);
+	expect(await resize({ height: 150, layers: 'All' })).toEqual(half);
+	expect(await resize({ width: 200, height: 600, layers: 'All' }))
+		.toEqual([[200, 600], [0, 0, 200, 600, 200, 600], [20, 40, 50, 120, 50, 120]]);
+
+	//active layer: its own size, document and position do not change
+	const background = [0, 0, 400, 300, 400, 300];
+	expect(await resize({ width: 50, layers: 'Active' })).toEqual([[400, 300], background, [40, 20, 50, 30, 50, 30]]);
+	expect(await resize({ height_percent: 200, layers: 'Active' })).toEqual([[400, 300], background, [40, 20, 200, 120, 200, 120]]);
+
+	//undo after each resize restored everything
+	const before = await get_history_length(page);
+	expect(await page.evaluate(() => window.Layers.Base_gui.modules['image/resize'].do_resize({
+		width: '', height: '', width_percent: '', height_percent: '', mode: 'Basic', layers: 'All' }))).toBe(false);
+	expect(await get_history_length(page)).toBe(before);
+	expect(await page.evaluate(() => [window.AppConfig.layer.width, window.AppConfig.layer.height])).toEqual([100, 60]);
+	expect(report.errors).toEqual([]);
+});
+
+test('resize: active vector layer', async ({ page }) => {
+	await setup(page, []);
+	const size = await page.evaluate(async () => {
+		await window.Layers.insert({ name: 'Shape', type: 'rectangle', render_function: ['rectangle', 'render'], is_vector: true,
+			x: 10, y: 10, width: 80, height: 40,
+			params: { border_size: 0, border: false, fill: true, border_color: '#000000', fill_color: '#00ff00', radius: 0 } });
+		await window.Layers.Base_gui.modules['image/resize'].do_resize({ width: 40, mode: 'Basic', layers: 'Active' });
+		const { x, y, width, height } = window.AppConfig.layer;
+		return [x, y, width, height];
+	});
+	expect(size).toEqual([10, 10, 40, 20]);
+});
+
+test('valencia: color is applied', async ({ page }) => {
+	await setup(page, [{ width: 100, height: 100, draw: 'ctx.fillRect(0, 0, 100, 100);' }]);
+	await page.evaluate(() => window.Layers.Base_gui.modules['effects/instagram/valencia'].valencia());
+	await h.wait_idle(page);
+	const [[r, g, b, a]] = await get_pixels(page, [[50, 50]]);
+	//black gets purple tint
+	expect(r).toBeGreaterThan(g + 10);
+	expect(b).toBeGreaterThan(g + 10);
+	expect(a).toBe(255);
+});
+
+/**
+ * runs function that changes active layer and waits until it is done, returns all its pixels as [r, g, b, a] list
+ */
+async function change_layer(page, module, method, ...args) {
+	await page.evaluate(({ module, method, args }) => window.Layers.Base_gui.modules[module][method](...args), { module, method, args });
+	await h.wait_idle(page);
+	return page.evaluate(() => {
+		const link = window.AppConfig.layer.link;
+		const canvas = document.createElement('canvas');
+		canvas.width = link.width;
+		canvas.height = link.height;
+		const ctx = canvas.getContext('2d');
+		ctx.drawImage(link, 0, 0);
+		const data = ctx.getImageData(0, 0, link.width, link.height).data;
+		return Array.from({ length: data.length / 4 }, (_, i) => [...data.subarray(i * 4, i * 4 + 4)]);
+	});
+}
+
+test('auto adjust: each channel uses full range', async ({ page }) => {
+	const report = await setup(page, [{ width: 101, height: 50, draw: `
+		for (let x = 0; x <= 100; x++) {
+			ctx.fillStyle = 'rgb(' + (50 + x) + ',' + (80 + x) + ',' + (100 + x) + ')';
+			ctx.fillRect(x, 0, 1, 50);
+		}` }]);
+	const pixels = await change_layer(page, 'image/auto_adjust', 'auto_adjust');
+	expect(pixels[0]).toEqual(BLACK);
+	expect(pixels[100]).toEqual(WHITE);
+	for (const value of pixels[50]) {
+		expect(value).toBeGreaterThan(120);
+	}
+	await page.evaluate(() => window.State.undo_action());
+	expect(await get_pixels(page, [[0, 0]])).toEqual([[50, 80, 100, 255]]);
+	expect(report.errors).toEqual([]);
+});
+
+test('decrease colors: count of colors, exact colors, dithering, grey', async ({ page }) => {
+	const report = await setup(page, [{ width: 128, height: 60, draw: `
+		for (let x = 0; x < 128; x++) {
+			ctx.fillStyle = 'rgb(' + x * 2 + ',' + (255 - x) + ',' + (x % 8) * 20 + ')';
+			ctx.fillRect(x, 0, 1, 60);
+		}` }]);
+	async function run(params) {
+		await page.evaluate(() => window.Layers.Base_gui.modules['image/decrease_colors'].decrease_colors());
+		await page.evaluate((params) => {
+			for (const [name, value] of Object.entries(params)) {
+				const input = document.getElementById('pop_data_' + name);
+				if (typeof value == 'boolean') input.checked = value;
+				else input.value = value;
+			}
+			window.POP.save();
+		}, params);
+		await h.wait_idle(page);
+		await page.waitForTimeout(300); //workers
+		await h.wait_idle(page);
+		const result = await page.evaluate(() => {
+			const link = window.AppConfig.layer.link;
+			const canvas = document.createElement('canvas');
+			canvas.width = link.width;
+			canvas.height = link.height;
+			const ctx = canvas.getContext('2d');
+			ctx.drawImage(link, 0, 0);
+			const data = new Uint32Array(ctx.getImageData(0, 0, link.width, link.height).data.buffer);
+			return [...new Set(data)].map((color) => [color & 255, color >> 8 & 255, color >> 16 & 255]);
+		});
+		await page.evaluate(() => window.State.undo_action());
+		return result;
+	}
+	for (const dithering of [false, true]) {
+		const colors = await run({ colors: 6, dithering });
+		expect(colors.length).toBeGreaterThan(3);
+		expect(colors.length).toBeLessThanOrEqual(6);
+	}
+	const grey = await run({ colors: 4, greyscale: true });
+	expect(grey.length).toBeLessThanOrEqual(4);
+	expect(grey.every(([r, g, b]) => r == g && g == b)).toBe(true);
+	//all colors fit: nothing changes
+	expect((await run({ colors: 256 })).length).toBe(128);
+	expect(report.errors).toEqual([]);
+});
+
+test('histogram: only selected pixels are counted', async ({ page }) => {
+	const report = await setup(page, [{ width: 100, height: 100, draw: `
+		ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 50, 100);
+		ctx.fillStyle = '#fff'; ctx.fillRect(50, 0, 50, 100);` }]);
+	const read = () => page.evaluate(() => {
+		window.Layers.Base_gui.modules['image/histogram'].histogram();
+		const result = ['total', 'average', 'median'].map((name) => document.getElementById('histogram_' + name).textContent);
+		window.POP.hide();
+		return result;
+	});
+	const all = await read();
+	expect(all[1]).toBe('127.5');
+	await page.evaluate(() => window.Selection.select_rect(60, 10, 20, 20));
+	const selected = await read();
+	expect(selected.slice(1)).toEqual(['255', '255']);
+	expect(parseInt(all[0].replace(/\D/g, ''))).toBe(parseInt(selected[0].replace(/\D/g, '')) * 25);
+	expect(report.errors).toEqual([]);
+});
+
+test('color to alpha: looks the same over removed color', async ({ page }) => {
+	const report = await setup(page, [{ width: 40, height: 10, draw: `
+		['#ffffff', '#000000', '#ff0000', '#ff8080'].forEach((color, i) => {
+			ctx.fillStyle = color;
+			ctx.fillRect(i * 10, 0, 10, 10);
+		});` }]);
+	const pixels = await change_layer(page, 'tools/color_to_alpha', 'save', '#ffffff');
+	expect(pixels[5][3]).toBe(0);
+	expect(pixels[15]).toEqual(BLACK);
+	expect(pixels[25]).toEqual(RED);
+	expect(pixels[35]).toEqual([255, 0, 0, 127]);
+	expect(report.errors).toEqual([]);
+});
+
+test('bulge / pinch: size of circle changes, Alt switches mode', async ({ page }) => {
+	const report = await setup(page, [{ width: 200, height: 200, draw: `
+		ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 200, 200);
+		ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(100, 100, 25, 0, Math.PI * 2); ctx.fill();` }]);
+	const count = () => page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 200;
+		const ctx = canvas.getContext('2d');
+		ctx.drawImage(window.AppConfig.layer.link, 0, 0);
+		const data = ctx.getImageData(0, 0, 200, 200).data;
+		return { dark: data.filter((value, i) => i % 4 == 0 && value < 128).length, corner: data[0], alpha: Math.min(...data.filter((v, i) => i % 4 == 3)) };
+	});
+	const before = await count();
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('bulge_pinch'));
+	const place = await page.evaluate(() => {
+		const rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		const start = window.Layers.get_world_coords(0, 0);
+		return { x: rect.x + (100 - start.x) * window.AppConfig.ZOOM, y: rect.y + (100 - start.y) * window.AppConfig.ZOOM };
+	});
+	for (const alt of [false, true]) {
+		const history = await get_history_length(page);
+		await page.mouse.move(place.x, place.y);
+		if (alt) await page.keyboard.down('Alt');
+		await page.mouse.down();
+		await page.waitForTimeout(400);
+		await page.mouse.up();
+		if (alt) await page.keyboard.up('Alt');
+		await h.wait_idle(page);
+		const after = await count();
+		if (alt) expect(after.dark).toBeLessThan(before.dark * 0.9);
+		else expect(after.dark).toBeGreaterThan(before.dark * 1.1);
+		expect([after.corner, after.alpha]).toEqual([255, 255]);
+		expect(await get_history_length(page)).toBe(history + 1);
+		await page.evaluate(() => window.State.undo_action());
+		expect((await count()).dark).toBe(before.dark);
+	}
+	expect(report.errors).toEqual([]);
+});

@@ -1,4 +1,5 @@
 import config from "../config";
+import { rgb_to_hsl, hsl_to_rgb } from './hsl.js';
 
 /**
  * various helpers
@@ -20,28 +21,6 @@ class Helper_class {
 		);
 
 		return queryDict;
-	}
-
-	/**
-	 * starts timer
-	 */
-	timer_start() {
-		this.time = Date.now();
-	}
-
-	/**
-	 * calculates time between two calls.
-	 * 
-	 * @param {string} name Optional
-	 * @param {boolean} echo Default is true.
-	 */
-	timer_end(name, echo) {
-		var text = (Math.round(Date.now() - this.time) / 1000) + " s";
-		if (echo != undefined && echo === false)
-			return text;
-		if (name != undefined)
-			text += ' (' + name + ')';
-		console.log(text);
 	}
 
 	//format time
@@ -123,19 +102,8 @@ class Helper_class {
 			((expire_days == null) ? "" : "; expires=" + ExpireDate.toGMTString());
 	}
 
-	delCookie(NameOfCookie) {
-		if (this.getCookie(NameOfCookie)) {
-			document.cookie = NameOfCookie + "=" +
-				"; expires=Thu, 01-Jan-70 00:00:01 GMT";
-		}
-	}
-
 	getRandomInt(min, max) {
 		return Math.floor(Math.random() * (max - min + 1)) + min;
-	}
-
-	font_pixel_to_height(px) {
-		return Math.round(px * 0.75);
 	}
 
 	hex(x) {
@@ -195,20 +163,6 @@ class Helper_class {
 		return this.rgbToHex(rgb.r, rgb.g, rgb.b);
 	}
 
-	hueToRgb(p, q, t) {
-		if (t < 0)
-			t += 1;
-		if (t > 1)
-			t -= 1;
-		if (t < 1 / 6)
-			return p + (q - p) * 6 * t;
-		if (t < 1 / 2)
-			return q;
-		if (t < 2 / 3)
-			return p + (q - p) * (2 / 3 - t) * 6;
-		return p;
-	}
-
 	/**
 	 * Converts an HSL color value to RGB. 
 	 * Assumes h, s, and l are contained in the set [0, 1]
@@ -222,19 +176,7 @@ class Helper_class {
 	 * @return {Object} The RGB representation, r,g,b as keys.
 	 */
 	hslToRgb(h, s, l) {
-		var r, g, b;
-
-		if (s == 0) {
-			r = g = b = l; // achromatic
-		}
-		else {
-			var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-			var p = 2 * l - q;
-			r = this.hueToRgb(p, q, h + 1 / 3);
-			g = this.hueToRgb(p, q, h);
-			b = this.hueToRgb(p, q, h - 1 / 3);
-		}
-
+		const [r, g, b] = hsl_to_rgb(h, s, l);
 		return { r: Math.round(r * 255), g: Math.round(g * 255), b: Math.round(b * 255) };
 	}
 
@@ -250,32 +192,7 @@ class Helper_class {
 	 * @return {object} The HSL representation
 	 */
 	rgbToHsl(r, g, b) {
-		r /= 255;
-		g /= 255;
-		b /= 255;
-		var max = Math.max(r, g, b), min = Math.min(r, g, b);
-		var h, s, l = (max + min) / 2;
-
-		if (max == min) {
-			h = s = 0; // achromatic
-		}
-		else {
-			var d = max - min;
-			s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-			switch (max) {
-				case r:
-					h = (g - b) / d + (g < b ? 6 : 0);
-					break;
-				case g:
-					h = (b - r) / d + 2;
-					break;
-				case b:
-					h = (r - g) / d + 4;
-					break;
-			}
-			h /= 6;
-		}
-		
+		const [h, s, l] = rgb_to_hsl(r / 255, g / 255, b / 255);
 		return { h, s, l };
 	}
 
@@ -380,44 +297,6 @@ class Helper_class {
 		};
 	}
 
-	remove_selection() {
-		if (window.getSelection) {
-			if (window.getSelection().empty) // Chrome
-				window.getSelection().empty();
-			else if (window.getSelection().removeAllRanges) // Firefox
-				window.getSelection().removeAllRanges();
-		}
-		else if (document.selection) // IE?
-			document.selection.empty();
-	}
-
-	//credits: richard maloney 2006
-	darkenColor(color, v) {
-		if (color.length > 6) {
-			color = color.substring(1, color.length);
-		}
-		var rgb = parseInt(color, 16);
-		var r = Math.abs(((rgb >> 16) & 0xFF) + v);
-		if (r > 255)
-			r = r - (r - 255);
-		var g = Math.abs(((rgb >> 8) & 0xFF) + v);
-		if (g > 255)
-			g = g - (g - 255);
-		var b = Math.abs((rgb & 0xFF) + v);
-		if (b > 255)
-			b = b - (b - 255);
-		r = Number(r < 0 || isNaN(r)) ? 0 : ((r > 255) ? 255 : r).toString(16);
-		if (r.length == 1)
-			r = '0' + r;
-		g = Number(g < 0 || isNaN(g)) ? 0 : ((g > 255) ? 255 : g).toString(16);
-		if (g.length == 1)
-			g = '0' + g;
-		b = Number(b < 0 || isNaN(b)) ? 0 : ((b > 255) ? 255 : b).toString(16);
-		if (b.length == 1)
-			b = '0' + b;
-		return "#" + r + g + b;
-	}
-
 	/**
 	 * JavaScript Number Formatter, author: KPL, KHL
 	 * 
@@ -434,36 +313,6 @@ class Helper_class {
 		return number;
 	}
 
-	check_input_color_support() {
-		var i = document.createElement("input");
-		i.setAttribute("type", "color");
-		return i.type !== "text";
-	}
-
-	b64toBlob(b64Data, contentType, sliceSize) {
-		contentType = contentType || '';
-		sliceSize = sliceSize || 512;
-
-		var byteCharacters = atob(b64Data);
-		var byteArrays = [];
-
-		for (var offset = 0; offset < byteCharacters.length; offset += sliceSize) {
-			var slice = byteCharacters.slice(offset, offset + sliceSize);
-
-			var byteNumbers = new Array(slice.length);
-			for (var i = 0; i < slice.length; i++) {
-				byteNumbers[i] = slice.charCodeAt(i);
-			}
-
-			var byteArray = new Uint8Array(byteNumbers);
-
-			byteArrays.push(byteArray);
-		}
-
-		var blob = new Blob(byteArrays, {type: contentType});
-		return blob;
-	}
-
 	escapeHtml(text) {
 		return text
 			.replace(/&/g, "&amp;")
@@ -471,10 +320,6 @@ class Helper_class {
 			.replace(/>/g, "&gt;")
 			.replace(/"/g, "&quot;")
 			.replace(/'/g, "&#039;");
-	}
-
-	isNumeric(n) {
-		return !isNaN(parseFloat(n)) && isFinite(n);
 	}
 
 	ucfirst(string) {
@@ -519,17 +364,6 @@ class Helper_class {
 		} else {
 			return element.closest('.ui_color_picker_gradient, .ui_number_input, .ui_range, .ui_swatches') != null;
 		}
-	}
-
-	//if IE 11 or Edge
-	is_edge_or_ie() {
-		//ie11
-		if( !(window.ActiveXObject) && "ActiveXObject" in window )
-			return true;
-		//edge
-		if( navigator.userAgent.indexOf('Edge/') != -1 )
-			return true;
-		return false;
 	}
 
 	// Credit: https://stackoverflow.com/questions/27078285/simple-throttle-in-js

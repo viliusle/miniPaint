@@ -78,7 +78,6 @@ class Base_gui_class {
 		this.load_modules();
 		this.load_default_values();
 		this.render_main_gui();
-		this.init_service_worker();
 	}
 
 	load_modules() {
@@ -155,16 +154,6 @@ class Base_gui_class {
 
 		this.set_events();
 		this.load_translations();
-	}
-
-	init_service_worker() {
-		/*if ('serviceWorker' in navigator) {
-			navigator.serviceWorker.register('./service-worker.js').then(function(reg) {
-				//Successfully registered service worker
-			}).catch(function(err) {
-				console.warn('Error registering service worker', err);
-			});
-		}*/
 	}
 
 	set_events() {

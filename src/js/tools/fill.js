@@ -2,39 +2,46 @@ import app from './../app.js';
 import config from './../config.js';
 import Base_tools_class from './../core/base-tools.js';
 import Base_layers_class from './../core/base-layers.js';
+import Base_selection_mask_class from './../core/base-selection-mask.js';
 import Helper_class from './../libs/helpers.js';
+import * as Mask from './../libs/selection-mask.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
+/**
+ * Fills area with color similar to clicked pixel. Same color matching as magic wand and magic eraser, done in layer
+ * pixel space, so it works on moved, scaled and rotated layers, also outside of document. If something is selected,
+ * only selected part changes.
+ */
 class Fill_class extends Base_tools_class {
 
 	constructor(ctx) {
 		super();
 		this.Base_layers = new Base_layers_class();
+		this.Selection = new Base_selection_mask_class();
 		this.Helper = new Helper_class();
 		this.ctx = ctx;
 		this.name = 'fill';
-		this.working = false;
-	}
-
-	dragStart(event) {
-		var _this = this;
-		if (config.TOOL.name != _this.name)
-			return;
-		_this.mousedown(event);
+		this.busy = false;
+		this.last_touch = 0;
 	}
 
 	load() {
-		var _this = this;
-
-		//mouse events
-		document.addEventListener('mousedown', function (event) {
-			_this.dragStart(event);
+		document.addEventListener('mousedown', (event) => {
+			//touch screens also send mousedown after touchstart: fill once
+			if (Date.now() - this.last_touch < 1000)
+				return;
+			this.dragStart(event);
 		});
-
-		// collect touch events
-		document.addEventListener('touchstart', function (event) {
-			_this.dragStart(event);
+		document.addEventListener('touchstart', (event) => {
+			this.last_touch = Date.now();
+			this.dragStart(event);
 		});
+	}
+
+	dragStart(event) {
+		if (config.TOOL.name != this.name)
+			return;
+		this.mousedown(event);
 	}
 
 	mousedown(e) {
@@ -42,26 +49,23 @@ class Fill_class extends Base_tools_class {
 		if (mouse.click_valid == false) {
 			return;
 		}
-		if (config.layer.rotate || 0 > 0) {
-			alertify.error('Erase on rotate object is disabled. Please rasterize first.');
-			return;
-		}
-
 		this.fill(mouse);
 	}
 
-	async fill(mouse) {
-		var params = this.getParams();
+	/**
+	 * @param {object} point {x, y} document coordinates
+	 */
+	async fill(point) {
+		var layer = config.layer;
 
-		if(this.working == true){
+		if (this.busy) {
 			return;
 		}
-
-		if (!app.Layers.has_pixels() && config.layer.type !== null) {
+		if (!app.Layers.has_pixels(layer) && layer.type !== null) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
-		if (config.layer.is_vector == true) {
+		if (layer.is_vector == true) {
 			alertify.error('Layer is vector, convert it to raster to apply this tool.');
 			return;
 		}
@@ -70,163 +74,85 @@ class Fill_class extends Base_tools_class {
 			return;
 		}
 
-		//get canvas from layer
-		var canvas = document.createElement('canvas');
-		var ctx = canvas.getContext("2d");
-		if (config.layer.type !== null) {
-			canvas.width = config.layer.width_original;
-			canvas.height = config.layer.height_original;
-			ctx.drawImage(app.Layers.get_pixel_source(config.layer), 0, 0);
+		this.busy = true;
+		try {
+			if (layer.type !== null) {
+				await this.fill_layer(layer, point);
+			}
+			else {
+				await this.fill_empty();
+			}
 		}
-		else {
-			canvas.width = config.WIDTH;
-			canvas.height = config.HEIGHT;
+		finally {
+			this.busy = false;
 		}
-
-		var mouse_x = Math.round(mouse.x) - config.layer.x;
-		var mouse_y = Math.round(mouse.y) - config.layer.y;
-
-		//adapt to origin size
-		mouse_x = this.adaptSize(mouse_x, 'width');
-		mouse_y = this.adaptSize(mouse_y, 'height');
-
-		//convert float coords to integers
-		mouse_x = Math.round(mouse_x);
-		mouse_y = Math.round(mouse_y);
-
-		var color_to = this.Helper.hexToRgb(config.COLOR);
-		color_to.a = config.ALPHA;
-
-		//change
-		this.working = true;
-		this.fill_general(ctx, config.WIDTH, config.HEIGHT,
-			mouse_x, mouse_y, color_to, params.power, params.anti_aliasing, params.contiguous);
-
-		if (config.layer.type != null) {
-			//update
-			app.State.do_action(
-				new app.Actions.Bundle_action('fill_tool', 'Fill Tool', [
-					new app.Actions.Update_layer_image_action(canvas)
-				])
-			);
-		}
-		else {
-			//create new, only selected part (if pixels are selected)
-			app.Selection.clip_canvas(canvas);
-			var params = [];
-			params.type = 'image';
-			params.name = 'Fill';
-			params.data = canvas;
-			params.x = parseInt(canvas.dataset.x) || 0;
-			params.y = parseInt(canvas.dataset.y) || 0;
-			params.width = canvas.width;
-			params.height = canvas.height;
-			app.State.do_action(
-				new app.Actions.Bundle_action('fill_tool', 'Fill Tool', [
-					new app.Actions.Insert_layer_action(params)
-				])
-			);
-		}
-
-		//prevent crash bug on touch screen - hard to explain and debug
-		await new Promise(r => setTimeout(r, 10));
-		this.working = false;
 	}
 
-	fill_general(context, W, H, x, y, color_to, sensitivity, anti_aliasing, contiguous = false) {
-		sensitivity = sensitivity * 255 / 100; //convert to 0-255 interval
-		x = parseInt(x);
-		y = parseInt(y);
-		var canvasTemp = document.createElement('canvas');
-		canvasTemp.width = W;
-		canvasTemp.height = H;
-		var ctxTemp = canvasTemp.getContext("2d");
-
-		ctxTemp.rect(0, 0, W, H);
-		ctxTemp.fillStyle = "rgba(255, 255, 255, 0)";
-		ctxTemp.fill();
-
-		var img_tmp = ctxTemp.getImageData(0, 0, W, H);
-		var imgData_tmp = img_tmp.data;
-
-		var img = context.getImageData(0, 0, W, H);
-		var imgData = img.data;
-		var k = ((y * (img.width * 4)) + (x * 4));
-		var dx = [0, -1, +1, 0];
-		var dy = [-1, 0, 0, +1];
-		var color_from = {
-			r: imgData[k + 0],
-			g: imgData[k + 1],
-			b: imgData[k + 2],
-			a: imgData[k + 3]
-		};
-		if (color_from.r == color_to.r && color_from.g == color_to.g
-			&& color_from.b == color_to.b && color_from.a == color_to.a) {
-			return false;
+	/**
+	 * fills similar pixels of layer
+	 */
+	fill_layer(layer, point) {
+		var params = this.getParams();
+		var similar = this.Selection.get_similar_layer_pixels(layer, point, {
+			tolerance: params.power * 255 / 100, //% to 0-255
+			contiguous: params.contiguous,
+			anti_aliasing: params.anti_aliasing,
+		});
+		if (similar == null) {
+			return;
 		}
+		var shape = similar.shape;
 
-		if (contiguous == false) {
-			//check only nearest pixels
-			var stack = [];
-			stack.push([x, y]);
-			while (stack.length > 0) {
-				var curPoint = stack.pop();
-				for (var i = 0; i < 4; i++) {
-					var nextPointX = curPoint[0] + dx[i];
-					var nextPointY = curPoint[1] + dy[i];
-					if (nextPointX < 0 || nextPointY < 0 || nextPointX >= W || nextPointY >= H)
-						continue;
-					var k = (nextPointY * W + nextPointX) * 4;
-					if (imgData_tmp[k + 3] != 0)
-						continue; //already parsed
+		//color in form of shape
+		var color = document.createElement('canvas');
+		color.width = shape.width;
+		color.height = shape.height;
+		var color_ctx = color.getContext('2d');
+		this.fill_with_color(color_ctx);
+		color_ctx.globalCompositeOperation = 'destination-in';
+		color_ctx.drawImage(Mask.to_canvas(shape), 0, 0);
 
-					//check
-					if (Math.abs(imgData[k + 0] - color_from.r) <= sensitivity &&
-						Math.abs(imgData[k + 1] - color_from.g) <= sensitivity &&
-						Math.abs(imgData[k + 2] - color_from.b) <= sensitivity &&
-						Math.abs(imgData[k + 3] - color_from.a) <= sensitivity) {
+		similar.canvas.getContext('2d').drawImage(color, shape.x, shape.y);
 
-						//fill pixel
-						imgData_tmp[k] = color_to.r; //r
-						imgData_tmp[k + 1] = color_to.g; //g
-						imgData_tmp[k + 2] = color_to.b; //b
-						imgData_tmp[k + 3] = color_to.a; //a
+		return app.State.do_action(
+			new app.Actions.Bundle_action('fill_tool', 'Fill Tool', [
+				new app.Actions.Update_layer_image_action(similar.canvas, layer.id,
+					{ x: shape.x, y: shape.y, width: shape.width, height: shape.height })
+			])
+		);
+	}
 
-						stack.push([nextPointX, nextPointY]);
-					}
-				}
-			}
-		}
-		else {
-			//global mode - contiguous
-			for (var i = 0; i < imgData.length; i += 4) {
-				if (imgData[i + 3] == 0)
-					continue;	//transparent
+	/**
+	 * active layer is empty: creates new layer, only selected part of it (if pixels are selected)
+	 */
+	fill_empty() {
+		var canvas = document.createElement('canvas');
+		canvas.width = config.WIDTH;
+		canvas.height = config.HEIGHT;
+		this.fill_with_color(canvas.getContext('2d'));
+		app.Selection.clip_canvas(canvas);
 
-				//imgData[i] + 0.7152 * imgData[i + 1] + 0.0722 * imgData[i + 2]);
+		return app.State.do_action(
+			new app.Actions.Bundle_action('fill_tool', 'Fill Tool', [
+				new app.Actions.Insert_layer_action({
+					type: 'image',
+					name: 'Fill',
+					data: canvas,
+					x: 0,
+					y: 0,
+					width: canvas.width,
+					height: canvas.height,
+				})
+			])
+		);
+	}
 
-				for (var j = 0; j < 4; j++) {
-					var k = i + j;
-
-					if (Math.abs(imgData[k] - color_from.r) <= sensitivity
-						&& Math.abs(imgData[k + 1] - color_from.g) <= sensitivity
-						&& Math.abs(imgData[k + 2] - color_from.b) <= sensitivity
-						&& Math.abs(imgData[k + 3] - color_from.a) <= sensitivity) {
-						imgData_tmp[k] = color_to.r; //r
-						imgData_tmp[k + 1] = color_to.g; //g
-						imgData_tmp[k + 2] = color_to.b; //b
-						imgData_tmp[k + 3] = color_to.a; //a
-					}
-				}
-			}
-		}
-
-		ctxTemp.putImageData(img_tmp, 0, 0);
-		if (anti_aliasing == true) {
-			context.filter = 'blur(1px)';
-		}
-		context.drawImage(canvasTemp, 0, 0);
+	fill_with_color(ctx) {
+		var color = this.Helper.hexToRgb(config.COLOR);
+		ctx.fillStyle = 'rgba(' + color.r + ', ' + color.g + ', ' + color.b + ', ' + (config.ALPHA / 255) + ')';
+		ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 	}
 
 }
+
 export default Fill_class;

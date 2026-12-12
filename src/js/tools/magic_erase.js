@@ -68,39 +68,18 @@ class Magic_erase_class extends Base_tools_class {
 		}
 		var params = this.getParams();
 
-		//clicked pixel in layer pixels
-		var width = layer.width_original;
-		var height = layer.height_original;
-		var point = this.Selection.get_layer_matrix(layer).invertSelf().transformPoint(new DOMPoint(x, y));
-		var px = Math.floor(point.x);
-		var py = Math.floor(point.y);
-		if (px < 0 || py < 0 || px >= width || py >= height) {
+		var similar = this.Selection.get_similar_layer_pixels(layer, { x: x, y: y }, params);
+		if (similar == null) {
 			return;
 		}
-
-		//layer pixels, read from CPU backed copy
-		var canvas = document.createElement('canvas');
-		canvas.width = width;
-		canvas.height = height;
-		var ctx = canvas.getContext('2d', { willReadFrequently: true });
-		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
-		var pixels = ctx.getImageData(0, 0, width, height).data;
-		var k = (py * width + px) * 4;
-		var color = [pixels[k], pixels[k + 1], pixels[k + 2], pixels[k + 3]];
-
-		var shape = Mask.from_color(pixels, width, height, color, params.tolerance,
-			params.contiguous ? { x: px, y: py } : null);
-		if (shape != null && params.anti_aliasing) {
-			shape = Mask.soften(shape, width, height);
-		}
-		if (shape == null) {
-			return;
-		}
+		var canvas = similar.canvas;
+		var ctx = canvas.getContext('2d');
+		var shape = similar.shape;
 
 		//area to erase: shape, limited to selection
 		var erase = document.createElement('canvas');
-		erase.width = width;
-		erase.height = height;
+		erase.width = canvas.width;
+		erase.height = canvas.height;
 		var erase_ctx = erase.getContext('2d');
 		erase_ctx.drawImage(Mask.to_canvas(shape), shape.x, shape.y);
 		var layer_mask = this.Selection.get_layer_mask(layer);

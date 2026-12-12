@@ -431,10 +431,11 @@ class Base_layers_class {
 	}
 
 	/**
-	 * LEGACY: use create_new_canvas();
+	 * @deprecated use create_new_canvas(ctx, width, height)
 	 */
 	createNewCanvas(ctx, h, w) {
-		this.create_new_canvas(ctx, w, h);
+		console.warn('Layers.createNewCanvas() is deprecated, use Layers.create_new_canvas(ctx, width, height).');
+		return this.create_new_canvas(ctx, w, h);
 	}
 
 	/**
@@ -463,9 +464,10 @@ class Base_layers_class {
 	}
 
 	/**
-	 * LEGACY: use render_objects()
+	 * @deprecated use render_objects()
 	 */
 	renderObjects(ctx, tempCanvas, layers, prepare, shouldSkip) {
+		console.warn('Layers.renderObjects() is deprecated, use Layers.render_objects().');
 		this.render_objects(ctx, tempCanvas, layers, prepare, shouldSkip);
 	}
 

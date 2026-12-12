@@ -2,6 +2,9 @@
 //author - https://github.com/arahaya/ImageFilters.js
 //demo - http://www.arahaya.com/imagefilters/
 
+import { rgb_to_hsl, hsl_to_rgb } from './hsl.js';
+import { map_colors, dither_colors } from './quantize.js';
+
 var ImageFilters = {};
 ImageFilters.utils = {
 	initSampleCanvas: function () {
@@ -173,94 +176,6 @@ ImageFilters.utils = {
 		dst[dstIndex + 2] = b > 255 ? 255 : b < 0 ? 0 : b | 0;
 		dst[dstIndex + 3] = a > 255 ? 255 : a < 0 ? 0 : a | 0;
 	},
-	/**
-	 * @param r 0 <= n <= 255
-	 * @param g 0 <= n <= 255
-	 * @param b 0 <= n <= 255
-	 * @return Array(h, s, l)
-	 */
-	rgbToHsl: function (r, g, b) {
-		r /= 255;
-		g /= 255;
-		b /= 255;
-
-//        var max = Math.max(r, g, b),
-//            min = Math.min(r, g, b),
-		var max = (r > g) ? (r > b) ? r : b : (g > b) ? g : b,
-			min = (r < g) ? (r < b) ? r : b : (g < b) ? g : b,
-			chroma = max - min,
-			h = 0,
-			s = 0,
-			// Lightness
-			l = (min + max) / 2;
-
-		if (chroma !== 0) {
-			// Hue
-			if (r === max) {
-				h = (g - b) / chroma + ((g < b) ? 6 : 0);
-			} else if (g === max) {
-				h = (b - r) / chroma + 2;
-			} else {
-				h = (r - g) / chroma + 4;
-			}
-			h /= 6;
-
-			// Saturation
-			s = (l > 0.5) ? chroma / (2 - max - min) : chroma / (max + min);
-		}
-
-		return [h, s, l];
-	},
-	/**
-	 * @param h 0.0 <= n <= 1.0
-	 * @param s 0.0 <= n <= 1.0
-	 * @param l 0.0 <= n <= 1.0
-	 * @return Array(r, g, b)
-	 */
-	hslToRgb: function (h, s, l) {
-		var m1, m2, hue,
-			r, g, b,
-			rgb = [];
-
-		if (s === 0) {
-			r = g = b = l * 255 + 0.5 | 0;
-			rgb = [r, g, b];
-		} else {
-			if (l <= 0.5) {
-				m2 = l * (s + 1);
-			} else {
-				m2 = l + s - l * s;
-			}
-
-			m1 = l * 2 - m2;
-			hue = h + 1 / 3;
-
-			var tmp;
-			for (var i = 0; i < 3; i += 1) {
-				if (hue < 0) {
-					hue += 1;
-				} else if (hue > 1) {
-					hue -= 1;
-				}
-
-				if (6 * hue < 1) {
-					tmp = m1 + (m2 - m1) * hue * 6;
-				} else if (2 * hue < 1) {
-					tmp = m2;
-				} else if (3 * hue < 2) {
-					tmp = m1 + (m2 - m1) * (2 / 3 - hue) * 6;
-				} else {
-					tmp = m1;
-				}
-
-				rgb[i] = tmp * 255 + 0.5 | 0;
-
-				hue -= 1 / 3;
-			}
-		}
-
-		return rgb;
-	}
 };
 
 
@@ -273,13 +188,6 @@ ImageFilters.Scale = function (srcImageData, scaleX, scaleY, interpolation) {
 ImageFilters.Rotate = function (srcImageData, originX, originY, angle, resize, interpolation) {
 
 };
-ImageFilters.Affine = function (srcImageData, matrix, resize, interpolation) {
-
-};
-ImageFilters.UnsharpMask = function (srcImageData, level) {
-
-};
-
 ImageFilters.ConvolutionFilter = function (srcImageData, matrixX, matrixY, matrix, divisor, bias, preserveAlpha, clamp, color, alpha) {
 	var srcPixels = srcImageData.data,
 		srcWidth = srcImageData.width,
@@ -363,75 +271,6 @@ ImageFilters.ConvolutionFilter = function (srcImageData, matrixX, matrixY, matri
 			dstPixels[index + 2] = (v = b / divisor + bias) > 255 ? 255 : v < 0 ? 0 : v | 0;
 			dstPixels[index + 3] = preserveAlpha ? srcPixels[index + 3] : (v = a / divisor + bias) > 255 ? 255 : v < 0 ? 0 : v | 0;
 		}
-	}
-
-	return dstImageData;
-};
-
-/**
- * @param threshold 0.0 <= n <= 1.0
- */
-ImageFilters.Binarize = function (srcImageData, threshold) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data;
-
-	if (isNaN(threshold)) {
-		threshold = 0.5;
-	}
-
-	threshold *= 255;
-
-	for (var i = 0; i < srcLength; i += 4) {
-		var avg = srcPixels[i] + srcPixels[i + 1] + srcPixels[i + 2] / 3;
-
-		dstPixels[i] = dstPixels[i + 1] = dstPixels[i + 2] = avg <= threshold ? 0 : 255;
-		dstPixels[i + 3] = 255;
-	}
-
-	return dstImageData;
-};
-
-ImageFilters.BlendAdd = function (srcImageData, blendImageData, dx, dy) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data,
-		blendPixels = blendImageData.data;
-
-	var v;
-
-	for (var i = 0; i < srcLength; i += 4) {
-		dstPixels[i] = ((v = srcPixels[i] + blendPixels[i]) > 255) ? 255 : v;
-		dstPixels[i + 1] = ((v = srcPixels[i + 1] + blendPixels[i + 1]) > 255) ? 255 : v;
-		dstPixels[i + 2] = ((v = srcPixels[i + 2] + blendPixels[i + 2]) > 255) ? 255 : v;
-		dstPixels[i + 3] = 255;
-	}
-
-	return dstImageData;
-};
-
-ImageFilters.BlendSubtract = function (srcImageData, blendImageData, dx, dy) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data,
-		blendPixels = blendImageData.data;
-
-	var v;
-
-	for (var i = 0; i < srcLength; i += 4) {
-		dstPixels[i] = ((v = srcPixels[i] - blendPixels[i]) < 0) ? 0 : v;
-		dstPixels[i + 1] = ((v = srcPixels[i + 1] - blendPixels[i + 1]) < 0) ? 0 : v;
-		dstPixels[i + 2] = ((v = srcPixels[i + 2] - blendPixels[i + 2]) < 0) ? 0 : v;
-		dstPixels[i + 3] = 255;
 	}
 
 	return dstImageData;
@@ -909,52 +748,6 @@ ImageFilters.Brightness = function (srcImageData, brightness) {
 };
 
 /**
- * GIMP algorithm modified. pretty close to fireworks
- * @param brightness -100 <= n <= 100
- * @param contrast -100 <= n <= 100
- */
-ImageFilters.BrightnessContrastGimp = function (srcImageData, brightness, contrast) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data,
-		p4 = Math.PI / 4;
-
-	// fix to -1 <= n <= 1
-	brightness /= 100;
-
-	// fix to -99 <= n <= 99
-	contrast *= 0.99;
-	// fix to -1 < n < 1
-	contrast /= 100;
-	// apply GIMP formula
-	contrast = Math.tan((contrast + 1) * p4);
-
-	// get the average color
-	for (var avg = 0, i = 0; i < srcLength; i += 4) {
-		avg += (srcPixels[i] * 19595 + srcPixels[i + 1] * 38470 + srcPixels[i + 2] * 7471) >> 16;
-	}
-	avg = avg / (srcLength / 4);
-
-	this.utils.mapRGB(srcPixels, dstPixels, function (value) {
-		if (brightness < 0) {
-			value = value * (1 + brightness);
-		} else if (brightness > 0) {
-			value = value + ((255 - value) * brightness);
-		}
-		//value += brightness;
-
-		if (contrast !== 0) {
-			value = (value - avg) * contrast + avg;
-		}
-		return value + 0.5 | 0;
-	});
-	return dstImageData;
-};
-
-/**
  * more like the new photoshop algorithm
  * @param brightness -100 <= n <= 100
  * @param contrast -100 <= n <= 100
@@ -1015,28 +808,6 @@ ImageFilters.Channels = function (srcImageData, channel) {
 
 ImageFilters.Clone = function (srcImageData) {
 	return this.Copy(srcImageData, this.utils.createImageData(srcImageData.width, srcImageData.height));
-};
-
-/**
- * slower
- */
-ImageFilters.CloneBuiltin = function (srcImageData) {
-	var srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		canvas = this.utils.getSampleCanvas(),
-		context = this.utils.getSampleContext(),
-		dstImageData;
-
-	canvas.width = srcWidth;
-	canvas.height = srcHeight;
-
-	context.putImageData(srcImageData, 0, 0);
-	dstImageData = context.getImageData(0, 0, srcWidth, srcHeight);
-
-	canvas.width = 0;
-	canvas.height = 0;
-
-	return dstImageData;
 };
 
 ImageFilters.ColorMatrixFilter = function (srcImageData, matrix) {
@@ -1147,23 +918,6 @@ ImageFilters.Crop = function (srcImageData, x, y, width, height) {
 	return dstImageData;
 };
 
-ImageFilters.CropBuiltin = function (srcImageData, x, y, width, height) {
-	var srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		canvas = this.utils.getSampleCanvas(),
-		context = this.utils.getSampleContext();
-
-	canvas.width = srcWidth;
-	canvas.height = srcHeight;
-	context.putImageData(srcImageData, 0, 0);
-	var result = context.getImageData(x, y, width, height);
-
-	canvas.width = 0;
-	canvas.height = 0;
-
-	return result;
-};
-
 /**
  * sets to the average of the highest and lowest contrast
  */
@@ -1185,69 +939,6 @@ ImageFilters.Desaturate = function (srcImageData) {
 
 		dstPixels[i] = dstPixels[i + 1] = dstPixels[i + 2] = avg;
 		dstPixels[i + 3] = srcPixels[i + 3];
-	}
-
-	return dstImageData;
-};
-
-ImageFilters.DisplacementMapFilter = function (srcImageData, mapImageData, mapX, mapY, componentX, componentY, scaleX, scaleY, mode) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = ImageFilters.Clone(srcImageData),
-		dstPixels = dstImageData.data;
-
-	mapX || (mapX = 0);
-	mapY || (mapY = 0);
-	componentX || (componentX = 0); // red?
-	componentY || (componentY = 0);
-	scaleX || (scaleX = 0);
-	scaleY || (scaleY = 0);
-	mode || (mode = 2); // wrap
-
-	var mapWidth = mapImageData.width,
-		mapHeight = mapImageData.height,
-		mapPixels = mapImageData.data,
-		mapRight = mapWidth + mapX,
-		mapBottom = mapHeight + mapY,
-		dstIndex, srcIndex, mapIndex,
-		cx, cy, tx, ty, x, y;
-
-	for (x = 0; x < srcWidth; x += 1) {
-		for (y = 0; y < srcHeight; y += 1) {
-
-			dstIndex = (y * srcWidth + x) << 2;
-
-			if (x < mapX || y < mapY || x >= mapRight || y >= mapBottom) {
-				// out of the map bounds
-				// copy src to dst
-				srcIndex = dstIndex;
-			} else {
-				// apply map
-				mapIndex = ((y - mapY) * mapWidth + (x - mapX)) << 2;
-
-				// tx = x + ((componentX(x, y) - 128) * scaleX) / 256
-				cx = mapPixels[mapIndex + componentX];
-				tx = x + (((cx - 128) * scaleX) >> 8);
-
-				// tx = y + ((componentY(x, y) - 128) * scaleY) / 256
-				cy = mapPixels[mapIndex + componentY];
-				ty = y + (((cy - 128) * scaleY) >> 8);
-
-				srcIndex = ImageFilters.utils.getPixelIndex(tx + 0.5 | 0, ty + 0.5 | 0, srcWidth, srcHeight, mode);
-				if (srcIndex === null) {
-					// if mode == ignore and (tx,ty) is out of src bounds
-					// then copy (x,y) to dst
-					srcIndex = dstIndex;
-				}
-			}
-
-			dstPixels[dstIndex] = srcPixels[srcIndex];
-			dstPixels[dstIndex + 1] = srcPixels[srcIndex + 1];
-			dstPixels[dstIndex + 2] = srcPixels[srcIndex + 2];
-			dstPixels[dstIndex + 3] = srcPixels[srcIndex + 3];
-		}
 	}
 
 	return dstImageData;
@@ -1399,14 +1090,6 @@ ImageFilters.Emboss = function (srcImageData) {
 	]);
 };
 
-ImageFilters.Enrich = function (srcImageData) {
-	return this.ConvolutionFilter(srcImageData, 3, 3, [
-		0, -2, 0,
-		-2, 20, -2,
-		0, -2, 0
-	], 10, -40);
-};
-
 ImageFilters.Flip = function (srcImageData, vertical) {
 	var srcPixels = srcImageData.data,
 		srcWidth = srcImageData.width,
@@ -1452,24 +1135,6 @@ ImageFilters.Gamma = function (srcImageData, gamma) {
 	return dstImageData;
 };
 
-ImageFilters.GrayScale = function (srcImageData) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data;
-
-	for (var i = 0; i < srcLength; i += 4) {
-		var intensity = (srcPixels[i] * 19595 + srcPixels[i + 1] * 38470 + srcPixels[i + 2] * 7471) >> 16;
-		//var intensity = (srcPixels[i] * 0.3086 + srcPixels[i + 1] * 0.6094 + srcPixels[i + 2] * 0.0820) | 0;
-		dstPixels[i] = dstPixels[i + 1] = dstPixels[i + 2] = intensity;
-		dstPixels[i + 3] = srcPixels[i + 3];
-	}
-
-	return dstImageData;
-};
-
 /**
  * @param hueDelta  -180 <= n <= 180
  * @param satDelta  -100 <= n <= 100
@@ -1487,13 +1152,11 @@ ImageFilters.HSLAdjustment = function (srcImageData, hueDelta, satDelta, lightne
 	satDelta /= 100;
 	lightness /= 100;
 
-	var rgbToHsl = this.utils.rgbToHsl;
-	var hslToRgb = this.utils.hslToRgb;
 	var h, s, l, hsl, rgb, i;
 
 	for (i = 0; i < srcLength; i += 4) {
 		// convert to HSL
-		hsl = rgbToHsl(srcPixels[i], srcPixels[i + 1], srcPixels[i + 2]);
+		hsl = rgb_to_hsl(srcPixels[i] / 255, srcPixels[i + 1] / 255, srcPixels[i + 2] / 255);
 
 		// hue
 		h = hsl[0] + hueDelta;
@@ -1521,11 +1184,11 @@ ImageFilters.HSLAdjustment = function (srcImageData, hueDelta, satDelta, lightne
 		}
 
 		// convert back to rgb
-		rgb = hslToRgb(h, s, l);
+		rgb = hsl_to_rgb(h, s, l);
 
-		dstPixels[i] = rgb[0];
-		dstPixels[i + 1] = rgb[1];
-		dstPixels[i + 2] = rgb[2];
+		dstPixels[i] = rgb[0] * 255;
+		dstPixels[i + 1] = rgb[1] * 255;
+		dstPixels[i + 2] = rgb[2] * 255;
 		dstPixels[i + 3] = srcPixels[i + 3];
 	}
 
@@ -1702,115 +1365,6 @@ ImageFilters.Oil = function (srcImageData, range, levels) {
 	return dstImageData;
 };
 
-ImageFilters.OpacityFilter = function (srcImageData, opacity) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data;
-
-	for (var i = 0; i < srcLength; i += 4) {
-		dstPixels[i] = srcPixels[i];
-		dstPixels[i + 1] = srcPixels[i + 1];
-		dstPixels[i + 2] = srcPixels[i + 2];
-		dstPixels[i + 3] = opacity;
-	}
-
-	return dstImageData;
-};
-
-/**
- * @param levels 2 <= n <= 255
- */
-ImageFilters.Posterize = function (srcImageData, levels) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data;
-
-	levels = levels < 2 ? 2 : levels > 255 ? 255 : levels;
-
-	var levelMap = [],
-		levelsMinus1 = levels - 1,
-		j = 0,
-		k = 0,
-		i;
-
-	for (i = 0; i < levels; i += 1) {
-		levelMap[i] = (255 * i) / levelsMinus1;
-	}
-
-	this.utils.mapRGB(srcPixels, dstPixels, function (value) {
-		var ret = levelMap[j];
-
-		k += levels;
-
-		if (k > 255) {
-			k -= 255;
-			j += 1;
-		}
-
-		return ret;
-	});
-
-	return dstImageData;
-};
-
-/**
- * @param scale 0.0 <= n <= 5.0
- */
-ImageFilters.Rescale = function (srcImageData, scale) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data;
-
-	this.utils.mapRGB(srcPixels, dstPixels, function (value) {
-		value *= scale;
-		return (value > 255) ? 255 : value + 0.5 | 0;
-	});
-
-	return dstImageData;
-};
-
-/**
- * Nearest neighbor
- */
-ImageFilters.ResizeNearestNeighbor = function (srcImageData, width, height) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(width, height),
-		dstPixels = dstImageData.data;
-
-	var xFactor = srcWidth / width,
-		yFactor = srcHeight / height,
-		dstIndex = 0, srcIndex,
-		x, y, offset;
-
-	for (y = 0; y < height; y += 1) {
-		offset = ((y * yFactor) | 0) * srcWidth;
-
-		for (x = 0; x < width; x += 1) {
-			srcIndex = (offset + x * xFactor) << 2;
-
-			dstPixels[dstIndex] = srcPixels[srcIndex];
-			dstPixels[dstIndex + 1] = srcPixels[srcIndex + 1];
-			dstPixels[dstIndex + 2] = srcPixels[srcIndex + 2];
-			dstPixels[dstIndex + 3] = srcPixels[srcIndex + 3];
-			dstIndex += 4;
-		}
-	}
-
-	return dstImageData;
-};
-
 /**
  * Bilinear
  */
@@ -1837,36 +1391,6 @@ ImageFilters.Resize = function (srcImageData, width, height) {
 	return dstImageData;
 };
 
-
-/**
- * faster resizing using the builtin context.scale()
- * the resizing algorithm may be different between browsers
- * this might not work if the image is transparent.
- * to fix that we probably need two contexts
- */
-ImageFilters.ResizeBuiltin = function (srcImageData, width, height) {
-	var srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		canvas = this.utils.getSampleCanvas(),
-		context = this.utils.getSampleContext(),
-		dstImageData;
-
-	canvas.width = Math.max(srcWidth, width);
-	canvas.height = Math.max(srcHeight, height);
-	context.save();
-
-	context.putImageData(srcImageData, 0, 0);
-	context.scale(width / srcWidth, height / srcHeight);
-	context.drawImage(canvas, 0, 0);
-
-	dstImageData = context.getImageData(0, 0, width, height);
-
-	context.restore();
-	canvas.width = 0;
-	canvas.height = 0;
-
-	return dstImageData;
-};
 
 ImageFilters.Sepia = function (srcImageData) {
 	var srcPixels = srcImageData.data,
@@ -1919,97 +1443,16 @@ ImageFilters.Solarize = function (srcImageData) {
 	return dstImageData;
 };
 
-ImageFilters.Transpose = function (srcImageData) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcHeight, srcWidth),
-		dstPixels = dstImageData.data;
-
-	var srcIndex, dstIndex;
-
-	for (y = 0; y < srcHeight; y += 1) {
-		for (x = 0; x < srcWidth; x += 1) {
-			srcIndex = (y * srcWidth + x) << 2;
-			dstIndex = (x * srcHeight + y) << 2;
-
-			dstPixels[dstIndex] = srcPixels[srcIndex];
-			dstPixels[dstIndex + 1] = srcPixels[srcIndex + 1];
-			dstPixels[dstIndex + 2] = srcPixels[srcIndex + 2];
-			dstPixels[dstIndex + 3] = srcPixels[srcIndex + 3];
-		}
-	}
-
+//added in miniPaint: replaces colors with nearest colors of palette, see quantize.js
+ImageFilters.MapColors = function (srcImageData, palette, greyscale) {
+	var dstImageData = this.Clone(srcImageData);
+	map_colors(dstImageData.data, palette, greyscale);
 	return dstImageData;
 };
 
-/**
- * @param centerX 0.0 <= n <= 1.0
- * @param centerY 0.0 <= n <= 1.0
- * @param radius
- * @param angle(degree)
- * @param smooth
- */
-ImageFilters.Twril = function (srcImageData, centerX, centerY, radius, angle, edge, smooth) {
-	var srcPixels = srcImageData.data,
-		srcWidth = srcImageData.width,
-		srcHeight = srcImageData.height,
-		srcLength = srcPixels.length,
-		dstImageData = this.utils.createImageData(srcWidth, srcHeight),
-		dstPixels = dstImageData.data;
-
-	//convert position to px
-	centerX = srcWidth * centerX;
-	centerY = srcHeight * centerY;
-
-	// degree to radian
-	angle *= (Math.PI / 180);
-
-	var radius2 = radius * radius,
-		max_y = srcHeight - 1,
-		max_x = srcWidth - 1,
-		dstIndex = 0,
-		x, y, dx, dy, distance, a, tx, ty, srcIndex, pixel, i;
-
-	for (y = 0; y < srcHeight; y += 1) {
-		for (x = 0; x < srcWidth; x += 1) {
-			dx = x - centerX;
-			dy = y - centerY;
-			distance = dx * dx + dy * dy;
-
-			if (distance > radius2) {
-				// out of the effected area. just copy the pixel
-				dstPixels[dstIndex] = srcPixels[dstIndex];
-				dstPixels[dstIndex + 1] = srcPixels[dstIndex + 1];
-				dstPixels[dstIndex + 2] = srcPixels[dstIndex + 2];
-				dstPixels[dstIndex + 3] = srcPixels[dstIndex + 3];
-			} else {
-				// main formula
-				distance = Math.sqrt(distance);
-				a = Math.atan2(dy, dx) + (angle * (radius - distance)) / radius;
-				tx = centerX + distance * Math.cos(a);
-				ty = centerY + distance * Math.sin(a);
-
-				// copy target pixel
-				if (smooth) {
-					// bilinear
-					this.utils.copyBilinear(srcPixels, tx, ty, srcWidth, srcHeight, dstPixels, dstIndex, edge);
-				} else {
-					// nearest neighbor
-					// round tx, ty
-					srcIndex = ((ty + 0.5 | 0) * srcWidth + (tx + 0.5 | 0)) << 2;
-					dstPixels[dstIndex] = srcPixels[srcIndex];
-					dstPixels[dstIndex + 1] = srcPixels[srcIndex + 1];
-					dstPixels[dstIndex + 2] = srcPixels[srcIndex + 2];
-					dstPixels[dstIndex + 3] = srcPixels[srcIndex + 3];
-				}
-			}
-
-			dstIndex += 4;
-		}
-	}
-
+ImageFilters.DitherColors = function (srcImageData, palette, greyscale) {
+	var dstImageData = this.Clone(srcImageData);
+	dither_colors(dstImageData.data, dstImageData.width, dstImageData.height, palette, greyscale);
 	return dstImageData;
 };
 

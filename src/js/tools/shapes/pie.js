@@ -1,74 +1,15 @@
-import app from './../../app.js';
-import config from './../../config.js';
-import Base_tools_class from './../../core/base-tools.js';
-import Base_layers_class from './../../core/base-layers.js';
+import Base_shape_class from './../../core/base-shape.js';
 
-class Pie_class extends Base_tools_class {
+class Pie_class extends Base_shape_class {
 
 	constructor(ctx) {
-		super();
-		this.Base_layers = new Base_layers_class();
-		this.ctx = ctx;
-		this.name = 'pie';
-		this.layer = {};
-		this.best_ratio = 1;
-		this.snap_line_info = {x: null, y: null};
+		super(ctx, 'pie', 1);
+		this.demo_fit = true;
+		this.demo_params = { angle: 270 };
 	}
 
-	load() {
-		this.default_events();
-	}
-
-	mousedown(e) {
-		this.shape_mousedown(e);
-	}
-
-	mousemove(e) {
-		this.shape_mousemove(e);
-	}
-
-	mouseup(e) {
-		this.shape_mouseup(e);
-	}
-
-	render_overlay(ctx){
-		var ctx = this.Base_layers.ctx;
-		this.render_overlay_parent(ctx);
-	}
-
-	demo(ctx, x, y, width, height) {
-		ctx.fillStyle = '#aaa';
-		ctx.strokeStyle = '#555';
-		ctx.lineWidth = 2;
-
-		var size = Math.min(width, height);
-		this.draw_shape(ctx, x + (width - size) / 2, y + (height - size) / 2, size, size, 270);
-	}
-
-	render(ctx, layer) {
-		var params = layer.params;
-
-		ctx.save();
-
-		//set styles
-		ctx.strokeStyle = 'transparent';
-		ctx.fillStyle = 'transparent';
-		if(params.border)
-			ctx.strokeStyle = params.border_color;
-		if(params.fill)
-			ctx.fillStyle = params.fill_color;
-		ctx.lineWidth = params.border_size;
-
-		//draw with rotation support
-		ctx.translate(layer.x + layer.width / 2, layer.y + layer.height / 2);
-		ctx.rotate(layer.rotate * Math.PI / 180);
-		this.draw_shape(ctx, -layer.width / 2, -layer.height / 2, layer.width, layer.height, params.angle);
-
-		ctx.restore();
-	}
-
-	draw_shape(ctx, x, y, width, height, angle) {
-		angle = parseInt(angle);
+	draw(ctx, x, y, width, height, params) {
+		var angle = parseInt(params.angle);
 		if(isNaN(angle))
 			angle = 270;
 		angle = Math.min(Math.max(angle, 1), 360);

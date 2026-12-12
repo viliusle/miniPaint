@@ -1,58 +1,15 @@
-import app from '../../../app.js';
-import config from '../../../config.js';
-import Dialog_class from '../../../libs/popup.js';
-import Base_layers_class from '../../../core/base-layers.js';
-import { apply_effect_to_layer } from '../../../libs/filters/effect-area.js';
-import alertify from 'alertifyjs/build/alertify.min.js';
+import Photo_filter_class from '../abstract/photo_filter.js';
 
-/*
-https://github.com/una/CSSgram/blob/master/source/css/toaster.css
-https://github.com/vigetlabs/canvas-instagram-filters
-*/
-class Effects_inkwell_class {
+class Effects_inkwell_class extends Photo_filter_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
-		//this.Color_matrix = new Color_matrix_class();
-		this.Base_layers = new Base_layers_class();
+		super('Inkwell', {
+			filter: 'sepia(0.3) contrast(1.1) brightness(1.1) grayscale(1)',
+		});
 	}
 
 	inkwell() {
-		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-
-		//only selected part of layer is processed, or whole layer
-		return apply_effect_to_layer((canvas) => this.change(canvas, canvas.width, canvas.height),
-			{ description: 'Inkwell' });
-	}
-
-	change(canvas, width, height) {
-
-		//create temp canvas
-		var canvas2 = document.createElement('canvas');
-		var ctx2 = canvas2.getContext("2d");
-		canvas2.width = width;
-		canvas2.height = height;
-
-		//apply more effects
-		ctx2.filter = 'sepia(0.3) contrast(1.1) brightness(1.1) grayscale(1)';
-		ctx2.drawImage(canvas, 0, 0);
-		ctx2.filter = 'none';
-
-		return canvas2;
-	}
-
-	demo(canvas_id, canvas_thumb){
-		var canvas = document.getElementById(canvas_id);
-		var ctx = canvas.getContext("2d");
-
-		//modify
-		var data = this.change(canvas_thumb, canvas_thumb.width, canvas_thumb.height);
-
-		//draw
-		ctx.drawImage(data, 0, 0);
+		return this.start();
 	}
 
 }

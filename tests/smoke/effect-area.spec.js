@@ -19,12 +19,10 @@ const CSS = { max: 2, css: true };
 const EFFECTS = {
 	'effects/black_and_white': ['save', { level: 120, dithering: false }],
 	'effects/blueprint': ['blueprint', null],
-	'effects/box_blur': ['save', { param1: 6, param2: 3, param3: 3 }],
 	'effects/denoise': ['save', { param1: 20 }],
 	'effects/dot_screen': ['save', { size: 3 }, { max: 12 }],
 	'effects/edge': ['edge', null],
 	'effects/emboss': ['emboss', null],
-	'effects/enrich': ['save', {}],
 	'effects/heatmap': ['heatmap', null],
 	'effects/mosaic': ['save', { size: 7 }],
 	'effects/night_vision': ['night_vision', null],
