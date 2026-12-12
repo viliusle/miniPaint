@@ -85,17 +85,6 @@ class File_open_class {
 		document.addEventListener('paste', (event) => {
 			this.on_paste(event);
 		}, false);
-		document.addEventListener('keydown', (event) => {
-			var code = event.key.toLowerCase();
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == "o") {
-				//open
-				this.open_file();
-				event.preventDefault();
-			}
-		}, false);
 	}
 
 	/**

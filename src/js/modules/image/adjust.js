@@ -2,7 +2,6 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Layer_adjustment_class from './../layer/adjustment.js';
-import Helper_class from './../../libs/helpers.js';
 import { get_default_data } from './../../libs/adjustments.js';
 import { adjust_canvas } from './../../libs/adjustments-gl.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
@@ -32,32 +31,6 @@ class Image_adjust_class {
 
 		this.Base_layers = new Base_layers_class();
 		this.Layer_adjustment = new Layer_adjustment_class();
-		this.Helper = new Helper_class();
-
-		this.set_events();
-	}
-
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || this.Helper.is_input(event.target)) {
-				return;
-			}
-			var key = (event.key || '').toLowerCase();
-			if (key != 'l' && key != 'm') {
-				return;
-			}
-			event.preventDefault();
-			if (document.querySelectorAll('#popups .popup').length > 0) {
-				//other dialog can be changing the same layer
-				return;
-			}
-			if (key == 'l') {
-				this.levels();
-			}
-			else {
-				this.curves();
-			}
-		}, false);
 	}
 
 	levels() {

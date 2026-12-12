@@ -29,9 +29,10 @@ export class Update_layer_image_action extends Base_action {
 	 *     (Layers.is_mask_edit()), then canvas is gray view of mask (Layers.get_pixel_source()) and is converted
 	 *     to mask values. 'link': always pixels (geometry changes). 'mask': layer mask, canvas is mask itself
 	 *     (alpha = value), see libs/layer-mask.js.
+	 * @param {string} options.description name of history step, if action is not in bundle
 	 */
 	constructor(canvas, layer_id, changed_rect, options) {
-		super('update_layer_image', 'Update Layer Image');
+		super('update_layer_image', options && options.description ? options.description : 'Update Layer Image');
 		this.canvas = canvas;
 		if (layer_id == null)
 			layer_id = config.layer.id;

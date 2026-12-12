@@ -68,7 +68,8 @@
 	user-select: none;
 	border-radius: 4px;
 }
-.sidebar_right .block{
+.sidebar_right .block,
+.floating_panels .block{
 	background-color: #68727b;
 	background-color: var(--block-background-color);
 	border-bottom: none;
@@ -343,7 +344,7 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	z-index: 2;
 	display: flex;
 	flex-direction: column;
-	transition: 0.2s;
+	transition: right 0.2s; /* small screens */
 	overflow-x: hidden;
 	overflow-y: scroll;
 	margin: 0 5px;
@@ -362,8 +363,9 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 /* preview */
 .canvas_preview_wrapper{
 	position:relative;
+	width: 176px;
 	height:100px;
-	margin: 5px 5px 10px 5px;
+	margin: 5px auto 10px auto;
 }
 .canvas_preview_details{
 	padding: 0 5px;
@@ -518,7 +520,8 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	bottom:0;
 	width: 20px;
 }
-.sidebar_right .label{
+.sidebar_right .label,
+.floating_panels .label{
 	display: inline-block;
 }
 .info .toggle.toggled{
@@ -622,14 +625,16 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	position: absolute;
 	left:0;
 	top: 20px;
-	background-color: #ccc;
+	background-color: var(--ruler-background-color, #ccc);
+	color: var(--ruler-color, #111);
 }
 .ruler_top{
 	display: none;
 	position: absolute;
 	left: 20px;
 	top:0;
-	background-color: #ccc;
+	background-color: var(--ruler-background-color, #ccc);
+	color: var(--ruler-color, #111);
 }
 .middle_area{
 	position: relative;
@@ -930,4 +935,124 @@ body.drop_active::after{
 	background-color: rgba(45, 155, 240, 0.15);
 	pointer-events: none;
 	z-index: 300;
+}
+
+/* ========== panels ======================================================== */
+
+.block[data-panel] h2{
+	touch-action: pan-y;
+}
+.block[data-panel].collapsed{
+	flex: none !important;
+	box-shadow: none;
+}
+.sidebar_right.empty{
+	width: 0 !important;
+	margin: 0;
+	overflow: hidden;
+}
+.sidebar_resizer{
+	grid-area: sidebar_right;
+	justify-self: start;
+	z-index: 3;
+	width: 5px;
+	cursor: col-resize;
+	touch-action: none;
+}
+.sidebar_resizer:hover{
+	background-color: var(--background-color-active);
+}
+.sidebar_right.empty + .sidebar_resizer{
+	display: none;
+}
+.floating_panels .block{
+	position: fixed;
+	z-index: 0;
+	margin: 0;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.floating_panels{
+	/* above canvas, below menu and dialogs */
+	position: relative;
+	z-index: 50;
+}
+.floating_panels .block > :last-child{
+	max-height: calc(100vh - 120px);
+	overflow-y: auto;
+}
+.panel_outline{
+	position: fixed;
+	z-index: 60;
+	border: 2px solid var(--background-color-active);
+	background-color: rgba(127, 127, 127, 0.2);
+	border-radius: 4px;
+	pointer-events: none;
+}
+.panel_outline.docked{
+	opacity: 0.5;
+}
+.panel_dragging,
+.panel_dragging *{
+	user-select: none;
+}
+.block.drop_before:before,
+.block.drop_after:after{
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 4px;
+	z-index: 1;
+	background-color: var(--background-color-active);
+}
+.block.drop_before:before{
+	top: 0;
+}
+.block.drop_after:after{
+	bottom: 0;
+}
+.panels_hidden .submenu,
+.panels_hidden .sidebar_left,
+.panels_hidden .sidebar_right,
+.panels_hidden .sidebar_resizer,
+.panels_hidden .floating_panels{
+	display: none;
+}
+@media screen and (max-width:700px){
+	.sidebar_resizer{
+		display: none;
+	}
+}
+
+/* history */
+.history_list{
+	position: relative;
+	height: 110px;
+	min-height: 40px;
+	overflow-y: auto;
+	resize: vertical;
+}
+.history_list .item{
+	display: block;
+	width: 100%;
+	padding: 2px 5px;
+	border: none;
+	border-radius: 3px;
+	background: none;
+	box-shadow: none;
+	text-align: left;
+	font-size: 12px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.history_list .item:hover{
+	background-color: var(--background-color-hover);
+}
+.history_list .item.active{
+	background-color: var(--background-color-active);
+	color: var(--text-color-active);
+}
+.history_list .item.undone{
+	opacity: 0.5;
 }

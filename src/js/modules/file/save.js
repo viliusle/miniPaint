@@ -32,8 +32,6 @@ class File_save_class {
 		this.POP = new Dialog_class();
 		this.Tools_settings = new Tools_settings_class();
 
-		this.set_events();
-
 		//save types config
 		this.SAVE_TYPES = {
 			PNG: "Portable Network Graphics",
@@ -73,37 +71,6 @@ class File_save_class {
 		this.save_cache = null;
 		this.save_cache_counter = 0;
 		this.save_cache_ids = new WeakMap(); //undo history action => id
-	}
-
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			var code = event.key.toLowerCase();
-			if (code == "s" && (event.ctrlKey || event.metaKey) && !event.altKey) {
-				//also in inputs, browser must not save the page
-				event.preventDefault();
-				if (event.repeat || document.querySelector('#popups .popup') != null)
-					return;
-				if (event.shiftKey)
-					this.save();
-				else
-					this.save_file();
-				return;
-			}
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == "s") {
-				if(event.shiftKey){
-					//save as
-					this.save();
-				}
-				else{
-					//export
-					this.export();
-				}
-				event.preventDefault();
-			}
-		}, false);
 	}
 
 	/**

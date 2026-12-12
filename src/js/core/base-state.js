@@ -34,27 +34,32 @@ class Base_state_class {
 		this.action_history = [];
 		this.action_history_index = 0;
 		this.action_history_max = 50;
-
-		this.set_events();
+		this.queue = null; // running undo, redo or go_to()
 	}
 
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			const key = (event.key || '').toLowerCase();
-			if (this.Helper.is_input(event.target))
-				return;
+	/**
+	 * history was changed: updates what is shown to user
+	 */
+	on_history_change() {
+		app.DocumentFile.update_title();
+		app.GUI.GUI_history.update();
+	}
 
-			if (key == "z" && (event.ctrlKey == true || event.metaKey)) {
-				// Undo
-				this.undo();
-				event.preventDefault();
+	/**
+	 * Undo and redo are asynchronous, next one starts only when previous one is finished. If nothing is running, it starts immediately.
+	 *
+	 * @param {function} callback returns promise
+	 * @returns {Promise}
+	 */
+	run_queued(callback) {
+		const result = this.queue == null ? callback() : this.queue.then(callback);
+		const queue = result.catch(() => {}).then(() => {
+			if (this.queue === queue) {
+				this.queue = null;
 			}
-			if (key == "y" && (event.ctrlKey == true || event.metaKey)) {
-				// Redo
-				this.redo();
-				event.preventDefault();
-			}
-		}, false);
+		});
+		this.queue = queue;
+		return result;
 	}
 
 	async do_action(action, options = {}) {
@@ -115,7 +120,7 @@ class Base_state_class {
 		if (error_during_free) {
 			alertify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
 		}
-		app.DocumentFile.update_title();
+		this.on_history_change();
 		return { status: 'completed' };
 	}
 
@@ -128,31 +133,58 @@ class Base_state_class {
 	}
 
 	async redo_action() {
+		return this.run_queued(() => this.redo_step());
+	}
+
+	async undo_action() {
+		return this.run_queued(() => this.undo_step());
+	}
+
+	async redo_step() {
 		if (this.can_redo()) {
 			const action = this.action_history[this.action_history_index];
 			await action.do();
 			this.action_history_index++;
-			app.DocumentFile.update_title();
+			this.on_history_change();
 		} else {
 			alertify.success('There\'s nothing to redo', 3);
 		}
 	}
 
-	async undo_action() {
+	async undo_step() {
 		if (this.can_undo()) {
 			this.action_history_index--;
 			await this.action_history[this.action_history_index].undo();
-			app.DocumentFile.update_title();
+			this.on_history_change();
 		} else {
 			alertify.success('There\'s nothing to undo', 3);
 		}
 	}
 
+	/**
+	 * undo or redo until there are this many done steps
+	 *
+	 * @param {int} index 0 - undo everything
+	 */
+	async go_to(index) {
+		return this.run_queued(async () => {
+			while (this.action_history_index > index && this.can_undo()) {
+				await this.undo_step();
+			}
+			while (this.action_history_index < index && this.can_redo()) {
+				await this.redo_step();
+			}
+		});
+	}
+
 	async scrap_last_action() {
-		if (this.can_undo()) {
-			await this.undo_action();
-			this.action_history.pop();
-		}
+		return this.run_queued(async () => {
+			if (this.can_undo()) {
+				await this.undo_step();
+				this.action_history.pop();
+				this.on_history_change();
+			}
+		});
 	}
 
 	// Frees history actions up to the specified memory & database size. Starts with undo history, then moves to redo history.
@@ -163,6 +195,7 @@ class Base_state_class {
 		let free_complete = false;
 		while (this.action_history_index > 0) {
 			let action = this.action_history.shift();
+			this.action_history_index--;
 			total_memory_freed += action.memory_estimate;
 			total_database_freed += action.database_estimate;
 			try {
@@ -174,11 +207,10 @@ class Base_state_class {
 				free_complete = true;
 				break;
 			}
-			this.action_history_index--;
 		}
 		if (!free_complete) {
 			for (let i = this.action_history.length - 1; i >= 0; i--) {
-				let action = this.action_history[i];
+				let action = this.action_history.pop();
 				total_memory_freed += action.memory_estimate;
 				total_database_freed += action.database_estimate;
 				try {

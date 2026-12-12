@@ -72,7 +72,7 @@ class Image_colorCorrections_class {
 
 		//save
 		app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas)
+			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Color Corrections' })
 		);
 
 		//non-destructive filters

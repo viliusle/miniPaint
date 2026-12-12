@@ -180,18 +180,6 @@ class GUI_layers_class {
 			}
 		});
 
-		document.addEventListener('keydown', function (event) {
-			if (_this.Helper.is_input(event.target))
-				return;
-			if (event.key == '\\' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-				//\ - edit layer mask or pixels
-				if (config.layer && config.layer.mask != null) {
-					event.preventDefault();
-					_this.Base_layers.set_mask_edit(config.layer.id, !_this.Base_layers.is_mask_edit(config.layer));
-				}
-			}
-		}, false);
-
 		document.getElementById('layers_base').addEventListener('dblclick', function (event) {
 			var target = event.target;
 			if (target.id == 'layer_name') {

@@ -51,7 +51,7 @@ class Tools_colorToAlpha_class {
 
 		//save
 		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas)
+			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Color to Alpha' })
 		);
 	}
 

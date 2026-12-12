@@ -14,7 +14,6 @@ const menuDefinition = [
 				children: [
 					{
 						name: 'Open File',
-						shortcut: 'O',
 						ellipsis: true,
 						target: 'file/open.open_file'
 					},
@@ -53,19 +52,16 @@ const menuDefinition = [
 			},
 			{
 				name: 'Save',
-				shortcut: 'Ctrl+S',
 				target: 'file/save.save_file'
 			},
 			{
 				name: 'Export',
 				ellipsis: true,
-				shortcut: 'S',
 				target: 'file/save.export'
 			},
 			{
 				name: 'Save As',
 				ellipsis: true,
-				shortcut: 'Shift + S',
 				target: 'file/save.save'
 			},
 			{
@@ -76,7 +72,6 @@ const menuDefinition = [
 			{
 				name: 'Print',
 				ellipsis: true,
-				shortcut: 'Ctrl+P',
 				target: 'file/print.print'
 			},
 			{
@@ -84,12 +79,10 @@ const menuDefinition = [
 			},
 			{
 				name: 'Quick Save',
-				shortcut: 'F9',
 				target: 'file/quicksave.quicksave'
 			},
 			{
 				name: 'Quick Load',
-				shortcut: 'F10',
 				target: 'file/quickload.quickload'
 			}
 		]
@@ -99,12 +92,10 @@ const menuDefinition = [
 		children: [
 			{
 				name: 'Undo',
-				shortcut: 'Ctrl+Z',
 				target: 'edit/undo.undo'
 			},
 			{
 				name: 'Redo',
-				shortcut: 'Ctrl+Y',
 				target: 'edit/redo.redo'
 			},
 			{
@@ -112,7 +103,6 @@ const menuDefinition = [
 			},
 			{
 				name: 'Delete Selection',
-				shortcut: 'Del',
 				target: 'edit/selection.delete'
 			},
 			{
@@ -121,12 +111,10 @@ const menuDefinition = [
 			},
 			{
 				name: 'Copy to Clipboard',
-				shortcut: 'Ctrl+C',
 				target: 'edit/copy.copy_to_clipboard'
 			},
 			{
 				name: 'Paste',
-				shortcut: 'Ctrl+V',
 				target: 'edit/paste.paste'
 			}
 		]
@@ -136,17 +124,14 @@ const menuDefinition = [
 		children: [
 			{
 				name: 'Select All',
-				shortcut: 'Ctrl+A',
 				target: 'edit/selection.select_all'
 			},
 			{
 				name: 'Deselect',
-				shortcut: 'Ctrl+D',
 				target: 'edit/selection.deselect'
 			},
 			{
 				name: 'Invert Selection',
-				shortcut: 'Ctrl+Shift+I',
 				target: 'edit/selection.invert'
 			},
 			{
@@ -182,7 +167,6 @@ const menuDefinition = [
 			},
 			{
 				name: 'Quick Mask',
-				shortcut: 'Q',
 				target: 'edit/selection.quick_mask'
 			}
 		]
@@ -216,7 +200,6 @@ const menuDefinition = [
 			},
 			{
 				name: 'Grid',
-				shortcut: 'G',
 				target: 'view/grid.grid'
 			},
 			{
@@ -245,6 +228,58 @@ const menuDefinition = [
 				divider: true
 			},
 			{
+				name: 'Panels',
+				children: [
+					{
+						name: 'Preview',
+						target: 'view/panels.toggle',
+						parameter: 'preview',
+						checkable: true
+					},
+					{
+						name: 'Colors',
+						target: 'view/panels.toggle',
+						parameter: 'colors',
+						checkable: true
+					},
+					{
+						name: 'Information',
+						target: 'view/panels.toggle',
+						parameter: 'info',
+						checkable: true
+					},
+					{
+						name: 'Layer details',
+						target: 'view/panels.toggle',
+						parameter: 'details',
+						checkable: true
+					},
+					{
+						name: 'History',
+						target: 'view/panels.toggle',
+						parameter: 'history',
+						checkable: true
+					},
+					{
+						name: 'Layers',
+						target: 'view/panels.toggle',
+						parameter: 'layers',
+						checkable: true
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Show / Hide All Panels',
+						target: 'view/panels.toggle_all'
+					},
+					{
+						name: 'Reset Panels',
+						target: 'view/panels.reset'
+					}
+				]
+			},
+			{
 				name: 'Full Screen',
 				target: 'view/full_screen.fs'
 			}
@@ -255,7 +290,6 @@ const menuDefinition = [
 		children: [
 			{
 				name: 'Information',
-				shortcut: 'I',
 				ellipsis: true,
 				target: 'image/information.information'
 			},
@@ -267,7 +301,6 @@ const menuDefinition = [
 			{
 				name: 'Trim',
 				ellipsis: true,
-				shortcut: 'T',
 				target: 'image/trim.trim'
 			},
 			{
@@ -276,7 +309,6 @@ const menuDefinition = [
 			{
 				name: 'Resize',
 				ellipsis: true,
-				shortcut: 'R',
 				target: 'image/resize.resize'
 			},
 			{
@@ -321,13 +353,11 @@ const menuDefinition = [
 			},
 			{
 				name: 'Levels',
-				shortcut: 'Ctrl+L',
 				ellipsis: true,
 				target: 'image/adjust.levels'
 			},
 			{
 				name: 'Curves',
-				shortcut: 'Ctrl+M',
 				ellipsis: true,
 				target: 'image/adjust.curves'
 			},
@@ -338,7 +368,6 @@ const menuDefinition = [
 			},
 			{
 				name: 'Auto Adjust Colors',
-				shortcut: 'F',
 				target: 'image/auto_adjust.auto_adjust'
 			},
 			{
@@ -365,7 +394,6 @@ const menuDefinition = [
 		children: [
 			{
 				name: 'New',
-				shortcut: 'N',
 				target: 'layer/new.new'
 			},
 			{
@@ -377,8 +405,11 @@ const menuDefinition = [
 			},
 			{
 				name: 'Duplicate',
-				shortcut: 'D',
 				target: 'layer/duplicate.duplicate'
+			},
+			{
+				name: 'Layer via Copy',
+				target: 'layer/duplicate.via_copy'
 			},
 			{
 				name: 'Show / Hide',
@@ -503,12 +534,10 @@ const menuDefinition = [
 					},
 					{
 						name: 'Group Layer',
-						shortcut: 'Ctrl+G',
 						target: 'layer/group.group'
 					},
 					{
 						name: 'Ungroup',
-						shortcut: 'Ctrl+Shift+G',
 						target: 'layer/group.ungroup'
 					}
 				]
@@ -526,7 +555,6 @@ const menuDefinition = [
 					},
 					{
 						name: 'Edit Mask',
-						shortcut: '\\',
 						target: 'layer/mask.edit'
 					},
 					{
@@ -932,7 +960,6 @@ const menuDefinition = [
 			},
 			{
 				name: 'Search',
-				shortcut: 'F3',
 				ellipsis: true,
 				target: 'tools/search.search'
 			},

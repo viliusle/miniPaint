@@ -42,7 +42,7 @@ class Effects_dither_class {
 
 	save(params) {
 		//filter runs in workers, history action is done when it finishes
-		return apply_filter_to_layer('Dither', (img) => this.filter_args(img, params));
+		return apply_filter_to_layer('Dither', (img) => this.filter_args(img, params), null, 'Dither');
 	}
 
 	/**

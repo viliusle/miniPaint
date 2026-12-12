@@ -124,6 +124,14 @@
 	box-shadow: none;
 	color: var(--menu-dropdown-hover-text-color);
 }
+.main_menu > ul.menu_dropdown > li > a[aria-checked]::before {
+	content: "";
+	width: 16px;
+	text-align: left;
+}
+.main_menu > ul.menu_dropdown > li > a[aria-checked="true"]::before {
+	content: "\2713";
+}
 .main_menu > ul.menu_dropdown > li > a[aria-haspopup="true"]::after {
 	position: absolute;
 	content: ">";
@@ -154,6 +162,7 @@
 }
 .main_menu > ul.menu_dropdown > li > a > .shortcut {
 	flex-shrink: 1;
+	padding-left: 15px;
 	color: var(--menu-dropdown-text-muted-color);
 }
 

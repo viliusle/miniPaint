@@ -112,7 +112,9 @@ class Select_tool_class extends Base_tools_class {
 					config.layer.x = this.keyboard_move_start_position.x;
 					config.layer.y = this.keyboard_move_start_position.y;
 					app.State.do_action(
-						new app.Actions.Update_layer_action(config.layer.id, { x, y })
+						new app.Actions.Bundle_action('move_layer', 'Move Layer', [
+							new app.Actions.Update_layer_action(config.layer.id, { x, y })
+						])
 					);
 					this.keyboard_move_start_position = null;
 				}

@@ -1,3 +1,4 @@
+import app from './../../app.js';
 import config from './../../config.js';
 import Helper_class from './../../libs/helpers.js';
 import Translate_class from './../../libs/jquery.translate.js';
@@ -62,6 +63,17 @@ class Tools_translate_class {
 		}
 
 		$(element || 'body').translate({lang: lang_code, t: this.translations});
+		if (element == undefined && app.GUI != null) {
+			app.GUI.GUI_tools.update_titles();
+		}
+	}
+
+	/**
+	 * @param {string} text English text
+	 * @returns {string} text in current language, same text if there is no translation
+	 */
+	get_text(text) {
+		return (this.translations[text] || {})[config.LANG] || text;
 	}
 
 	/**

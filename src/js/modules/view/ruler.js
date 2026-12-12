@@ -31,16 +31,6 @@ class View_ruler_class {
 			_this.prepare_ruler();
 			_this.render_ruler();
 		}, false);
-		document.addEventListener('keydown', (event) => {
-			var code = event.code;
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (event.code == "KeyU" && event.ctrlKey != true && event.metaKey != true) {
-				_this.ruler();
-				event.preventDefault();
-			}
-		}, false);
 	}
 
 	ruler() {
@@ -102,7 +92,7 @@ class View_ruler_class {
 		var ctx_left = ruler_left.getContext("2d");
 		var ctx_top = ruler_top.getContext("2d");
 
-		var color = '#111';
+		var color = getComputedStyle(ruler_left).color; //theme
 		var size = 15;
 
 		//calc step
@@ -124,6 +114,7 @@ class View_ruler_class {
 
 		//left
 		ctx_left.strokeStyle = color;
+		ctx_left.fillStyle = color;
 		ctx_left.lineWidth = 1;
 		ctx_left.font = "11px Arial";
 
@@ -164,6 +155,7 @@ class View_ruler_class {
 
 		//top
 		ctx_top.strokeStyle = color;
+		ctx_top.fillStyle = color;
 		ctx_top.lineWidth = 1;
 		ctx_top.font = "11px Arial";
 

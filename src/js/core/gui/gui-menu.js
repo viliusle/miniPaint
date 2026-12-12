@@ -3,6 +3,7 @@
  * author: Vilius L.
  */
 
+import app from './../../app.js';
 import config from './../../config.js';
 import menuDefinition from './../../config-menu.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
@@ -88,20 +89,29 @@ class GUI_menu_class {
 				</li>
 			`.trim();
 		} else {
+			const shortcut = definition.target ? app.Shortcuts.get_label(app.Shortcuts.get_menu_command(definition.target, definition.parameter)) : '';
+			const is_checked = definition.checkable === true && this.is_checked(definition);
 			return `
 				<li>
-					<a id="main_menu_${ level }_${ index }" role="menuitem" tabindex="-1" aria-haspopup="${ (!!definition.children) + '' }"
+					<a id="main_menu_${ level }_${ index }" role="${ definition.checkable ? 'menuitemcheckbox' : 'menuitem' }" ${ definition.checkable ? `aria-checked="${ is_checked }"` : '' } tabindex="-1" aria-haspopup="${ (!!definition.children) + '' }"
 						href="${ definition.href ? definition.href : 'javascript:void(0)' }"
 						target="${ definition.href ? '_blank' : '_self' }"
 						data-level="${ level }" data-index="${ index }">
 						<span class="name"><span class="trn">${ definition.name }</span>${ definition.ellipsis ? ' ...' : '' }</span>
-						${ !!definition.shortcut ? `
-							<span class="shortcut"><span class="sr_only">Shortcut Key:</span> ${ definition.shortcut }</span>
+						${ shortcut != '' ? `
+							<span class="shortcut"><span class="sr_only">Shortcut Key:</span> ${ shortcut }</span>
 						` : `` }
 					</a>
 				</li>
 			`.trim();
 		}
+	}
+
+	/**
+	 * module of checkable item must have method is_checked(parameter)
+	 */
+	is_checked(definition) {
+		return app.GUI.modules[definition.target.split('.')[0]].is_checked(definition.parameter);
 	}
 
 	on_mouse_down_body(event) {

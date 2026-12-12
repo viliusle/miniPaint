@@ -20,7 +20,7 @@ class Effects_solarize_class {
 		}
 
 		//filter runs in workers, history action is done when it finishes
-		return apply_filter_to_layer('Solarize', (img) => this.filter_args(img));
+		return apply_filter_to_layer('Solarize', (img) => this.filter_args(img), null, 'Solarize');
 	}
 
 	/**

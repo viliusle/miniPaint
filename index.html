@@ -65,32 +65,39 @@
 		</div>
 
 		<div class="sidebar_right">
-			<div class="preview block">
-				<h2 class="trn toggle" data-target="toggle_preview">Preview</h2>
+			<div class="preview block" data-panel="preview">
+				<h2 class="trn toggle">Preview</h2>
 				<div id="toggle_preview"></div>
 			</div>
 			
-			<div class="colors block">
-				<h2 class="trn toggle" data-target="toggle_colors">Colors</h2>
+			<div class="colors block" data-panel="colors">
+				<h2 class="trn toggle">Colors</h2>
 				<div class="content" id="toggle_colors"></div>
 			</div>
 			
-			<div class="block" id="info_base">
-				<h2 class="trn toggle toggle-full" data-target="toggle_info">Information</h2>
+			<div class="block" id="info_base" data-panel="info">
+				<h2 class="trn toggle toggle-full">Information</h2>
 				<div class="content" id="toggle_info"></div>
 			</div>
 			
-			<div class="details block" id="details_base">
-				<h2 class="trn toggle toggle-full" data-target="toggle_details">Layer details</h2>
+			<div class="details block" id="details_base" data-panel="details">
+				<h2 class="trn toggle toggle-full">Layer details</h2>
 				<div class="content details-content" id="toggle_details"></div>
 			</div>
 			
-			<div class="layers block">
-				<h2 class="trn">Layers</h2>
+			<div class="layers block" data-panel="layers">
+				<h2 class="trn toggle">Layers</h2>
 				<div class="content" id="layers_base"></div>
 			</div>
+			
+			<div class="history block" data-panel="history">
+				<h2 class="trn toggle">History</h2>
+				<div class="content" id="history_base"></div>
+			</div>
 		</div>
+		<div class="sidebar_resizer" id="sidebar_resizer"></div>
 	</div>
+	<div class="floating_panels" id="floating_panels"></div>
 	<div class="mobile_menu">
 		<button class="left_mobile_menu" id="left_mobile_menu_button" type="button">
 			<span class="sr_only">Toggle Menu</span>

@@ -2,7 +2,6 @@ import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Base_gui_class from './../../core/base-gui.js';
-import Helper_class from './../../libs/helpers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import app from '../../app.js';
 
@@ -19,24 +18,7 @@ class Image_rotate_class {
 
 		this.Base_layers = new Base_layers_class();
 		this.Base_gui = new Base_gui_class();
-		this.Helper = new Helper_class();
 		this.Dialog = new Dialog_class();
-
-		this.set_events();
-	}
-
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			var code = event.keyCode;
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == 76 && event.ctrlKey != true && event.metaKey != true) {
-				//L - rotate left
-				this.left();
-				event.preventDefault();
-			}
-		}, false);
 	}
 
 	rotate() {

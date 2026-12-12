@@ -36,6 +36,7 @@ config.background_tasks = 0; // effects running in workers (libs/filters/filters
 //requires styles in reset.css
 config.themes = [
 	'dark',
+	'grey',
 	'light',
 	'green',
 ];
@@ -106,7 +107,7 @@ config.TOOLS = [
 	},
 	{
 		name: 'selection',
-		title: 'Rectangle and Ellipse Selection (M)',
+		title: 'Rectangle and Ellipse Selection',
 		attributes: {
 			shape: {
 				value: 'Rectangle',
@@ -138,7 +139,7 @@ config.TOOLS = [
 	},
 	{
 		name: 'magic_wand',
-		title: 'Magic Wand (W)',
+		title: 'Magic Wand',
 		attributes: {
 			tolerance: {
 				value: 32,
@@ -251,7 +252,7 @@ config.TOOLS = [
 	{
 		name: 'shape',
 		on_activate: 'on_activate',
-		title: 'Shapes (H)',
+		title: 'Shapes',
 		attributes: {
 			size: 3,
 			stroke: '#00aa00',

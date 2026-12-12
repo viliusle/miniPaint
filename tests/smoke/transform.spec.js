@@ -323,11 +323,12 @@ test('changes are applied when other tool, layer or menu item is used', async ({
 	await h.wait_idle(page);
 	expect(await x()).toBe(63);
 
-	//keyboard shortcuts: rotate, save
+	//keyboard shortcuts: auto adjust colors, save
+	const steps = (await h.wait_idle(page)).history;
 	await page.keyboard.press('ArrowRight');
-	await page.keyboard.press('l');
-	await h.wait_idle(page);
-	expect(await page.evaluate(() => window.AppConfig.layer.rotate)).not.toBe(0);
+	await page.keyboard.press('Control+Shift+L');
+	state = await h.wait_idle(page);
+	expect(state.history - steps, 'transformation and colors').toBe(2);
 	await page.evaluate(() => window.State.undo_action());
 	await h.wait_idle(page);
 	expect(await x()).toBe(64);

@@ -33,11 +33,6 @@ class Magic_wand_class extends Base_tools_class {
 			if (this.Helper.is_input(e.target))
 				return;
 			var code = e.keyCode;
-			var ctrl = e.ctrlKey == true || e.metaKey;
-			if (code == 87 && !ctrl && !e.altKey && !e.shiftKey) {
-				//W
-				app.GUI.GUI_tools.activate_tool(this.name);
-			}
 			if (config.TOOL.name != this.name)
 				return;
 			if (code == 27) {

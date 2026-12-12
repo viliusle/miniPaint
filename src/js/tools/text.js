@@ -2076,6 +2076,7 @@ class Text_class extends Base_tools_class {
 			// Need a textarea in order to listen for keyboard inputs in an accessible, multi-platform independent way
 			this.textarea = document.createElement('textarea');
 			this.textarea.id = 'text_tool_keyboard_input';
+			this.textarea.tabIndex = -1; //only this tool can focus it
 			this.textarea.setAttribute('autocorrect', 'off');
 			this.textarea.setAttribute('autocapitalize', 'off');
 			this.textarea.setAttribute('autocomplete', 'off');

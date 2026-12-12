@@ -90,19 +90,13 @@ class GUI_tools_class {
 		//left menu
 		for (var i in config.TOOLS) {
 			var item = config.TOOLS[i];
-			if(item.title)
-				var title = item.title;
-			else
-				var title = this.Helper.ucfirst(item.name).replace(/_/, ' ');
-
 			var itemDom = document.createElement('span');
 			itemDom.id = item.name;
-			itemDom.title = title;
 			if (item.name == this.active_tool) {
-				itemDom.className = 'item trn active ' + item.name;
+				itemDom.className = 'item active ' + item.name;
 			}
 			else {
-				itemDom.className = 'item trn ' + item.name;
+				itemDom.className = 'item ' + item.name;
 			}
 			if(item.visible === false){
 				itemDom.style.display = 'none';
@@ -117,9 +111,76 @@ class GUI_tools_class {
 			document.getElementById(target_id).appendChild(itemDom);
 		}
 
+		this.update_titles();
 		this.show_action_attributes();
 		new app.Actions.Activate_tool_action(this.active_tool, true).do();
 		this.Base_gui.check_canvas_offset();
+	}
+
+	/**
+	 * tooltips: translated name of tool and its shortcut
+	 */
+	update_titles() {
+		for (var tool of config.TOOLS) {
+			var element = document.querySelector('#tools_container > #' + tool.name);
+			if (element == null)
+				continue;
+			var shortcut = app.Shortcuts.get_tool_label(tool.name);
+			element.title = this.Tools_translate.get_text(app.Shortcuts.get_tool_title(tool)) + (shortcut != '' ? ' (' + shortcut + ')' : '');
+		}
+	}
+
+	/**
+	 * @returns {object|null} attributes of active tool, if it paints with brush
+	 */
+	get_brush_attributes() {
+		var tool = this.tools_modules[config.TOOL.name];
+		return tool && typeof tool.object.stroke_start == 'function' ? config.TOOL.attributes : null;
+	}
+
+	/**
+	 * changes size of brush with keyboard, bigger brush has bigger steps
+	 *
+	 * @param {int} direction 1 or -1
+	 */
+	change_brush_size(direction) {
+		var attributes = this.get_brush_attributes();
+		if (attributes == null || attributes.size == undefined)
+			return;
+		var size = typeof attributes.size == 'object' ? attributes.size.value : attributes.size;
+		//same steps in both directions
+		var limit = direction > 0 ? size : size - 0.001;
+		var step = limit < 10 ? 1 : (limit < 50 ? 5 : (limit < 100 ? 10 : (limit < 200 ? 25 : 50)));
+		var new_size = direction > 0 ? Math.floor(size / step + 1) * step : Math.ceil(size / step - 1) * step;
+		this.set_attribute('size', Math.max(1, Math.min(999, new_size)));
+	}
+
+	/**
+	 * @param {int} direction 1 or -1
+	 */
+	change_brush_hardness(direction) {
+		var attributes = this.get_brush_attributes();
+		if (attributes == null || attributes.hardness == undefined)
+			return;
+		this.set_attribute('hardness', Math.max(0, Math.min(100, attributes.hardness.value + direction * 25)));
+	}
+
+	/**
+	 * changes number attribute of active tool, same as with input in toolbar
+	 */
+	set_attribute(key, value) {
+		var { name, attributes, on_update } = config.TOOL;
+		if (typeof attributes[key] == 'object') {
+			attributes[key].value = value;
+		}
+		else {
+			attributes[key] = value;
+		}
+		this.save_attribute(name, key, value);
+		if (on_update != undefined) {
+			this.tools_modules[name].object[on_update]({ key, value });
+		}
+		this.show_action_attributes();
 	}
 
 	/**

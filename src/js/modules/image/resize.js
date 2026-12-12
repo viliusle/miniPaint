@@ -30,8 +30,6 @@ class Image_resize_class {
 		this.Tools_settings = new Tools_settings_class();
 		this.pica = null; //loaded on first use, see get_pica()
 		this.Helper = new Helper_class();
-
-		this.set_events();
 	}
 
 	/**
@@ -43,20 +41,6 @@ class Image_resize_class {
 			this.pica = (Pica.default || Pica)();
 		}
 		return this.pica;
-	}
-
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			var code = event.keyCode;
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == 82 && event.ctrlKey != true && event.metaKey != true) {
-				//R - resize
-				this.resize();
-				event.preventDefault();
-			}
-		}, false);
 	}
 
 	resize() {

@@ -9,5 +9,6 @@ export default {
 	FileSave: null,
 	DocumentFile: null,
 	Actions: null,
-	Selection: null
+	Selection: null,
+	Shortcuts: null
 };

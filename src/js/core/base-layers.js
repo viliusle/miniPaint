@@ -2021,9 +2021,11 @@ class Base_layers_class {
 			value = 100;
 		}
 		return app.State.do_action(
-			new app.Actions.Update_layer_action(id, {
-				opacity: value,
-			})
+			new app.Actions.Bundle_action('change_opacity', 'Change Opacity', [
+				new app.Actions.Update_layer_action(id, {
+					opacity: value,
+				})
+			])
 		);
 	}
 

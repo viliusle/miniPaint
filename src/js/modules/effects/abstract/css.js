@@ -14,14 +14,17 @@ class Effects_common_class {
 		this.params = null;
 	}
 
+	get_title(type) {
+		return this.Helper.ucfirst(type).replace(/-/g, ' ');
+	}
+
 	show_dialog(type, params, filter_id) {
 		if (app.Layers.is_adjustment(config.layer) && !app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		var _this = this;
-		var title = this.Helper.ucfirst(type);
-		title = title.replace(/-/g, ' ');
+		var title = this.get_title(type);
 
 		var preview_padding = 0;
 		if(typeof this.preview_padding != "undefined"){
@@ -76,7 +79,7 @@ class Effects_common_class {
 		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
 		this.render_post(ctx, filter, layer);
 		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, layer.id)
+			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { description: this.get_title(type) })
 		);
 	}
 

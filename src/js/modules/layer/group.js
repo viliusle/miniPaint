@@ -1,7 +1,6 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import Helper_class from './../../libs/helpers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import { PASS_THROUGH } from './../../libs/layer-groups.js';
 import { NO_POSITION } from './mask.js';
@@ -22,27 +21,6 @@ class Layer_group_class {
 		instance = this;
 
 		this.Base_layers = new Base_layers_class();
-		this.Helper = new Helper_class();
-
-		this.set_events();
-	}
-
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (event.code == 'KeyG' && (event.ctrlKey || event.metaKey) && !event.altKey) {
-				//Ctrl+G - group, Ctrl+Shift+G - ungroup
-				event.preventDefault();
-				if (event.shiftKey) {
-					this.ungroup();
-				}
-				else {
-					this.group();
-				}
-			}
-		}, false);
 	}
 
 	/**

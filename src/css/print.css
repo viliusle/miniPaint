@@ -12,6 +12,8 @@
 	.menu,
 	.sidebar_left,
 	.sidebar_right,
+	.sidebar_resizer,
+	.floating_panels,
 	.submenu,
 	.main_menu{
 		display: none;

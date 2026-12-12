@@ -1,7 +1,6 @@
 import config from "../../config";
 import Base_layers_class from './../../core/base-layers.js';
 import File_save_class from './../file/save.js';
-import Helper_class from './../../libs/helpers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 var instance = null;
@@ -16,21 +15,7 @@ class Copy_class {
 		instance = this;
 
 		this.Base_layers = new Base_layers_class();
-		this.Helper = new Helper_class();
 		this.File_save = new File_save_class();
-
-		//events
-		document.addEventListener('keydown', (event) => {
-			var code = event.key.toLowerCase();
-			var ctrlDown = event.ctrlKey || event.metaKey;
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == "c" && ctrlDown == true) {
-				//copy to clipboard
-				this.copy_to_clipboard();
-			}
-		}, false);
 	}
 
 	async copy_to_clipboard(){

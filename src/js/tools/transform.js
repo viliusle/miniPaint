@@ -360,23 +360,13 @@ class Transform_class extends Base_tools_class {
 			this.cancel();
 			return true;
 		}
-		if ((key || '').toLowerCase() == 'z' && ctrl && !event.shiftKey) {
+		if (app.Shortcuts.get_event_command(event) == 'edit/undo.undo') {
 			//undo of last drag
 			this.drag = null;
 			this.set_shape(session.steps.pop() || session.original);
 			return true;
 		}
-		if (!event.altKey && (ctrl ? /^[scglm]$/i : /^[a-z]$/i).test(key)) {
-			//shortcut of other command (save, copy, rotate...), it must get the transformed layer, same as menu items
-			var target = event.target;
-			var { code, keyCode, shiftKey, ctrlKey, metaKey } = event;
-			this.finish_changes().then(() => {
-				target.dispatchEvent(new KeyboardEvent('keydown', {
-					key, code, keyCode, shiftKey, ctrlKey, metaKey, bubbles: true, cancelable: true,
-				}));
-			});
-			return true;
-		}
+		//other shortcuts are same as menu items or tools, changes are applied before them
 		return false;
 	}
 

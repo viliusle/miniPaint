@@ -1,7 +1,6 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import Helper_class from './../../libs/helpers.js';
 import { clone_link } from './../../libs/layer-image.js';
 
 var instance = null;
@@ -16,26 +15,22 @@ class Layer_duplicate_class {
 		instance = this;
 
 		this.Base_layers = new Base_layers_class();
-		this.Helper = new Helper_class();
-
-		this.set_events();
 	}
 
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			var code = event.keyCode;
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == 68 && event.ctrlKey != true && event.metaKey != true) {
-				//D - duplicate
-				this.duplicate();
-				event.preventDefault();
-			}
-		}, false);
+	/**
+	 * Ctrl+J: copies selected pixels to new layer, or whole layer if nothing is selected. Position does not change.
+	 */
+	via_copy() {
+		if (app.Selection.has_selection() && config.layer.type == 'image') {
+			return app.GUI.modules['layer/new'].new_selection();
+		}
+		return this.duplicate(true);
 	}
 
-	duplicate() {
+	/**
+	 * @param {boolean} same_place copy is not moved
+	 */
+	duplicate(same_place) {
 		if (this.Base_layers.is_group(config.layer)) {
 			return this.duplicate_group(config.layer);
 		}
@@ -45,7 +40,7 @@ class Layer_duplicate_class {
 
 		params.name = this.get_copy_name(params.name);
 
-		if(!this.Base_layers.is_adjustment(config.layer) && (params.x != 0 || params.y != 0 || params.width != config.WIDTH || params.height != config.HEIGHT)){
+		if(same_place !== true && !this.Base_layers.is_adjustment(config.layer) && (params.x != 0 || params.y != 0 || params.width != config.WIDTH || params.height != config.HEIGHT)){
 			params.x += 10;
 			params.y += 10;
 		}

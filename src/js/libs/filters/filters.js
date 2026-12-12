@@ -374,9 +374,10 @@ async function run_canvas_filter(ctx, source, width, height, name, args, range) 
  * @param {Array|function} args filter arguments, or function({width, height}) returning them
  *     (when they depend on image size)
  * @param {int} [layer_id] default active layer
+ * @param {string} [description] name of history step
  * @returns {Promise} resolves when history action is done
  */
-export async function apply_filter_to_layer(name, args, layer_id) {
+export async function apply_filter_to_layer(name, args, layer_id, description) {
 	if (layer_id == null)
 		layer_id = config.layer.id;
 	var layer = app.Layers.get_layer(layer_id);
@@ -429,7 +430,7 @@ export async function apply_filter_to_layer(name, args, layer_id) {
 		//changed area is already known, so action does not need to compare pixels again
 		return await app.State.do_action(
 			new app.Actions.Update_layer_image_action(canvas, layer_id, changed_rect || { x: 0, y: 0, width: 0, height: 0 },
-				{ target: target })
+				{ target: target, description: description })
 		);
 	}
 	finally {

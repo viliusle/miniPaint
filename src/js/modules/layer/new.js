@@ -3,7 +3,6 @@ import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Base_selection_mask_class from './../../core/base-selection-mask.js';
 import GUI_tools_class from './../../core/gui/gui-tools.js';
-import Helper_class from './../../libs/helpers.js';
 import * as Mask from './../../libs/selection-mask.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
@@ -13,22 +12,6 @@ class Layer_new_class {
 		this.Base_layers = new Base_layers_class();
 		this.Selection = new Base_selection_mask_class();
 		this.GUI_tools = new GUI_tools_class();
-		this.Helper = new Helper_class();
-
-		this.set_events();
-	}
-
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			var code = event.keyCode;
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == 78 && event.ctrlKey != true && event.metaKey != true) {
-				//N
-				this.new();
-			}
-		}, false);
 	}
 
 	new() {

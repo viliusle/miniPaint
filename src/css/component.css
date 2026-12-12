@@ -727,6 +727,40 @@ button img{
     color: var(--text-color-red);
 }
 
-.popup.shortcuts table{
-    line-height: 1;
+.popup.shortcuts .shortcuts_header{
+    display: flex;
+    gap: 10px;
+}
+.popup.shortcuts .shortcuts_header button{
+    white-space: nowrap;
+    padding: 3px 10px;
+}
+.popup.shortcuts p{
+    margin: 5px 0;
+    font-size: 12px;
+}
+.popup.shortcuts caption{
+    padding: 12px 0 4px 0;
+    text-align: left;
+    font-weight: bold;
+    border-bottom: 1px solid var(--border-color);
+}
+#popups .popup.shortcuts th{
+    width: auto;
+    font-weight: normal;
+}
+.popup.shortcuts td{
+    text-align: right;
+}
+.popup.shortcuts .key{
+    margin-left: 4px;
+    padding: 2px 7px;
+    font-size: 12px;
+}
+.popup.shortcuts .key.add{
+    opacity: 0.5;
+}
+.popup.shortcuts .key.recording{
+    outline: 2px solid var(--background-color-active);
+    opacity: 1;
 }

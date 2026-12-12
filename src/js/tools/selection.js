@@ -66,7 +66,6 @@ class Selection_class extends Base_tools_class {
 			var code = e.keyCode;
 			if (this.Helper.is_input(e.target))
 				return;
-			var ctrl = e.ctrlKey == true || e.metaKey;
 
 			if (code == 27 && config.TOOL.name == this.name) {
 				//escape
@@ -75,30 +74,6 @@ class Selection_class extends Base_tools_class {
 			if (code == 46 && config.TOOL.name == this.name) {
 				//delete
 				this.delete_selection();
-			}
-			if (code == 65 && ctrl) {
-				//Ctrl+A
-				e.preventDefault();
-				this.select_all();
-			}
-			if (code == 68 && ctrl) {
-				//Ctrl+D
-				e.preventDefault();
-				this.clear_selection();
-			}
-			if (code == 73 && ctrl && e.shiftKey) {
-				//Ctrl+Shift+I
-				e.preventDefault();
-				this.invert_selection();
-			}
-			if (code == 81 && !ctrl && !e.altKey && !e.shiftKey) {
-				//Q
-				e.preventDefault();
-				this.Selection.toggle_quick_mask();
-			}
-			if (code == 77 && !ctrl && !e.altKey && !e.shiftKey) {
-				//M
-				app.GUI.GUI_tools.activate_tool(this.name);
 			}
 		}, false);
 	}
