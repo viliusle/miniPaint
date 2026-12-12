@@ -153,7 +153,7 @@ for (const item of targets) {
 //painting tools
 
 const TOOLS = ['brush', 'pencil', 'erase', 'fill', 'gradient', 'clone', 'blur', 'sharpen', 'desaturate',
-	'bulge_pinch', 'magic_erase', 'remove'];
+	'bulge_pinch', 'magic_erase', 'remove', 'heal', 'smudge', 'dodge_burn'];
 
 for (const name of TOOLS) {
 	test('tool in selection: ' + name, async ({ page }) => {

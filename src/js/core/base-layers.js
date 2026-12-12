@@ -48,6 +48,8 @@ var instance = null;
  * - filters (array)
  * - render_function (function)
  * - styles (object) - stroke, outer glow, color overlay, immutable, see libs/layer-styles.js
+ * - _transform_preview (object) - {canvas, x, y, width, height} shown on screen instead of image while it is transformed, see
+ *   tools/transform.js
  * - mask (canvas), mask_enabled (bool) - layer mask of image or adjustment layer, see libs/layer-mask.js
  *
  * Layer of type "adjustment" has no pixels, it changes colors of layers below it, see libs/adjustments.js.
@@ -101,6 +103,7 @@ class Base_layers_class {
 		this.object_id_counter = 0;
 		this.filter_modules = null;
 		this.styles_enabled = true;
+		this.is_screen_render = false; //true while main canvas and preview are rendered, not export
 		this.normalized_styles = new WeakMap();
 		this.preview_pending = false;
 		this.last_preview_time = 0;
@@ -926,7 +929,13 @@ class Base_layers_class {
 	 * @param {Object[]} layers_sorted
 	 */
 	render_main(ctx, layers_sorted) {
-		this.render_cache = this.render_with_cache(ctx, layers_sorted, this.render_cache);
+		this.is_screen_render = true;
+		try {
+			this.render_cache = this.render_with_cache(ctx, layers_sorted, this.render_cache);
+		}
+		finally {
+			this.is_screen_render = false;
+		}
 	}
 
 	/**
@@ -1131,6 +1140,7 @@ class Base_layers_class {
 			this.get_object_id(link), link && link.complete === false ? 'loading' : '',
 			this.get_object_id(layer.link_canvas), this.get_object_id(layer.data), layer._needs_update_data,
 			this.get_object_id(layer.mask), layer.mask_enabled, this.get_object_id(layer._mask_draft),
+			this.get_object_id(layer._transform_preview),
 			params, filters, JSON.stringify(layer.styles),
 		].join('|');
 	}
@@ -1161,11 +1171,17 @@ class Base_layers_class {
 
 		const newCanvas = this.create_new_canvas(this.ctx_preview);
 		newCanvas.getContext("2d").scale(w / config.WIDTH, h / config.HEIGHT);
-		this.render_objects(this.ctx_preview, newCanvas, layers, () => {
-			this.ctx_preview.save();
-			//prepare scale
-			this.ctx_preview.scale(w / config.WIDTH, h / config.HEIGHT);
-		});
+		this.is_screen_render = true;
+		try {
+			this.render_objects(this.ctx_preview, newCanvas, layers, () => {
+				this.ctx_preview.save();
+				//prepare scale
+				this.ctx_preview.scale(w / config.WIDTH, h / config.HEIGHT);
+			});
+		}
+		finally {
+			this.is_screen_render = false;
+		}
 
 		this.ctx_preview.restore();
 		this.Base_gui.GUI_preview.render_preview_active_zone();
@@ -1231,6 +1247,12 @@ class Base_layers_class {
 		//example with canvas object - other types should overwrite this method
 		if (object.type == "image") {
 			//image - default behavior
+			var transform_preview = this.get_transform_preview(object);
+			if (transform_preview != null) {
+				ctx.drawImage(transform_preview.canvas, transform_preview.x, transform_preview.y,
+					transform_preview.width, transform_preview.height);
+				return;
+			}
 			var mask_preview = this.get_mask_preview(object);
 			if (mask_preview != null) {
 				//layer mask is being painted: rendered in screen resolution
@@ -1257,6 +1279,13 @@ class Base_layers_class {
 				console.log("Error: unknown layer type: " + object.type);
 			}
 		}
+	}
+
+	/**
+	 * returns image that is shown on screen instead of layer image while free transform is not applied, or null
+	 */
+	get_transform_preview(layer) {
+		return this.is_screen_render && layer._transform_preview != null ? layer._transform_preview : null;
 	}
 
 	//layer styles
@@ -1337,10 +1366,11 @@ class Base_layers_class {
 		var bottom = ctx.canvas.height + margin;
 		if (object.type == "image" && !has_filters) {
 			//size is known
-			var layer_matrix = matrix.translate(object.x + object.width / 2, object.y + object.height / 2)
-				.rotate(object.rotate || 0);
+			var position = this.get_transform_preview(object) || object;
+			var layer_matrix = matrix.translate(position.x + position.width / 2, position.y + position.height / 2)
+				.rotate(position.rotate || 0);
 			var points = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) =>
-				layer_matrix.transformPoint(new DOMPoint(x * object.width / 2, y * object.height / 2)));
+				layer_matrix.transformPoint(new DOMPoint(x * position.width / 2, y * position.height / 2)));
 			left = Math.max(left, Math.floor(Math.min(...points.map((point) => point.x))) - margin);
 			top = Math.max(top, Math.floor(Math.min(...points.map((point) => point.y))) - margin);
 			right = Math.min(right, Math.ceil(Math.max(...points.map((point) => point.x))) + margin);

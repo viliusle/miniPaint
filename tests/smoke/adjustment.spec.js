@@ -25,7 +25,7 @@ const SAMPLES = {
 function load_reference() {
 	var code = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'js', 'libs', 'adjustments.js'), 'utf8');
 	code = code.replace(/^export /gm, '');
-	return new Function(code + '\nreturn { get_default_data, compile_adjustment, apply_adjustment, curve_function, BLEND_MODES };')();
+	return new Function(code + '\nreturn { get_default_data, compile_adjustment, apply_adjustment, curve_function, count_histogram, BLEND_MODES };')();
 }
 const reference = load_reference();
 
@@ -496,3 +496,83 @@ test('crop and resize keep adjustment of same area', async ({ page }) => {
 	expect(report.errors).toEqual([]);
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });
+
+test('histogram: counts colors after adjustment', () => {
+	const pixels = new Uint8ClampedArray([0, 0, 0, 255, 100, 150, 200, 255, 255, 255, 255, 255, 9, 9, 9, 0]);
+	const before = reference.count_histogram(pixels);
+	expect(before.red[100]).toBe(1);
+	expect(before.rgb[Math.round(100 * 0.3 + 150 * 0.59 + 200 * 0.11)]).toBe(1);
+	expect(before.rgb[9], 'transparent').toBe(0);
+	for (const kind of ['levels', 'curves']) {
+		const program = reference.compile_adjustment(get_data(kind));
+		const after = reference.count_histogram(pixels, program.lut);
+		expect(after).toEqual(reference.count_histogram(adjusted(pixels, get_data(kind))));
+	}
+});
+
+for (const kind of ['levels', 'curves']) {
+	test('Image > ' + kind + ': changes pixels in selection, live histogram', async ({ page }) => {
+		const report = await setup(page);
+		await page.evaluate(() => {
+			window.Layers.select(window.AppConfig.layers[0].id);
+			window.Selection.select_rect(50, 50, 200, 150);
+		});
+		const before = await h.wait_idle(page);
+		const layer_pixels = () => page.evaluate(() => {
+			var canvas = document.createElement('canvas');
+			canvas.width = 400;
+			canvas.height = 300;
+			var ctx = canvas.getContext('2d');
+			ctx.drawImage(window.AppConfig.layer.link, 0, 0);
+			return Array.from(ctx.getImageData(0, 0, 400, 300).data);
+		});
+		const old = await layer_pixels();
+		const shortcut = kind == 'levels' ? 'Control+l' : 'Control+m';
+
+		await page.keyboard.press(shortcut);
+		const canvas = page.locator(kind == 'levels' ? '#adjustment_histogram' : '#adjustment_curve');
+		const histogram = () => canvas.evaluate((element) => element.toDataURL());
+		const first = await histogram();
+		const data = reference.get_default_data(kind);
+		if (kind == 'levels') {
+			data.rgb.in_black = 80;
+			await page.evaluate(() => {
+				var input = document.querySelector('#pop_data_in_black');
+				input.value = 80;
+				input.dispatchEvent(new Event('input'));
+			});
+		}
+		else {
+			const box = await canvas.boundingBox();
+			const at = (x, y) => [box.x + 1 + 8 + x + 0.5, box.y + 1 + 8 + 255 - y + 0.5];
+			await page.mouse.move(...at(100, 100));
+			await page.mouse.down();
+			await page.mouse.move(...at(100, 200), { steps: 3 });
+			await page.mouse.up();
+			data.rgb = [[0, 0], [100, 200], [255, 255]];
+		}
+		expect(await histogram()).not.toBe(first);
+		const live = await h.wait_idle(page);
+		expect(live.document.pixels, 'live preview').not.toBe(before.document.pixels);
+		expect(live.history).toBe(before.history);
+		const after = await confirm(page);
+		expect(after.document.pixels).toBe(live.document.pixels);
+		expect(after.document.layers.length).toBe(before.document.layers.length);
+
+		const inside = (x, y) => x >= 50 && x < 250 && y >= 50 && y < 200;
+		const result = await layer_pixels();
+		expect(max_difference(old, result, (x, y) => !inside(x, y))).toBeLessThanOrEqual(1);
+		//curve point is set with mouse
+		expect(max_difference(adjusted(Uint8ClampedArray.from(old), data), result, inside)).toBeLessThanOrEqual(kind == 'levels' ? 1 : 6);
+		expect(after.history - before.history).toBe(1);
+		await h.check_undo_redo(page, before, after);
+
+		//reset and cancel
+		await page.keyboard.press(shortcut);
+		await page.locator('#adjustment_reset').click();
+		await page.locator('#popups [data-id="popup_cancel"]').click();
+		expect((await h.wait_idle(page)).document).toEqual(after.document);
+		expect(report.errors).toEqual([]);
+		expect(await h.get_alert_errors(page)).toEqual([]);
+	});
+}

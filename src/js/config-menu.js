@@ -285,6 +285,10 @@ const menuDefinition = [
 				target: 'image/rotate.rotate'
 			},
 			{
+				name: 'Free Transform',
+				target: 'image/transform.transform'
+			},
+			{
 				name: 'Skew',
 				ellipsis: true,
 				target: 'image/skew.skew'
@@ -314,6 +318,18 @@ const menuDefinition = [
 			},
 			{
 				divider: true
+			},
+			{
+				name: 'Levels',
+				shortcut: 'Ctrl+L',
+				ellipsis: true,
+				target: 'image/adjust.levels'
+			},
+			{
+				name: 'Curves',
+				shortcut: 'Ctrl+M',
+				ellipsis: true,
+				target: 'image/adjust.curves'
 			},
 			{
 				name: 'Color Corrections',

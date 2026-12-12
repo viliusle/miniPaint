@@ -29,6 +29,10 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
   includes layer masks.
 - **adjustment.spec.js** - adjustment layers: formulas, WebGL result against CPU reference for every kind and blend mode,
   dialogs with live preview and one history step, masks, clipping to layer below, merge, flatten, render cache, JSON.
+  Also Image > Levels / Curves on pixels of a layer, and their live histogram.
+- **retouch.spec.js** - healing brush, dodge / burn, smudge: pixel math, rotated and resized layers, automatic and sampled source.
+- **transform.spec.js** - free transform: geometry, WebGL result against CPU reference, all modes with mouse and keyboard,
+  preview equals result, layer mask and style, pending changes are applied by other tools, layers, menu items and shortcuts.
 - **group.spec.js** - layer groups: rendering against plain canvas reference (pass through, opacity, composition, clipping,
   adjustment layers, filters, nested), render cache, group / ungroup / move / duplicate / delete / merge, drag and drop in
   layers panel, JSON, and menu commands run with a group as active layer.

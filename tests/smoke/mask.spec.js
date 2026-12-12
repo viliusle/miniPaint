@@ -238,9 +238,10 @@ test('mask commands: invert, disable, apply, delete', async ({ page }) => {
 //tools editing mask: layer pixels must stay unchanged, mask changes
 
 const TOOLS = ['brush', 'pencil', 'erase', 'fill', 'gradient', 'clone', 'blur', 'sharpen', 'desaturate',
-	'bulge_pinch', 'magic_erase', 'remove'];
-//tools that may not change gray mask with hard edge (desaturate: mask is already gray)
-const MAY_NOT_CHANGE = ['desaturate', 'sharpen'];
+	'bulge_pinch', 'magic_erase', 'remove', 'heal', 'smudge', 'dodge_burn'];
+//tools that may not change gray mask with hard edge (desaturate: mask is already gray, dodge of midtones: black and white
+//do not change)
+const MAY_NOT_CHANGE = ['desaturate', 'sharpen', 'dodge_burn'];
 
 for (const name of TOOLS) {
 	test('tool on mask: ' + name, async ({ page }) => {

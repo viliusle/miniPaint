@@ -16,9 +16,12 @@ class Remove_class extends Base_tools_class {
 		this.Base_layers = new Base_layers_class();
 		this.ctx = ctx;
 		this.name = 'remove';
+		this.title = 'Remove Tool';
+		this.progress_message = 'Removing object...';
 		this.mask_canvas = null;
 		this.mask_ctx = null;
 		this.mask_layer = null;
+		this.mask_matrix = null;
 		this.started = false;
 		this.busy = false;
 	}
@@ -45,30 +48,25 @@ class Remove_class extends Base_tools_class {
 			return;
 		}
 		if (this.busy) {
-			alertify.error('Please wait, previous removal is still processing.');
+			alertify.error('Please wait, previous change is still processing.');
 			return;
 		}
 		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
-		if (config.layer.rotate || 0 > 0) {
-			alertify.error('Remove on rotate object is disabled. Please rasterize first.');
-			return;
-		}
 		this.started = true;
 
-		//mask in layer pixel coordinates
+		//mask in layer pixel coordinates, painted in document coordinates
 		var layer = config.layer;
 		this.mask_layer = layer;
 		this.mask_canvas = document.createElement('canvas');
 		this.mask_canvas.width = layer.width_original;
 		this.mask_canvas.height = layer.height_original;
 		this.mask_ctx = this.mask_canvas.getContext('2d');
-		this.mask_ctx.scale(
-			layer.width_original / layer.width,
-			layer.height_original / layer.height
-		);
+		//layer can be moved, resized and rotated
+		this.mask_matrix = app.Selection.get_layer_matrix(layer);
+		this.mask_ctx.setTransform(this.mask_matrix.inverse());
 
 		this.draw_mask(mouse, 'click');
 		config.need_render = true;
@@ -94,8 +92,8 @@ class Remove_class extends Base_tools_class {
 	draw_mask(mouse, type) {
 		var ctx = this.mask_ctx;
 		var size = this.getParams().size;
-		var x = mouse.x - this.mask_layer.x;
-		var y = mouse.y - this.mask_layer.y;
+		var x = mouse.x;
+		var y = mouse.y;
 
 		ctx.fillStyle = '#ff0000';
 		ctx.strokeStyle = '#ff0000';
@@ -107,7 +105,7 @@ class Remove_class extends Base_tools_class {
 			ctx.lineWidth = size;
 			ctx.lineCap = 'round';
 			ctx.beginPath();
-			ctx.moveTo(mouse.last_x - this.mask_layer.x, mouse.last_y - this.mask_layer.y);
+			ctx.moveTo(mouse.last_x, mouse.last_y);
 			ctx.lineTo(x, y);
 			ctx.stroke();
 		}
@@ -116,11 +114,35 @@ class Remove_class extends Base_tools_class {
 	render_overlay(ctx) {
 		if (this.mask_canvas == null || this.mask_layer == null)
 			return;
-		var layer = this.mask_layer;
 		ctx.save();
 		ctx.globalAlpha = 0.5;
-		ctx.drawImage(this.mask_canvas, layer.x, layer.y, layer.width, layer.height);
+		ctx.transform(...this.get_matrix_values());
+		ctx.drawImage(this.mask_canvas, 0, 0);
 		ctx.restore();
+	}
+
+	/**
+	 * layer pixels -> document transformation, as arguments of ctx.transform()
+	 */
+	get_matrix_values() {
+		var matrix = this.mask_matrix;
+		return [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f];
+	}
+
+	/**
+	 * creates new pixels of layer
+	 *
+	 * @param {CanvasImageSource} source_link layer pixels, or gray view of layer mask
+	 * @param {HTMLCanvasElement} mask_canvas painted area
+	 * @param {function} on_progress
+	 * @returns {Promise<HTMLCanvasElement|null>}
+	 */
+	process(source_link, mask_canvas, on_progress) {
+		var source = document.createElement('canvas');
+		source.width = mask_canvas.width;
+		source.height = mask_canvas.height;
+		source.getContext('2d').drawImage(source_link, 0, 0);
+		return inpaint_canvas(source, mask_canvas, on_progress);
 	}
 
 	async apply() {
@@ -130,17 +152,12 @@ class Remove_class extends Base_tools_class {
 		var source_link = this.Base_layers.get_pixel_source(layer);
 		var target = this.Base_layers.is_mask_edit(layer) ? 'gray' : 'link';
 
-		var source = document.createElement('canvas');
-		source.width = layer.width_original;
-		source.height = layer.height_original;
-		source.getContext('2d').drawImage(source_link, 0, 0);
-
 		this.busy = true;
-		var notification = alertify.message('Removing object... 0%', 0);
+		var notification = alertify.message(this.progress_message + ' 0%', 0);
 		var result = null;
 		try {
-			result = await inpaint_canvas(source, mask_canvas, function (value) {
-				notification.setContent('Removing object... ' + Math.round(value * 100) + '%');
+			result = await this.process(source_link, mask_canvas, (value) => {
+				notification.setContent(this.progress_message + ' ' + Math.round(value * 100) + '%');
 			});
 		}
 		catch (error) {
@@ -158,12 +175,12 @@ class Remove_class extends Base_tools_class {
 		//layer changed or was deleted while processing
 		var current = this.Base_layers.get_layer(layer.id);
 		if (current == null || this.Base_layers.get_pixel_source(current) !== source_link) {
-			alertify.error('Layer was changed while processing, removal was canceled.');
+			alertify.error('Layer was changed while processing, change was canceled.');
 			return;
 		}
 
 		await app.State.do_action(
-			new app.Actions.Bundle_action('remove_tool', 'Remove Tool', [
+			new app.Actions.Bundle_action(this.name + '_tool', this.title, [
 				new app.Actions.Update_layer_image_action(result, layer.id, null, { target: target })
 			])
 		);
@@ -177,6 +194,7 @@ class Remove_class extends Base_tools_class {
 		this.mask_canvas = null;
 		this.mask_ctx = null;
 		this.mask_layer = null;
+		this.mask_matrix = null;
 		config.need_render = true;
 	}
 

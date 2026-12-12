@@ -3,7 +3,7 @@ import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import Layer_mask_class, { NO_POSITION } from './mask.js';
-import { CHANNELS, get_default_data, curve_function } from './../../libs/adjustments.js';
+import { get_default_data, curve_function, compile_adjustment, count_histogram } from './../../libs/adjustments.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 const TITLES = {
@@ -126,34 +126,17 @@ class Layer_adjustment_class {
 	}
 
 	/**
+	 * settings of adjustment layer
+	 *
 	 * @param {object} layer
 	 * @param {boolean} is_new layer was just added: changes belong to same history step, cancel removes layer
 	 */
 	show_dialog(layer, is_new) {
-		var _this = this;
 		var layer_id = layer.id;
 		var original = layer.data;
-		var kind = original.kind;
-		var finished = false;
-		//changed copy, channels are edited separately
-		var data = JSON.parse(JSON.stringify(original));
-		var channel = 'rgb';
-		var histogram = null;
-		var curve_editor = null;
 
 		var find_layer = () => config.layers.find((item) => item.id == layer_id && item.type == 'adjustment');
-
-		//shows data on canvas, not undoable
-		var preview = () => {
-			var target = find_layer();
-			if (target != null) {
-				//new object each time: it is used to detect changes
-				target.data = JSON.parse(JSON.stringify(data));
-				config.need_render = true;
-			}
-		};
 		var restore = () => {
-			finished = true;
 			var target = find_layer();
 			if (target != null) {
 				target.data = original;
@@ -161,66 +144,19 @@ class Layer_adjustment_class {
 			}
 			return target;
 		};
-		//object that has values of sliders
-		var get_values = () => kind == 'levels' ? data[channel] : data;
-		var draw = () => {
-			if (kind == 'levels') {
-				this.draw_histogram(document.getElementById('adjustment_histogram'), histogram, channel);
-			}
-			else if (kind == 'curves') {
-				curve_editor.draw();
-			}
-		};
 
-		var params = this.get_params(kind, get_values());
-		params.push({ title: '', html: '<button type="button" class="button trn" id="adjustment_reset">Reset</button>' });
-
-		var settings = {
-			title: TITLES[kind],
-			className: 'side_panel',
-			overlay: false,
-			live: true,
-			params: params,
-			on_load: function (params, popup) {
-				if (kind == 'levels' || kind == 'curves') {
-					histogram = _this.get_histogram(find_layer());
+		this.open_dialog({
+			data: original,
+			get_pixels: () => this.get_pixels_below(find_layer()),
+			//shows data on canvas, not undoable
+			on_preview: function (data) {
+				var target = find_layer();
+				if (target != null) {
+					target.data = data;
+					config.need_render = true;
 				}
-				if (kind == 'curves') {
-					curve_editor = new Curve_editor(popup.el.querySelector('#adjustment_curve'),
-						popup.el.querySelector('#adjustment_info'), {
-							get_channel: () => channel,
-							get_data: () => data,
-							draw_histogram: (ctx) => _this.draw_histogram_bars(ctx, histogram, channel, 256, 256),
-							on_change: preview,
-						});
-				}
-				popup.el.querySelector('#adjustment_reset').addEventListener('click', () => {
-					data = get_default_data(kind);
-					_this.set_inputs(get_values());
-					preview();
-					draw();
-				});
-				draw();
 			},
-			on_change: function (params) {
-				if (params.channel != undefined && CHANNEL_TITLES[params.channel] != channel) {
-					//other channel selected: show its values
-					channel = CHANNEL_TITLES[params.channel];
-					if (kind == 'levels') {
-						_this.set_inputs(get_values());
-					}
-					draw();
-					return;
-				}
-				var values = get_values();
-				for (var name in values) {
-					if (params[name] !== undefined) {
-						values[name] = params[name];
-					}
-				}
-				preview();
-			},
-			on_finish: function () {
+			on_finish: function (data) {
 				if (restore() == null || JSON.stringify(original) == JSON.stringify(data)) {
 					return;
 				}
@@ -245,10 +181,112 @@ class Layer_adjustment_class {
 					State.do_action(new app.Actions.Delete_layer_action(layer_id));
 				}
 			},
+			//replaced by other dialog
+			on_abort: restore,
+		});
+	}
+
+	/**
+	 * Opens dialog with values of adjustment. Also used for changing pixels directly (modules/image/adjust.js).
+	 *
+	 * @param {object} options
+	 * @param {object} options.data adjustment data, not changed
+	 * @param {function} options.get_pixels returns RGBA array of colors that are adjusted, for histogram. Can be a
+	 *     smaller image.
+	 * @param {function} options.on_preview called with new data object after each change
+	 * @param {function} options.on_finish called with new data object
+	 * @param {function} options.on_cancel
+	 * @param {function} options.on_abort dialog was closed without Ok or Cancel
+	 */
+	open_dialog(options) {
+		var _this = this;
+		var kind = options.data.kind;
+		var finished = false;
+		//changed copy, channels are edited separately
+		var data = JSON.parse(JSON.stringify(options.data));
+		var channel = 'rgb';
+		var histogram = null;
+		var curve_editor = null;
+
+		//new object each time: it is used to detect changes
+		var get_result = () => JSON.parse(JSON.stringify(data));
+		//object that has values of sliders
+		var get_values = () => kind == 'levels' ? data[channel] : data;
+		var draw = () => {
+			if (kind == 'levels') {
+				histogram.draw_canvas(document.getElementById('adjustment_histogram'), channel);
+			}
+			else if (kind == 'curves') {
+				curve_editor.draw();
+			}
+		};
+		var changed = () => {
+			if (histogram != null) {
+				histogram.update(data);
+			}
+			options.on_preview(get_result());
+			draw();
+		};
+
+		var params = this.get_params(kind, get_values());
+		params.push({ title: '', html: '<button type="button" class="button trn" id="adjustment_reset">Reset</button>' });
+
+		var settings = {
+			title: TITLES[kind],
+			className: 'side_panel',
+			overlay: false,
+			live: true,
+			params: params,
+			on_load: function (params, popup) {
+				if (kind == 'levels' || kind == 'curves') {
+					histogram = new Live_histogram(options.get_pixels());
+					histogram.update(data);
+				}
+				if (kind == 'curves') {
+					curve_editor = new Curve_editor(popup.el.querySelector('#adjustment_curve'),
+						popup.el.querySelector('#adjustment_info'), {
+							get_channel: () => channel,
+							get_data: () => data,
+							draw_histogram: (ctx) => histogram.draw(ctx, channel, 256, 256),
+							on_change: changed,
+						});
+				}
+				popup.el.querySelector('#adjustment_reset').addEventListener('click', () => {
+					data = get_default_data(kind);
+					_this.set_inputs(get_values());
+					changed();
+				});
+				draw();
+			},
+			on_change: function (params) {
+				if (params.channel != undefined && CHANNEL_TITLES[params.channel] != channel) {
+					//other channel selected: show its values
+					channel = CHANNEL_TITLES[params.channel];
+					if (kind == 'levels') {
+						_this.set_inputs(get_values());
+					}
+					draw();
+					return;
+				}
+				var values = get_values();
+				for (var name in values) {
+					if (params[name] !== undefined) {
+						values[name] = params[name];
+					}
+				}
+				changed();
+			},
+			on_finish: function () {
+				finished = true;
+				options.on_finish(get_result());
+			},
+			on_cancel: function () {
+				finished = true;
+				options.on_cancel();
+			},
 			on_close: function () {
 				if (!finished) {
-					//replaced by other dialog
-					restore();
+					options.on_abort();
 				}
 			},
 		};
@@ -336,12 +374,12 @@ class Layer_adjustment_class {
 	}
 
 	/**
-	 * counts colors that adjustment layer changes: layers below it
+	 * returns colors that adjustment layer changes: layers below it, in smaller size
 	 *
 	 * @param {object} layer
-	 * @returns {object} channel => 256 values 0-1
+	 * @returns {Uint8ClampedArray} RGBA
 	 */
-	get_histogram(layer) {
+	get_pixels_below(layer) {
 		var below = this.Base_layers.get_layers_below(layer);
 		if (layer.composition === 'source-atop') {
 			//only layer it is clipped to
@@ -359,41 +397,54 @@ class Layer_adjustment_class {
 		var ctx = canvas.getContext('2d');
 		ctx.scale(scale, scale);
 		this.Base_layers.render_objects(ctx, null, below, () => ctx.save());
-		var pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-
-		var result = {};
-		for (let key of CHANNELS) {
-			result[key] = new Float32Array(256);
-		}
-		for (var i = 0; i < pixels.length; i += 4) {
-			if (pixels[i + 3] == 0) {
-				continue;
-			}
-			result.red[pixels[i]]++;
-			result.green[pixels[i + 1]]++;
-			result.blue[pixels[i + 2]]++;
-			result.rgb[Math.round(pixels[i] * 0.3 + pixels[i + 1] * 0.59 + pixels[i + 2] * 0.11)]++;
-		}
-		for (let key of CHANNELS) {
-			//square root: single big peak (e.g. background) does not hide everything else
-			var max = Math.sqrt(Math.max(1, ...result[key]));
-			result[key] = result[key].map((value) => Math.sqrt(value) / max);
-		}
-		return result;
+		return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
 	}
 
-	draw_histogram(canvas, histogram, channel) {
+}
+
+/**
+ * Histogram that follows changes of adjustment: colors before adjustment are drawn light, result over them.
+ */
+class Live_histogram {
+
+	/**
+	 * @param {Uint8ClampedArray} pixels RGBA
+	 */
+	constructor(pixels) {
+		this.pixels = pixels;
+		this.before = count_histogram(pixels);
+		this.after = this.before;
+	}
+
+	/**
+	 * counts colors after adjustment
+	 *
+	 * @param {object} data
+	 */
+	update(data) {
+		var program = compile_adjustment(data);
+		this.after = program == null ? this.before : count_histogram(this.pixels, program.lut);
+	}
+
+	draw_canvas(canvas, channel) {
 		var ctx = canvas.getContext('2d');
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		this.draw_histogram_bars(ctx, histogram, channel, canvas.width, canvas.height);
+		this.draw(ctx, channel, canvas.width, canvas.height);
 	}
 
-	draw_histogram_bars(ctx, histogram, channel, width, height) {
+	draw(ctx, channel, width, height) {
+		//square root: single big peak (e.g. background) does not hide everything else. Same scale for both.
+		var max = Math.sqrt(Math.max(1, ...this.before[channel]));
+		ctx.save();
 		ctx.fillStyle = CHANNEL_COLORS[channel];
-		for (var i = 0; i < 256; i++) {
-			var value = histogram[channel][i] * height;
-			ctx.fillRect(i * width / 256, height - value, width / 256, value);
+		for (var [counts, alpha] of [[this.before, 0.2], [this.after, 0.5]]) {
+			ctx.globalAlpha = alpha;
+			for (var i = 0; i < 256; i++) {
+				var value = Math.min(1, Math.sqrt(counts[channel][i]) / max) * height;
+				ctx.fillRect(i * width / 256, height - value, width / 256, value);
+			}
 		}
+		ctx.restore();
 	}
 
 }
@@ -513,9 +564,7 @@ class Curve_editor {
 		ctx.clearRect(0, 0, CURVE_SIZE, CURVE_SIZE);
 		ctx.translate(CURVE_PADDING, CURVE_PADDING);
 
-		ctx.globalAlpha = 0.25;
 		this.options.draw_histogram(ctx);
-		ctx.globalAlpha = 1;
 
 		//grid and diagonal
 		ctx.strokeStyle = '#c0c0c0';

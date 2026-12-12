@@ -522,6 +522,32 @@ config.TOOLS = [
 		},
 	},
 	{
+		name: 'heal',
+		title: 'Healing Brush Tool',
+		attributes: {
+			size: 30,
+			source: {
+				value: 'Automatic',
+				values: ['Automatic', 'Sampled'],
+			},
+		},
+	},
+	{
+		name: 'transform',
+		title: 'Free Transform',
+		on_activate: 'on_activate',
+		on_update: 'on_params_update',
+		on_leave: 'on_leave',
+		attributes: {
+			mode: {
+				value: 'Free',
+				values: ['Free', 'Distort', 'Perspective', 'Warp'],
+			},
+			apply: true,
+			reset: true,
+		},
+	},
+	{
 		name: 'crop',
 		on_update: 'on_params_update',
 		on_leave: 'on_leave',
@@ -540,6 +566,48 @@ config.TOOLS = [
 		name: 'sharpen',
 		attributes: {
 			size: 30,
+		},
+	},
+	{
+		name: 'smudge',
+		title: 'Smudge Tool',
+		attributes: {
+			size: 30,
+			hardness: {
+				value: 50,
+				min: 0,
+				max: 100,
+			},
+			strength: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
+		},
+	},
+	{
+		name: 'dodge_burn',
+		title: 'Dodge/Burn Tool',
+		attributes: {
+			size: 50,
+			hardness: {
+				value: 0,
+				min: 0,
+				max: 100,
+			},
+			mode: {
+				value: 'Dodge',
+				values: ['Dodge', 'Burn'],
+			},
+			range: {
+				value: 'Midtones',
+				values: ['Shadows', 'Midtones', 'Highlights'],
+			},
+			exposure: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
 		},
 	},
 	{

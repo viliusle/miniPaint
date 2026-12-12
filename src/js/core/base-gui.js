@@ -166,7 +166,7 @@ class Base_gui_class {
 		var _this = this;
 
 		//menu events
-		this.GUI_menu.on('select_target', (target, object) => {
+		this.GUI_menu.on('select_target', async (target, object) => {
 			var parts = target.split('.');
 			var module = parts[0];
 			var function_name = parts[1];
@@ -180,6 +180,12 @@ class Base_gui_class {
 			if (this.modules[module][function_name] == undefined) {
 				alertify.error('Module function not found. ' + module + '.' + function_name);
 				return;
+			}
+			//active tool can have changes that are not applied yet (free transform)
+			var tool = this.GUI_tools.tools_modules[config.TOOL.name];
+			var pending = tool && tool.object.finish_changes ? tool.object.finish_changes() : null;
+			if (pending != null) {
+				await pending;
 			}
 			this.modules[module][function_name](param);
 		});

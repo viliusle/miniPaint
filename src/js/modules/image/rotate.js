@@ -31,7 +31,7 @@ class Image_rotate_class {
 			if (this.Helper.is_input(event.target))
 				return;
 
-			if (code == 76) {
+			if (code == 76 && event.ctrlKey != true && event.metaKey != true) {
 				//L - rotate left
 				this.left();
 				event.preventDefault();

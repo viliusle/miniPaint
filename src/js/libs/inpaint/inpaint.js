@@ -42,6 +42,29 @@ function get_worker() {
 }
 
 /**
+ * runs task in worker
+ *
+ * @param {object} message see inpaint-worker.js, its arrays are transferred (can not be used later)
+ * @param {function} [on_progress]
+ * @returns {Promise<Uint8ClampedArray>}
+ */
+function run_worker(message, on_progress) {
+	return new Promise(function (resolve, reject) {
+		var id = ++request_id;
+		requests[id] = {resolve: resolve, reject: reject, on_progress: on_progress};
+		var buffers = [message.data, message.mask, message.source].filter(Boolean).map((array) => array.buffer);
+		get_worker().postMessage(Object.assign({id: id}, message), buffers);
+	});
+}
+
+/**
+ * area around the hole that is used as sample source
+ */
+function get_margin(bounds) {
+	return Math.max(48, Math.round(Math.max(bounds.width, bounds.height) * 1.5));
+}
+
+/**
  * returns bounding box of non transparent mask pixels, or null if mask is empty
  */
 function get_mask_bounds(mask_data, width, height) {
@@ -78,7 +101,7 @@ export function inpaint_canvas(source_canvas, mask_canvas, on_progress) {
 		return Promise.resolve(null);
 
 	//area around hole that is used as sample source
-	var margin = Math.max(48, Math.round(Math.max(bounds.width, bounds.height) * 1.5));
+	var margin = get_margin(bounds);
 	var crop_x = Math.max(0, bounds.x - margin);
 	var crop_y = Math.max(0, bounds.y - margin);
 	var crop_w = Math.min(width, bounds.x + bounds.width + margin) - crop_x;
@@ -92,17 +115,12 @@ export function inpaint_canvas(source_canvas, mask_canvas, on_progress) {
 		}
 	}
 
-	return new Promise(function (resolve, reject) {
-		var id = ++request_id;
-		requests[id] = {resolve: resolve, reject: reject, on_progress: on_progress};
-		get_worker().postMessage({
-			id: id,
-			data: image_data.data,
-			mask: mask,
-			width: crop_w,
-			height: crop_h,
-		}, [image_data.data.buffer, mask.buffer]);
-	}).then(function (data) {
+	return run_worker({
+		data: image_data.data,
+		mask: mask,
+		width: crop_w,
+		height: crop_h,
+	}, on_progress).then(function (data) {
 		var canvas = document.createElement('canvas');
 		canvas.width = width;
 		canvas.height = height;
@@ -111,4 +129,56 @@ export function inpaint_canvas(source_canvas, mask_canvas, on_progress) {
 		ctx.putImageData(new ImageData(data, crop_w, crop_h), crop_x, crop_y);
 		return canvas;
 	});
+}
+
+/**
+ * Heals painted area of image: texture from other place, colors and light of surroundings, see heal-core.js.
+ *
+ * @param {CanvasImageSource} source image, not changed
+ * @param {HTMLCanvasElement} mask_canvas same size as image, pixels with alpha above 0 are healed
+ * @param {{x: int, y: int, width: int, height: int}} bounds area that contains whole mask, inside of image
+ * @param {{x: int, y: int}|null} offset texture is copied from this distance, null: found automatically
+ * @param {function} [on_progress] called with value 0..1
+ * @returns {Promise<HTMLCanvasElement>} new canvas, different from image only inside bounds
+ */
+export async function heal_canvas(source, mask_canvas, bounds, offset, on_progress) {
+	var image_width = mask_canvas.width;
+	var image_height = mask_canvas.height;
+	var margin = offset == null ? get_margin(bounds) : 1;
+	var x = Math.max(0, bounds.x - margin);
+	var y = Math.max(0, bounds.y - margin);
+	var width = Math.min(image_width, bounds.x + bounds.width + margin) - x;
+	var height = Math.min(image_height, bounds.y + bounds.height + margin) - y;
+
+	//pixels of area, from other position of image
+	var read = function (image, left, top) {
+		var canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		var ctx = canvas.getContext('2d', {willReadFrequently: true});
+		ctx.drawImage(image, -left, -top);
+		return ctx.getImageData(0, 0, width, height).data;
+	};
+	var mask_data = read(mask_canvas, x, y);
+	var mask = new Uint8Array(width * height);
+	for (var i = 0; i < mask.length; i++) {
+		mask[i] = mask_data[i * 4 + 3] > 0 ? 1 : 0;
+	}
+
+	var data = await run_worker({
+		heal: true,
+		data: read(source, x, y),
+		mask: mask,
+		source: offset == null ? null : read(source, x + offset.x, y + offset.y),
+		width: width,
+		height: height,
+	}, on_progress);
+
+	var canvas = document.createElement('canvas');
+	canvas.width = image_width;
+	canvas.height = image_height;
+	var ctx = canvas.getContext('2d');
+	ctx.drawImage(source, 0, 0);
+	ctx.putImageData(new ImageData(data, width, height), x, y, bounds.x - x, bounds.y - y, bounds.width, bounds.height);
+	return canvas;
 }

@@ -239,6 +239,40 @@ export function compile_adjustment(data) {
 	return { lut: lut, hsl: hsl, preserve_luminosity: preserve_luminosity };
 }
 
+/**
+ * counts pixels by color value. Transparent pixels are skipped.
+ *
+ * @param {Uint8ClampedArray} pixels RGBA
+ * @param {Uint8Array} [lut] from compile_adjustment(): count colors after adjustment (only for kinds that need nothing
+ *     more than lookup table: levels, curves, exposure)
+ * @returns {{rgb: Float64Array, red: Float64Array, green: Float64Array, blue: Float64Array}} 256 counts, rgb = luminosity
+ */
+export function count_histogram(pixels, lut) {
+	var result = {};
+	for (let channel of CHANNELS) {
+		result[channel] = new Float64Array(256);
+	}
+	var { rgb, red, green, blue } = result;
+	for (var i = 0; i < pixels.length; i += 4) {
+		if (pixels[i + 3] == 0) {
+			continue;
+		}
+		var r = pixels[i];
+		var g = pixels[i + 1];
+		var b = pixels[i + 2];
+		if (lut) {
+			r = lut[r * 4];
+			g = lut[g * 4 + 1];
+			b = lut[b * 4 + 2];
+		}
+		red[r]++;
+		green[g]++;
+		blue[b]++;
+		rgb[Math.round(r * 0.3 + g * 0.59 + b * 0.11)]++;
+	}
+	return result;
+}
+
 //color functions, all colors are arrays of 3 values 0-1. Same functions are in shader.
 
 function luminosity(c) {

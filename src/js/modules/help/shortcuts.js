@@ -21,6 +21,8 @@ class Help_shortcuts_class {
 				{title: "I", value: 'Information'},
 				{title: "N", value: 'New layer'},
 				{title: "O", value: 'Open'},
+				{title: "Ctrl + L", value: 'Levels'},
+				{title: "Ctrl + M", value: 'Curves'},
 				{title: "CTRL + V", value: 'Paste'},
 				{title: "F10", value: 'Quick Load'},
 				{title: "F9", value: 'Quick Save'},
