@@ -2,6 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
+import { apply_effect_to_layer, whole_place } from './../../libs/filters/effect-area.js';
 import ImageFilters from './../../libs/imagefilters.js';
 import glfx from './../../libs/glfx.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
@@ -65,20 +66,28 @@ class Effects_tiltShift_class {
 	}
 
 	save(params) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		this.change(canvas, params);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Tilt Shift' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_effect_to_layer((canvas, place) => {
+			this.change(canvas, params, place);
+			return canvas;
+		},
+			{ description: 'Tilt Shift', margin: (area, size) => this.get_source_rect(area, size, params) });
 	}
 
-	change(canvas, params) {
+	/**
+	 * returns rectangle of pixels needed for area: blur in 2 perpendicular directions and sharpen
+	 */
+	get_source_rect(area, size, params) {
+		var margin = Math.ceil(size.height * parseInt(params.param1) / 100 * Math.SQRT2) + 3;
+		return {
+			x: area.x - margin,
+			y: area.y - margin,
+			width: area.width + margin * 2,
+			height: area.height + margin * 2,
+		};
+	}
+
+	change(canvas, params, place = whole_place(canvas)) {
 		if (this.fx_filter == false) {
 			//init glfx lib
 			this.fx_filter = glfx.canvas();
@@ -94,12 +103,12 @@ class Effects_tiltShift_class {
 		var param8 = parseInt(params.param8);
 
 		//convert % to px
-		param1 = canvas.height * param1 / 100;
-		param2 = canvas.height * param2 / 100;
-		param3 = canvas.width * param3 / 100;
-		param4 = canvas.height * param4 / 100;
-		param5 = canvas.width * param5 / 100;
-		param6 = canvas.height * param6 / 100;
+		param1 = place.height * param1 / 100;
+		param2 = place.height * param2 / 100;
+		param3 = place.width * param3 / 100 - place.x;
+		param4 = place.height * param4 / 100 - place.y;
+		param5 = place.width * param5 / 100 - place.x;
+		param6 = place.height * param6 / 100 - place.y;
 
 		var ctx = canvas.getContext("2d");
 

@@ -2,9 +2,13 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
+import { apply_effect_to_layer, whole_place } from './../../libs/filters/effect-area.js';
 import ImageFilters from './../../libs/imagefilters.js';
 import glfx from './../../libs/glfx.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+
+//edge 1, denoise 2 passes of 9 x 9 pixels
+const EFFECT_RADIUS = 9;
 
 class Effects_blueprint_class {
 
@@ -21,22 +25,12 @@ class Effects_blueprint_class {
 			return;
 		}
 
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var data = this.change(canvas, canvas.width, canvas.height);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Blueprint' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_effect_to_layer((canvas, place) => this.change(canvas, canvas.width, canvas.height, place),
+			{ description: 'Blueprint', margin: EFFECT_RADIUS });
 	}
 
-	change(canvas, width, height) {
+	change(canvas, width, height, place = whole_place(canvas)) {
 		if (this.fx_filter == false) {
 			//init glfx lib
 			this.fx_filter = glfx.canvas();
@@ -74,7 +68,9 @@ class Effects_blueprint_class {
 		ctx2.filter = 'none';
 
 		//draw lines
-		this.draw_grid(ctx2, 20);
+		ctx2.translate(-place.x, -place.y);
+		this.draw_grid(ctx2, 20, place.width, place.height);
+		ctx2.setTransform(1, 0, 0, 1, 0, 0);
 		
 		return canvas2;
 	}
@@ -84,13 +80,13 @@ class Effects_blueprint_class {
 	 * 
 	 * @param {CanvasContext} ctx
 	 * @param {Int} size
+	 * @param {Int} width size of whole layer
+	 * @param {Int} height
 	 */
-	draw_grid(ctx, size) {
+	draw_grid(ctx, size, width, height) {
 		if (this.grid == false)
 			return;
 
-		var width = config.WIDTH;
-		var height = config.HEIGHT;
 		var color_main = 'rgba(255, 255, 255, 0.5)';
 		var color_small = 'rgba(255, 255, 255, 0.1)';
 

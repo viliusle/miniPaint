@@ -26,6 +26,11 @@ class Effects_blur_class extends Effects_common_class {
 		this.show_dialog('blur', params, filter_id);
 	}
 
+	get_margin(params) {
+		//value is standard deviation
+		return Math.ceil(params.value * 3) + 2;
+	}
+
 	convert_value(value, params, type) {
 
 		//adapt size to real canvas dimensions

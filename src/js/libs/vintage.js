@@ -40,8 +40,11 @@ class Vintage_class {
 	 * 
 	 * @param {canvas} canvas
 	 * @param {int} level 0-100
+	 * @param {object} [place] if canvas is part of image: {x, y, width, height}, x, y is position of canvas in image,
+	 *     width, height is size of whole image
 	 */
-	apply_all(canvas, level) {
+	apply_all(canvas, level, place) {
+		place = place || { x: 0, y: 0, width: canvas.width, height: canvas.height };
 		//adjust from scale [0-100] to our scale.
 		var red_offset = level * 1;	//[0, 100]
 		var contrast = level / 2; //[0, 50]
@@ -58,12 +61,12 @@ class Vintage_class {
 		this.adjust_color(canvas, red_offset);
 		this.lower_contrast(canvas, contrast);
 		//this.blur(canvas, blur);
-		this.light_leak(canvas, light_leak);
+		this.light_leak(canvas, light_leak, place);
 		this.chemicals(canvas, de_saturation);
-		this.exposure(canvas, exposure);
+		this.exposure(canvas, exposure, place);
 		this.grains(canvas, grains);
 		this.grains_big(canvas, big_grains);
-		this.optics(canvas, vignette_size, vignette_amount);
+		this.optics(canvas, vignette_size, vignette_amount, place);
 		this.dusts(canvas, dust_level);
 	}
 
@@ -119,14 +122,14 @@ class Vintage_class {
 	}
 
 	//creating transparent #ffa500 radial gradients
-	light_leak(canvas, level) {	//level = [0, 150], default 90
+	light_leak(canvas, level, place) {	//level = [0, 150], default 90
 		var context = canvas.getContext("2d");
 		var W = canvas.width;
 		var H = canvas.height;
 
-		var click_x = this.lightLeakX;
-		var click_y = this.lightLeakY;
-		var distance = Math.min(W, H) * 0.6;
+		var click_x = this.lightLeakX - place.x;
+		var click_y = this.lightLeakY - place.y;
+		var distance = Math.min(place.width, place.height) * 0.6;
 		var radgrad = context.createRadialGradient(
 			click_x, click_y, distance * level / 255,
 			click_x, click_y, distance);
@@ -149,13 +152,14 @@ class Vintage_class {
 	}
 
 	//creating transparent vertical black-to-white gradients
-	exposure(canvas, level) {		//level = [0, 150], default 80
+	exposure(canvas, level, place) {		//level = [0, 150], default 80
 		var context = canvas.getContext("2d");
 		var W = canvas.width;
 		var H = canvas.height;
 
+		context.beginPath();
 		context.rect(0, 0, W, H);
-		var grd = context.createLinearGradient(0, 0, 0, H);
+		var grd = context.createLinearGradient(0, -place.y, 0, place.height - place.y);
 		if (this.exposure_rand < 5) {
 			//dark at top
 			grd.addColorStop(0, "rgba(0, 0, 0, " + level / 255 + ")");
@@ -228,7 +232,7 @@ class Vintage_class {
 	}
 
 	//adding vignette effect - blurred dark borders
-	optics(canvas, param1, param2) {	//param1 [0, 0.5], param2 [0, 0.7], default 0.3, 0.5
+	optics(canvas, param1, param2, place) {	//param1 [0, 0.5], param2 [0, 0.7], default 0.3, 0.5
 		var context = canvas.getContext("2d");
 		var W = canvas.width;
 		var H = canvas.height;
@@ -239,7 +243,7 @@ class Vintage_class {
 		}
 
 		var texture = this.fx_filter.texture(context.getImageData(0, 0, W, H));
-		this.fx_filter.draw(texture).vignette(param1, param2).update();
+		this.fx_filter.draw(texture).vignette(param1, param2, place).update();
 		context.drawImage(this.fx_filter, 0, 0);
 	}
 

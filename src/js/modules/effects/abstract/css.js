@@ -2,6 +2,7 @@ import app from './../../../app.js';
 import config from './../../../config.js';
 import Dialog_class from './../../../libs/popup.js';
 import Base_layers_class from './../../../core/base-layers.js';
+import { apply_effect_to_layer } from './../../../libs/filters/effect-area.js';
 import Helper_class from './../../../libs/helpers.js';
 import alertify from './../../../../../node_modules/alertifyjs/build/alertify.min.js';
 
@@ -66,21 +67,28 @@ class Effects_common_class {
 	}
 
 	/**
-	 * applies filter to active image layer pixels (Update_layer_image_action applies them through selection)
+	 * applies filter to selected pixels (or all, if nothing is selected) of active image layer
 	 */
 	apply_to_pixels(params, type) {
 		var layer = config.layer;
-		var canvas = document.createElement('canvas');
-		canvas.width = layer.width_original || layer.width;
-		canvas.height = layer.height_original || layer.height;
-		var ctx = canvas.getContext('2d');
-		var filter = { name: type, params: params };
-		this.render_pre(ctx, filter, layer);
-		ctx.drawImage(app.Layers.get_pixel_source(layer), 0, 0);
-		this.render_post(ctx, filter, layer);
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { description: this.get_title(type) })
-		);
+		return apply_effect_to_layer((source) => {
+			var canvas = document.createElement('canvas');
+			canvas.width = source.width;
+			canvas.height = source.height;
+			var ctx = canvas.getContext('2d');
+			var filter = { name: type, params: params };
+			this.render_pre(ctx, filter, layer);
+			ctx.drawImage(source, 0, 0);
+			this.render_post(ctx, filter, layer);
+			return canvas;
+		}, { description: this.get_title(type), margin: this.get_margin(params) });
+	}
+
+	/**
+	 * returns how far filter reads neighbour pixels
+	 */
+	get_margin(params) {
+		return 0;
 	}
 
 	preview(params, type) {

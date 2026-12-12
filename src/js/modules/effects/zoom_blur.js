@@ -2,6 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
+import { apply_effect_to_layer, whole_place } from './../../libs/filters/effect-area.js';
 import glfx from './../../libs/glfx.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
@@ -50,22 +51,29 @@ class Effects_zoomBlur_class {
 	}
 
 	save(params) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var data = this.change(canvas, params);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Zoom Blur' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_effect_to_layer((canvas, place) => this.change(canvas, params, place),
+			{ description: 'Zoom Blur', margin: (area) => this.get_source_rect(area, params) });
 	}
 
-	change(canvas, params) {
+	/**
+	 * returns rectangle of pixels needed for area: pixels are read from each point towards center
+	 */
+	get_source_rect(area, params) {
+		var strength = Math.min(1, parseFloat(params.param1) * 1.03);
+		function add_center(start, size, center) {
+			var end = start + size;
+			return [
+				Math.min(start, start + (center - start) * strength) - 2,
+				Math.max(end, end + (center - end) * strength) + 2,
+			];
+		}
+		var [left, right] = add_center(area.x, area.width, parseInt(params.param2));
+		var [top, bottom] = add_center(area.y, area.height, parseInt(params.param3));
+		return { x: left, y: top, width: right - left, height: bottom - top };
+	}
+
+	change(canvas, params, place = whole_place(canvas)) {
 		if (this.fx_filter == false) {
 			//init glfx lib
 			this.fx_filter = glfx.canvas();
@@ -76,7 +84,7 @@ class Effects_zoomBlur_class {
 		var param3 = parseInt(params.param3);
 
 		var texture = this.fx_filter.texture(canvas);
-		this.fx_filter.draw(texture).zoomBlur(param2, param3, param1).update();	//effect
+		this.fx_filter.draw(texture).zoomBlur(param2 - place.x, param3 - place.y, param1).update();	//effect
 
 		return this.fx_filter;
 	}

@@ -2,6 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
+import { apply_effect_to_layer, whole_place } from './../../libs/filters/effect-area.js';
 import glfx from './../../libs/glfx.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
@@ -41,22 +42,12 @@ class Effects_dotScreen_class {
 	}
 
 	save(params) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var data = this.change(canvas, params);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Dot Screen' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_effect_to_layer((canvas, place) => this.change(canvas, params, place),
+			{ description: 'Dot Screen' });
 	}
 
-	change(canvas, params) {
+	change(canvas, params, place = whole_place(canvas)) {
 		if (this.fx_filter == false) {
 			//init glfx lib
 			this.fx_filter = glfx.canvas();
@@ -65,7 +56,7 @@ class Effects_dotScreen_class {
 		var size = parseFloat(params.size);
 
 		var texture = this.fx_filter.texture(canvas);
-		this.fx_filter.draw(texture).dotScreen(Math.round(canvas.width / 2), Math.round(canvas.height / 2), 0, size).update();
+		this.fx_filter.draw(texture).dotScreen(Math.round(place.width / 2) - place.x, Math.round(place.height / 2) - place.y, 0, size).update();
 
 		return this.fx_filter;
 	}

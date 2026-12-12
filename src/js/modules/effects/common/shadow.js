@@ -32,6 +32,11 @@ class Effects_brightness_class extends Effects_common_class {
 		this.show_dialog('shadow', params, filter_id);
 	}
 
+	get_margin(params) {
+		//value is standard deviation of blur
+		return Math.ceil(Math.max(Math.abs(params.x), Math.abs(params.y)) + params.value * 3) + 2;
+	}
+
 	convert_value(value, params, type) {
 		var system_value = value;
 

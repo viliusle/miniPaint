@@ -18,15 +18,19 @@ const EFFECTS = {
 	'effects/solarize': ['solarize', null],
 };
 
-//with selection only selected rows are computed in workers, result inside selection must be the same
-const SELECTION = { x: 30, y: 150, width: 120, height: 70 };
+//with selection only selected part is computed in workers, result inside selection must be the same.
+//Not smaller: Chrome unpremultiplies small reads (getImageData, < ~4000 pixels) of semi transparent pixels differently by 1
+//level, so strips must have at least 16 rows x 420 pixels.
+const SELECTION = { x: 30, y: 150, width: 420, height: 64 };
+//can not be split, so it starts at corner of selection
+const STARTS_AT_SELECTION = ['effects/dither'];
 
 for (const [module_name, [method, params]] of Object.entries(EFFECTS))
 for (const selection of [null, SELECTION]) {
 	test(module_name + ' in workers equals main thread' + (selection ? ', with selection' : ''), async ({ page }) => {
 		const report = await h.open_app(page);
-		const result = await page.evaluate(async ({ module_name, method, params, selection }) => {
-			var width = 257, height = 331;
+		const result = await page.evaluate(async ({ module_name, method, params, selection, starts_at_selection }) => {
+			var width = 557, height = 331;
 
 			//noisy image with gradients and partly transparent pixels
 			var canvas = document.createElement('canvas');
@@ -66,7 +70,25 @@ for (const selection of [null, SELECTION]) {
 			var source = window.Layers.convert_layer_to_canvas(layer.id, true);
 			var source_data = source.getContext('2d').getImageData(0, 0, width, height);
 			var original = read_back(source_data);
-			var expected = read_back(module.change(source_data, params));
+			var expected;
+			if (selection && starts_at_selection) {
+				//read like the effect does: from canvas of selection size
+				var part_canvas = document.createElement('canvas');
+				part_canvas.width = selection.width;
+				part_canvas.height = selection.height;
+				var part_ctx = part_canvas.getContext('2d', { willReadFrequently: true });
+				part_ctx.drawImage(source, -selection.x, -selection.y);
+				var part = part_ctx.getImageData(0, 0, selection.width, selection.height);
+				part = module.change(part, params);
+				for (var y = 0; y < part.height; y++) {
+					source_data.data.set(part.data.subarray(y * part.width * 4, (y + 1) * part.width * 4),
+						((selection.y + y) * width + selection.x) * 4);
+				}
+				expected = read_back(source_data);
+			}
+			else {
+				expected = read_back(module.change(source_data, params));
+			}
 			if (selection) {
 				//outside of selection: original pixels
 				for (var y = 0; y < height; y++) {
@@ -99,7 +121,7 @@ for (const selection of [null, SELECTION]) {
 				background_tasks: window.AppConfig.background_tasks,
 				cores: navigator.hardwareConcurrency,
 			};
-		}, { module_name, method, params, selection });
+		}, { module_name, method, params, selection, starts_at_selection: STARTS_AT_SELECTION.includes(module_name) });
 
 		expect(result.cores, 'test needs more than 1 core to split image into strips').toBeGreaterThan(1);
 		expect(result.differences, 'different bytes, first at row ' + result.first_row).toBe(0);

@@ -10,6 +10,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import ImageFilters from './../imagefilters.js';
 import { create_canvas } from './../layer-image.js';
+import { clip_rect, get_effect_area, save_effect_area } from './effect-area.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 const MAX_WORKERS = 8;
@@ -19,6 +20,7 @@ const PROGRESS_MESSAGE_DELAY = 400; //ms
 /**
  * how ImageFilters functions can be split into strips. Functions not listed here run as one piece.
  * overlap(args) - rows above and below strip needed to compute strip pixels exactly
+ * overlap_x(args) - same for columns, if different
  * align(args) - strip top must be multiple of this (e.g. mosaic blocks)
  */
 const STRIP_RULES = {
@@ -30,7 +32,7 @@ const STRIP_RULES = {
 	Oil: { overlap: (args) => args[0] },
 	Mosaic: { overlap: () => 0, align: (args) => args[0] },
 	//each pass blurs vertically by vRadius
-	BoxBlur: { overlap: (args) => args[1] * args[2] },
+	BoxBlur: { overlap: (args) => args[1] * args[2], overlap_x: (args) => args[0] * args[2] },
 	//Dither: error diffusion depends on all previous pixels, can not be split
 };
 
@@ -182,6 +184,34 @@ export function plan_strips(name, args, width, height, max_strips, range) {
 }
 
 /**
+ * returns part of image that filter must read, so pixels of area are computed the same as from whole image.
+ * Filters that can not be split get only area itself: e.g. dithering starts at corner of area.
+ *
+ * @param {string} name ImageFilters function name
+ * @param {Array} args
+ * @param {object} area {x, y, width, height}
+ * @param {int} width image size
+ * @param {int} height
+ * @returns {object} {x, y, width, height}
+ */
+export function get_filter_source_rect(name, args, area, width, height) {
+	var whole = { x: 0, y: 0, width: width, height: height };
+	var rule = STRIP_RULES[name];
+	if (rule == undefined)
+		return area;
+	var overlap_y = Math.ceil(rule.overlap(args));
+	var overlap_x = rule.overlap_x ? Math.ceil(rule.overlap_x(args)) : overlap_y;
+	var align = rule.align ? rule.align(args) : 1;
+	if (!(overlap_x >= 0 && overlap_y >= 0) || !(align >= 1) || Math.floor(align) != align)
+		return whole;
+	var left = Math.floor(Math.max(0, area.x - overlap_x) / align) * align;
+	var top = Math.floor(Math.max(0, area.y - overlap_y) / align) * align;
+	var right = Math.ceil((area.x + area.width + overlap_x) / align) * align;
+	var bottom = Math.ceil((area.y + area.height + overlap_y) / align) * align;
+	return clip_rect({ x: left, y: top, width: right - left, height: bottom - top }, width, height) || whole;
+}
+
+/**
  * returns bounding box of changed pixels, or null
  */
 function get_changed_rect(before, after, width, height) {
@@ -319,21 +349,24 @@ export async function run_image_filter(image_data, name, args) {
 }
 
 /**
- * copies source image to empty canvas and runs filter on it, in workers if possible. Source is copied and read
+ * copies part of source image to empty canvas and runs filter on it, in workers if possible. Source is copied and read
  * strip by strip, so main thread is not blocked for long and no full size copy of pixels is needed.
  *
- * @param {CanvasRenderingContext2D} ctx empty canvas of source size, should be CPU backed (willReadFrequently)
+ * @param {CanvasRenderingContext2D} ctx empty canvas of part size, should be CPU backed (willReadFrequently)
  * @param {HTMLCanvasElement|HTMLImageElement} source
- * @param {object} [range] {top, bottom} only these rows are needed: other rows of result may stay empty
- * @returns {Promise<object|null>} bounding box of changed pixels
+ * @param {object} part {x, y, width, height} of source
+ * @param {object} [range] {top, bottom} only these rows of part are needed: other rows of result may stay empty
+ * @returns {Promise<object|null>} bounding box of changed pixels, inside of part
  */
-async function run_canvas_filter(ctx, source, width, height, name, args, range) {
+async function run_canvas_filter(ctx, source, part, name, args, range) {
+	var width = part.width;
+	var height = part.height;
 	var copied_bottom = 0;
 	function copy_rows(top, bottom) {
 		//strips are read top to bottom, neighbours overlap: copy only new rows
 		top = Math.max(top, copied_bottom);
 		if (bottom > top) {
-			ctx.drawImage(source, 0, top, width, bottom - top, 0, top, width, bottom - top);
+			ctx.drawImage(source, part.x, part.y + top, width, bottom - top, 0, top, width, bottom - top);
 			copied_bottom = bottom;
 		}
 	}
@@ -358,7 +391,7 @@ async function run_canvas_filter(ctx, source, width, height, name, args, range) 
 		}
 	}
 	ctx.clearRect(0, 0, width, height);
-	ctx.drawImage(source, 0, 0);
+	ctx.drawImage(source, part.x, part.y, width, height, 0, 0, width, height);
 	var image_data = ctx.getImageData(0, 0, width, height);
 	var before = image_data.data.slice();
 	run_on_main_thread(image_data, name, args);
@@ -368,6 +401,7 @@ async function run_canvas_filter(ctx, source, width, height, name, args, range) 
 
 /**
  * applies ImageFilters function to image layer in workers and saves result with Update_layer_image_action.
+ * Only selected part, or whole layer if nothing is selected, is processed (see effect-area.js).
  * If layer pixels were changed while filter was running, result is dropped.
  *
  * @param {string} name ImageFilters function name
@@ -383,24 +417,21 @@ export async function apply_filter_to_layer(name, args, layer_id, description) {
 	var layer = app.Layers.get_layer(layer_id);
 	//pixels, or gray view of layer mask if mask is edited
 	var link = app.Layers.get_pixel_source(layer);
-	var target = app.Layers.is_mask_edit(layer) ? 'gray' : 'link';
 	var width = layer.width_original;
 	var height = layer.height_original;
 	if (typeof args == 'function')
 		args = args({ width: width, height: height });
 	args = args || [];
 
-	//with pixel selection only selected rows are computed (if filter can be split), rest comes from old pixels
+	//only selected part is computed
 	var mask = app.Selection.get_mask();
-	var selection = app.Selection.get_layer_selection(layer, width, height);
-	var range = null;
-	if (selection != null) {
-		if (selection.rect == null) {
-			//selection does not cover layer
-			return;
-		}
-		range = { top: selection.rect.y, bottom: selection.rect.y + selection.rect.height };
+	var area = get_effect_area(layer, width, height);
+	if (area == null) {
+		//selection does not cover layer
+		return;
 	}
+	var part = get_filter_source_rect(name, args, area, width, height);
+	var range = { top: area.y - part.y, bottom: area.y - part.y + area.height };
 
 	config.background_tasks++;
 	var message = null;
@@ -410,9 +441,9 @@ export async function apply_filter_to_layer(name, args, layer_id, description) {
 	try {
 		//like Layers.convert_layer_to_canvas(layer_id, true), but CPU backed canvas: reading and writing its
 		//pixels is much faster than with GPU canvas
-		var canvas = create_canvas(width, height);
+		var canvas = create_canvas(part.width, part.height);
 		var ctx = canvas.getContext('2d', { willReadFrequently: true });
-		var changed_rect = await run_canvas_filter(ctx, link, width, height, name, args, range);
+		var changed_rect = await run_canvas_filter(ctx, link, part, name, args, range);
 		await next_task();
 
 		layer = app.Layers.get_layer(layer_id);
@@ -420,18 +451,27 @@ export async function apply_filter_to_layer(name, args, layer_id, description) {
 			alertify.error('Layer was changed while effect was running, effect was not applied.');
 			return;
 		}
-		var selection_after = app.Selection.get_layer_selection(layer, width, height);
-		if (app.Selection.get_mask() !== mask || (selection_after && selection_after.rect
-			&& (selection_after.rect.y < range.top || selection_after.rect.y + selection_after.rect.height > range.bottom))) {
-			//not computed rows could be inside new selection (selection or layer position changed)
+		var area_after = get_effect_area(layer, width, height);
+		if (app.Selection.get_mask() !== mask || (area_after != null && (area_after.x < area.x || area_after.y < area.y
+			|| area_after.x + area_after.width > area.x + area.width
+			|| area_after.y + area_after.height > area.y + area.height))) {
+			//not computed pixels could be inside new area (selection or layer position changed)
 			alertify.error('Selection was changed while effect was running, effect was not applied.');
 			return;
 		}
 		//changed area is already known, so action does not need to compare pixels again
-		return await app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, layer_id, changed_rect || { x: 0, y: 0, width: 0, height: 0 },
-				{ target: target, description: description })
-		);
+		if (changed_rect != null) {
+			changed_rect = clip_rect({
+				x: Math.max(area.x, part.x + changed_rect.x),
+				y: Math.max(area.y, part.y + changed_rect.y),
+				width: Math.min(area.x + area.width, part.x + changed_rect.x + changed_rect.width)
+					- Math.max(area.x, part.x + changed_rect.x),
+				height: Math.min(area.y + area.height, part.y + changed_rect.y + changed_rect.height)
+					- Math.max(area.y, part.y + changed_rect.y),
+			}, width, height);
+		}
+		return await save_effect_area(layer, link, canvas, part, area,
+			changed_rect || { x: 0, y: 0, width: 0, height: 0 }, description);
 	}
 	finally {
 		config.background_tasks--;

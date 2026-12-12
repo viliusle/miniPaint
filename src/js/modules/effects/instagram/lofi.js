@@ -2,6 +2,7 @@ import app from '../../../app.js';
 import config from '../../../config.js';
 import Dialog_class from '../../../libs/popup.js';
 import Base_layers_class from '../../../core/base-layers.js';
+import { apply_effect_to_layer, whole_place } from '../../../libs/filters/effect-area.js';
 import alertify from 'alertifyjs/build/alertify.min.js';
 
 class Effects_lofi_class {
@@ -17,22 +18,12 @@ class Effects_lofi_class {
 			return;
 		}
 
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var data = this.change(canvas, canvas.width, canvas.height);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Lo-fi' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_effect_to_layer((canvas, place) => this.change(canvas, canvas.width, canvas.height, place),
+			{ description: 'Lo-fi' });
 	}
 
-	change(canvas, width, height) {
+	change(canvas, width, height, place = whole_place(canvas)) {
 
 		//create temp canvas
 		var canvas2 = document.createElement('canvas');
@@ -43,8 +34,11 @@ class Effects_lofi_class {
 
 		//merge
 		ctx2.globalCompositeOperation = "multiply";
-		var min = Math.min(width, height);
-		var gradient = ctx2.createRadialGradient(width / 2, height / 2, min * 0.7, width / 2, height / 2, min * 1.5);
+		//gradient belongs to whole layer, canvas can be part of it
+		var center_x = place.width / 2 - place.x;
+		var center_y = place.height / 2 - place.y;
+		var min = Math.min(place.width, place.height);
+		var gradient = ctx2.createRadialGradient(center_x, center_y, min * 0.7, center_x, center_y, min * 1.5);
 		gradient.addColorStop(0, "rgba(0,0,0,0)");
 		gradient.addColorStop(1, "#222222");
 		ctx2.fillStyle = gradient;

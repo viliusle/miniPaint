@@ -51,7 +51,9 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
 - **ai.spec.js** - remove background, select subject (with a tiny model made in the test, nothing is downloaded), AI upscale with the
   real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
-  (only selected rows are computed).
+  (only selected part is computed).
+- **effect-area.spec.js** - effects process only the selection: same result there as from the whole layer, other pixels
+  do not change. Without selection whole layer is changed, also outside of document.
 
 New menu items and tools are tested automatically. Tests use only the module contract
 (`window.Layers`, `window.State`, `window.AppConfig`, GUI modules, menu dispatch), so they keep working while

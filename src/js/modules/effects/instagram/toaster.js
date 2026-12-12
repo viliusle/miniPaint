@@ -2,6 +2,7 @@ import app from '../../../app.js';
 import config from '../../../config.js';
 import Dialog_class from '../../../libs/popup.js';
 import Base_layers_class from '../../../core/base-layers.js';
+import { apply_effect_to_layer, whole_place } from '../../../libs/filters/effect-area.js';
 import alertify from 'alertifyjs/build/alertify.min.js';
 
 /*
@@ -22,22 +23,12 @@ class Effects_toaster_class {
 			return;
 		}
 
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var data = this.change(canvas, canvas.width, canvas.height);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Toaster' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_effect_to_layer((canvas, place) => this.change(canvas, canvas.width, canvas.height, place),
+			{ description: 'Toaster' });
 	}
 
-	change(canvas, width, height) {
+	change(canvas, width, height, place = whole_place(canvas)) {
 
 		//create temp canvas
 		var canvas2 = document.createElement('canvas');
@@ -48,7 +39,10 @@ class Effects_toaster_class {
 
 		//merge
 		ctx2.globalCompositeOperation = "screen";
-		var gradient = ctx2.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width * 0.6);
+		//gradient belongs to whole layer, canvas can be part of it
+		var center_x = place.width / 2 - place.x;
+		var center_y = place.height / 2 - place.y;
+		var gradient = ctx2.createRadialGradient(center_x, center_y, 0, center_x, center_y, place.width * 0.6);
 		gradient.addColorStop(0, "#804e0f");
 		gradient.addColorStop(1, "#3b003b");
 		ctx2.fillStyle = gradient;

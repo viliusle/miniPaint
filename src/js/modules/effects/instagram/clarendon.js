@@ -2,6 +2,7 @@ import app from '../../../app.js';
 import config from '../../../config.js';
 import Dialog_class from '../../../libs/popup.js';
 import Base_layers_class from '../../../core/base-layers.js';
+import { apply_effect_to_layer } from '../../../libs/filters/effect-area.js';
 import alertify from 'alertifyjs/build/alertify.min.js';
 
 class Effects_clarendon_class {
@@ -18,19 +19,9 @@ class Effects_clarendon_class {
 			return;
 		}
 
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var data = this.change(canvas, canvas.width, canvas.height);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Clarendon' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_effect_to_layer((canvas) => this.change(canvas, canvas.width, canvas.height),
+			{ description: 'Clarendon' });
 	}
 
 	change(canvas, width, height) {

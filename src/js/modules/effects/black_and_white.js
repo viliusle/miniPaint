@@ -2,6 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
+import { apply_pixel_effect_to_layer, get_effect_canvas } from './../../libs/filters/effect-area.js';
 import Helper_class from './../../libs/helpers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
@@ -21,8 +22,8 @@ class Effects_backAndWhite_class {
 			return;
 		}
 
-		//create tmp canvas
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
+		//pixels that will be changed
+		var canvas = get_effect_canvas();
 		var ctx = canvas.getContext("2d");
 
 		//calc default level
@@ -56,19 +57,9 @@ class Effects_backAndWhite_class {
 	}
 
 	save(params) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		var data = this.change(img, params);
-		ctx.putImageData(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas, null, null, { description: 'Black and White' })
-		);
+		//only selected part of layer is processed, or whole layer
+		return apply_pixel_effect_to_layer((data) => this.change(data, params),
+			{ description: 'Black and White' });
 	}
 
 	change(data, params) {
