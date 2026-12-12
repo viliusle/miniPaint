@@ -5,7 +5,13 @@ To use Playwright's own Chromium instead: `npx playwright install chromium` and 
 
 ## Smoke tests: `npm test`
 
-Starts webpack dev server on port 8123 (reuses it if already running) and runs `tests/smoke/`:
+Makes a development build in `tests/smoke/.build/`, serves it on port 8123 and runs `tests/smoke/`.
+To use a server that is already running on this port (e.g. `npx webpack serve --mode development --port 8123`), set `SMOKE_REUSE=1`.
+
+Each worker (its own Chrome) needs up to 1 GB of memory, so their count (1 - 4) is chosen by memory that is free at start.
+If a run is stopped because of low memory, use `npm test -- --workers=1`.
+
+Spec files:
 
 - **menu.spec.js** - every item with `target` in `src/js/config-menu.js`: opens app with 2 test image layers,
   runs the menu target, confirms dialogs with default values, then checks:

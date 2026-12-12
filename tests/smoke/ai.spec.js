@@ -8,6 +8,9 @@ const crypto = require('crypto');
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers.js');
 
+//models need a lot of memory, so these tests run one after another, not in several workers
+test.describe.configure({ mode: 'default' });
+
 const MODEL_URL = 'https://models.test/background.onnx';
 
 /**

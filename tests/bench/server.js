@@ -1,5 +1,5 @@
 /*
- * Static server for benchmark: serves repo root, but /dist/ from production build folder given as argument.
+ * Static server for benchmark and smoke tests: serves repo root, but /dist/ from the build folder given as argument.
  * usage: node tests/bench/server.js <build_dir> <port>
  */
 const http = require('http');
@@ -38,5 +38,5 @@ http.createServer(function (request, response) {
 		response.end(data);
 	});
 }).listen(port, function () {
-	console.log('bench server: http://localhost:' + port + '/');
+	console.log('test server: http://localhost:' + port + '/');
 });

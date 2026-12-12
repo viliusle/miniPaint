@@ -19,6 +19,7 @@ PLAN.md
 PROGRESS.md
 
 
+/tests/smoke/.build/
 /tests/smoke/.results/
 /playwright-report/
 /tests/bench/.build/
