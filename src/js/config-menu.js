@@ -447,6 +447,25 @@ const menuDefinition = [
 				]
 			},
 			{
+				name: 'Group',
+				children: [
+					{
+						name: 'New Group',
+						target: 'layer/group.new'
+					},
+					{
+						name: 'Group Layer',
+						shortcut: 'Ctrl+G',
+						target: 'layer/group.group'
+					},
+					{
+						name: 'Ungroup',
+						shortcut: 'Ctrl+Shift+G',
+						target: 'layer/group.ungroup'
+					}
+				]
+			},
+			{
 				name: 'Mask',
 				children: [
 					{

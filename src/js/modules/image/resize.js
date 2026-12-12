@@ -179,6 +179,11 @@ class Image_resize_class {
 		let xratio = width / config.WIDTH;
 		let yratio = height / config.HEIGHT;
 		
+		if (this.Base_layers.is_group(layer) && params.layers == 'All') {
+			//its layers are resized
+			return [];
+		}
+
 		//adjustment layer: only position and size of its mask
 		if (this.Base_layers.is_adjustment(layer)) {
 			if (layer.mask == null) {

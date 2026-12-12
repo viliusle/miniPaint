@@ -13,6 +13,8 @@ import Layer_duplicate_class from './../../modules/layer/duplicate.js';
 import Layer_raster_class from './../../modules/layer/raster.js';
 import Layer_mask_class from './../../modules/layer/mask.js';
 import Layer_adjustment_class from './../../modules/layer/adjustment.js';
+import Layer_group_class from './../../modules/layer/group.js';
+import { get_ancestors } from './../../libs/layer-groups.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 
 var template = `
@@ -20,6 +22,7 @@ var template = `
 	<button type="button" class="layer_duplicate trn" id="layer_duplicate" title="Duplicate layer">D</button>
 	<button type="button" class="layer_raster trn" id="layer_raster" title="Convert layer to raster">R</button>
 	<button type="button" class="layer_mask_add trn" id="layer_mask_add" title="Add layer mask">M</button>
+	<button type="button" class="layer_group_add trn" id="layer_group_add" title="New group">G</button>
 
 	<button type="button" class="layers_arrow trn" title="Move layer down" id="layer_down">&darr;</button>
 	<button type="button" class="layers_arrow trn" title="Move layer up" id="layer_up">&uarr;</button>
@@ -41,6 +44,7 @@ class GUI_layers_class {
 		this.Layer_raster = new Layer_raster_class();
 		this.Layer_mask = new Layer_mask_class();
 		this.Layer_adjustment = new Layer_adjustment_class();
+		this.Layer_group = new Layer_group_class();
 		this.Tools_translate = new Tools_translate_class();
 	}
 
@@ -75,6 +79,14 @@ class GUI_layers_class {
 			else if (target.id == 'layer_mask_add') {
 				//add layer mask
 				_this.Layer_mask.add();
+			}
+			else if (target.id == 'layer_group_add') {
+				//new group
+				_this.Layer_group.new();
+			}
+			else if (target.id == 'layer_group') {
+				//show or hide layers of group in the list
+				_this.Layer_group.toggle_collapsed(parseInt(target.dataset.id));
 			}
 			else if (target.id == 'layer_adjustment') {
 				//edit adjustment layer
@@ -174,6 +186,101 @@ class GUI_layers_class {
 			}
 		});
 
+		this.set_drag_events();
+	}
+
+	/**
+	 * drag layer name in the list: moves layer to other place or group. Touch scrolls the list.
+	 */
+	set_drag_events() {
+		var list = document.getElementById('layers');
+		var drag = null; //{id, x, y, active, position}
+
+		var clear = () => {
+			for (var item of list.querySelectorAll('.drop_above, .drop_below, .drop_inside')) {
+				item.classList.remove('drop_above', 'drop_below', 'drop_inside');
+			}
+		};
+		var finish = () => {
+			clear();
+			list.classList.remove('dragging');
+			drag = null;
+		};
+
+		list.addEventListener('pointerdown', (event) => {
+			if (event.button == 0 && event.pointerType != 'touch' && event.target.id == 'layer_name') {
+				drag = { id: parseInt(event.target.dataset.id), x: event.clientX, y: event.clientY, active: false, position: null };
+			}
+		});
+		document.addEventListener('pointermove', (event) => {
+			if (drag == null) {
+				return;
+			}
+			if (event.buttons == 0) {
+				//button was released outside of window
+				finish();
+				return;
+			}
+			if (!drag.active && Math.abs(event.clientX - drag.x) + Math.abs(event.clientY - drag.y) < 6) {
+				return;
+			}
+			drag.active = true;
+			list.classList.add('dragging');
+			clear();
+			var target = this.get_drop_target(drag.id, event);
+			drag.position = target ? target.position : null;
+			if (target) {
+				target.item.classList.add('drop_' + target.place);
+			}
+		});
+		document.addEventListener('pointerup', () => {
+			if (drag == null) {
+				return;
+			}
+			var { id, position } = drag;
+			finish();
+			if (position != null) {
+				app.State.do_action(
+					new app.Actions.Move_layer_action(id, position)
+				);
+			}
+		});
+		document.addEventListener('pointercancel', () => {
+			if (drag != null) {
+				finish();
+			}
+		});
+	}
+
+	/**
+	 * finds where dragged layer would be dropped
+	 *
+	 * @param {int} layer_id dragged layer
+	 * @param {PointerEvent} event
+	 * @returns {{item: HTMLElement, place: string, position: object}|null} place: above, below or inside
+	 */
+	get_drop_target(layer_id, event) {
+		var element = document.elementFromPoint(event.clientX, event.clientY);
+		var item = element ? element.closest('#layers .item') : null;
+		var layer = config.layers.find((value) => value.id == layer_id);
+		var target = item ? config.layers.find((value) => value.id == item.dataset.id) : null;
+		if (layer == null || target == null || layer === target
+			|| this.Base_layers.get_group_layers(layer).includes(target)) {
+			return null;
+		}
+		var rect = item.getBoundingClientRect();
+		var y = (event.clientY - rect.top) / rect.height;
+		if (this.Base_layers.is_group(target) && y > 0.3 && (y < 0.7 || !target.params.collapsed)) {
+			//middle of group, or place between opened group and its first layer
+			return { item: item, place: 'inside', position: this.Base_layers.get_position_inside(target, true) };
+		}
+		var above = y < 0.5;
+		var siblings = this.Base_layers.get_siblings(target).filter((value) => value !== layer);
+		return {
+			item: item,
+			place: above ? 'above' : 'below',
+			position: this.Base_layers.get_position_beside(target, above, siblings),
+		};
 	}
 
 	/**
@@ -181,10 +288,7 @@ class GUI_layers_class {
 	 */
 	render_layers() {
 		var target_id = 'layers';
-		var layers = config.layers.concat().sort(
-			//sort function
-				(a, b) => b.order - a.order
-			);
+		var layers = this.Base_layers.get_sorted_layers();
 
 		document.getElementById(target_id).innerHTML = '';
 		var html = '';
@@ -192,7 +296,18 @@ class GUI_layers_class {
 		if (config.layer) {
 			for (var i in layers) {
 				var value = layers[i];
+				var is_group = this.Base_layers.is_group(value);
+				var parents = get_ancestors(config.layers, value);
+				if (parents.some((group) => this.is_collapsed(group))) {
+					continue;
+				}
 				var class_extra = '';
+				if (parents.some((group) => group.visible == false)) {
+					class_extra += ' hidden_by_group';
+				}
+				if (is_group) {
+					class_extra += ' is_group';
+				}
 				if(value.composition === 'source-atop'){
 					class_extra += ' shorter';
 				}
@@ -214,7 +329,9 @@ class GUI_layers_class {
 					class_extra += ' mask_edit';
 				}
 
-				html += '<div class="item ' + class_extra + '">';
+				var indent = Math.min(parents.length, 6) * 12;
+				html += '<div class="item ' + class_extra + '" data-id="' + value.id + '"'
+					+ (indent > 0 ? ' style="margin-left:' + indent + 'px"' : '') + '>';
 				if (value.visible == true)
 					html += '	<button class="visibility visible trn" id="visibility" data-id="' + value.id + '" title="Hide"></button>';
 				else
@@ -234,6 +351,11 @@ class GUI_layers_class {
 					html += '	<button class="arrow_down" data-id="' + value.id + '" ></button>';
 				}
 
+				if (is_group) {
+					html += '	<button class="layer_group trn" id="layer_group" data-id="' + value.id + '" title="Show or hide layers of group">'
+						+ (this.is_collapsed(value) ? '&#9656;' : '&#9662;') + '</button>';
+				}
+
 				var layer_title = this.Helper.escapeHtml(value.name);
 				
 				html += '	<button class="layer_name" id="layer_name" data-id="' + value.id + '">' + layer_title + '</button>';
@@ -242,7 +364,7 @@ class GUI_layers_class {
 
 				//show filters
 				if (layers[i].filters.length > 0) {
-					html += '<div class="filters">';
+					html += '<div class="filters"' + (indent > 0 ? ' style="margin-left:' + indent + 'px"' : '') + '>';
 					for (var j in layers[i].filters) {
 						var filter = layers[i].filters[j];
 						var title = this.Helper.ucfirst(filter.name);
@@ -266,6 +388,13 @@ class GUI_layers_class {
 		if (config.LANG != 'en') {
 			this.Tools_translate.translate(config.LANG, document.getElementById(target_id));
 		}
+	}
+
+	/**
+	 * true if layers of group are not shown in the list. Group of active layer is always open.
+	 */
+	is_collapsed(group) {
+		return group.params.collapsed === true && !get_ancestors(config.layers, config.layer).includes(group);
 	}
 
 	/**

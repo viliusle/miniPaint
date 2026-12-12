@@ -23,11 +23,16 @@ class Layer_flatten_class {
 		var params = [];
 		params.type = 'image';
 		params.name = 'Merged';
+		params.parent_id = 0;
 		params.data = canvas;
 
 		//remove rest of layers
 		let delete_actions = [];
 		for (var i = config.layers.length - 1; i >= 0; i--) {
+			if (this.Base_layers.get_parent(config.layers[i]) != null) {
+				//deleted with its group
+				continue;
+			}
 			delete_actions.push(new app.Actions.Delete_layer_action(config.layers[i].id));
 		}
 		// Run actions

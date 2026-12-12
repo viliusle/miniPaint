@@ -69,10 +69,7 @@ class Layer_adjustment_class {
 			color: null,
 			...NO_POSITION,
 		};
-		var order = this.get_order_above(config.layer);
-		if (order != null) {
-			settings.order = order;
-		}
+		Object.assign(settings, this.Base_layers.get_position_above(config.layer));
 		var actions = [];
 		if (app.Selection.has_selection()) {
 			Object.assign(settings, this.Layer_mask.create_layer_mask(settings, false).settings);
@@ -86,24 +83,6 @@ class Layer_adjustment_class {
 		if (result.status == 'completed') {
 			this.show_dialog(config.layer, true);
 		}
-	}
-
-	/**
-	 * returns order value for new layer directly above given layer (and layers clipped to it)
-	 *
-	 * @param {object} layer
-	 * @returns {number|null} null if it should be on top
-	 */
-	get_order_above(layer) {
-		var layers = this.Base_layers.get_sorted_layers();
-		var index = layers.findIndex((item) => item.id == layer.id) - 1;
-		while (index >= 0 && layers[index].composition == 'source-atop') {
-			index--;
-		}
-		if (index < 0) {
-			return null;
-		}
-		return (layers[index].order + layers[index + 1].order) / 2;
 	}
 
 	/**
@@ -363,13 +342,16 @@ class Layer_adjustment_class {
 	 * @returns {object} channel => 256 values 0-1
 	 */
 	get_histogram(layer) {
-		var layers = this.Base_layers.get_sorted_layers();
-		var index = layers.findIndex((item) => item.id == layer.id);
-		var below = layers.slice(index + 1);
+		var below = this.Base_layers.get_layers_below(layer);
 		if (layer.composition === 'source-atop') {
 			//only layer it is clipped to
-			var base = below.findIndex((item) => item.composition !== 'source-atop');
-			below = below.slice(0, base + 1);
+			var siblings = this.Base_layers.get_siblings(layer);
+			siblings = siblings.slice(siblings.indexOf(layer) + 1);
+			var base = siblings.findIndex((item) => item.composition !== 'source-atop');
+			below = siblings.slice(0, base + 1);
+			if (base != -1) {
+				below.push(...this.Base_layers.get_group_layers(siblings[base]));
+			}
 		}
 		var scale = Math.min(1, 512 / Math.max(config.WIDTH, config.HEIGHT));
 		var canvas = this.Base_layers.create_new_canvas(null, Math.max(1, Math.round(config.WIDTH * scale)),

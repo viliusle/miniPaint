@@ -22,6 +22,7 @@ class Select_tool_class extends Base_tools_class {
 		this.resizing = false;
 		this.snap_line_info = {x: null, y: null};
 		this.rotate_initial = null;
+		this.group_positions = null; //start positions of layers, when group is moved
 
 		var sel_config = {
 			enable_background: false,
@@ -102,7 +103,10 @@ class Select_tool_class extends Base_tools_class {
 				return;
 			var k = event.key;
 			if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
-				if (this.keyboard_move_start_position) {
+				if (this.group_positions) {
+					this.finish_group_move();
+				}
+				else if (this.keyboard_move_start_position) {
 					let x = config.layer.x;
 					let y = config.layer.y;
 					config.layer.x = this.keyboard_move_start_position.x;
@@ -174,6 +178,9 @@ class Select_tool_class extends Base_tools_class {
 				//adjustment layer without mask has no position
 				this.moving = false;
 			}
+			if (this.Base_layers.is_group(config.layer)) {
+				this.start_group_move();
+			}
 		}
 
 		this.mousedown_dimensions = {
@@ -198,6 +205,10 @@ class Select_tool_class extends Base_tools_class {
 			}
 
 			return;
+		}
+		else if (this.moving && this.group_positions) {
+			//move all layers of group
+			this.move_group(Math.round(mouse.x - mouse.click_x), Math.round(mouse.y - mouse.click_y));
 		}
 		else if (this.moving) {
 			//move object
@@ -261,6 +272,9 @@ class Select_tool_class extends Base_tools_class {
 					])
 				);
 			}
+		}
+		else if (this.moving && this.group_positions) {
+			this.finish_group_move();
 		}
 		else if (this.moving) {
 			var new_x = Math.round(mouse.x - mouse.click_x + this.mousedown_dimensions.x);
@@ -513,7 +527,7 @@ class Select_tool_class extends Base_tools_class {
 			//adjustment layer without mask has no position
 			return;
 		}
-		if (!this.keyboard_move_start_position) {
+		if (!this.keyboard_move_start_position && !this.Base_layers.is_group(config.layer)) {
 			this.keyboard_move_start_position = {
 				x: config.layer.x,
 				y: config.layer.y
@@ -525,9 +539,55 @@ class Select_tool_class extends Base_tools_class {
 		if (event.shiftKey == true)
 			power = 1;
 
+		if (this.Base_layers.is_group(config.layer)) {
+			if (!this.group_positions) {
+				this.start_group_move();
+			}
+			this.move_group(this.group_offset.x + direction_x * power, this.group_offset.y + direction_y * power);
+			return;
+		}
+
 		config.layer.x += direction_x * power;
 		config.layer.y += direction_y * power;
 		config.need_render = true;
+	}
+
+	/**
+	 * Starts moving of active group: all layers inside of it are moved, until finish_group_move() saves the result.
+	 */
+	start_group_move() {
+		this.group_offset = { x: 0, y: 0 };
+		this.group_positions = this.Base_layers.get_group_layers(config.layer)
+			.filter((layer) => layer.x != null && layer.y != null)
+			.map((layer) => ({ layer: layer, x: layer.x, y: layer.y }));
+	}
+
+	/**
+	 * @param {int} x distance from start position
+	 * @param {int} y
+	 */
+	move_group(x, y) {
+		this.group_offset = { x: x, y: y };
+		for (var item of this.group_positions) {
+			item.layer.x = item.x + x;
+			item.layer.y = item.y + y;
+		}
+		config.need_render = true;
+	}
+
+	finish_group_move() {
+		var offset = this.group_offset;
+		this.move_group(0, 0);
+		var actions = this.group_positions.map((item) => new app.Actions.Update_layer_action(item.layer.id, {
+			x: item.x + offset.x,
+			y: item.y + offset.y,
+		}));
+		this.group_positions = null;
+		if (actions.length > 0 && (offset.x != 0 || offset.y != 0)) {
+			app.State.do_action(
+				new app.Actions.Bundle_action('move_layer', 'Move Layer', actions)
+			);
+		}
 	}
 
 	async auto_select_object(e) {
@@ -540,9 +600,16 @@ class Select_tool_class extends Base_tools_class {
 		//render main canvas
 		for (var i = 0; i < layers_sorted.length; i++) {
 			var value = layers_sorted[i];
+			if (this.Base_layers.is_group(value) || !this.Base_layers.is_layer_visible(value)) {
+				continue;
+			}
 			var canvas = this.Base_layers.convert_layer_to_canvas(value.id, null, false);
 
 			if (this.check_hit_region(e, canvas.getContext("2d"), value) == true) {
+				if (this.Base_layers.get_group_layers(config.layer).includes(value)) {
+					//layer of active group: move whole group
+					break;
+				}
 				await app.State.do_action(
 					new app.Actions.Select_layer_action(value.id)
 				);

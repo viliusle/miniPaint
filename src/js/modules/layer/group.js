@@ -1,0 +1,165 @@
+import app from './../../app.js';
+import config from './../../config.js';
+import Base_layers_class from './../../core/base-layers.js';
+import Helper_class from './../../libs/helpers.js';
+import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import { PASS_THROUGH } from './../../libs/layer-groups.js';
+import { NO_POSITION } from './mask.js';
+
+var instance = null;
+
+/**
+ * Layer > Group: layer groups, see libs/layer-groups.js. Opacity, composition, filters and visibility of group are
+ * changed same way as of other layers.
+ */
+class Layer_group_class {
+
+	constructor() {
+		//singleton
+		if (instance) {
+			return instance;
+		}
+		instance = this;
+
+		this.Base_layers = new Base_layers_class();
+		this.Helper = new Helper_class();
+
+		this.set_events();
+	}
+
+	set_events() {
+		document.addEventListener('keydown', (event) => {
+			if (this.Helper.is_input(event.target))
+				return;
+
+			if (event.code == 'KeyG' && (event.ctrlKey || event.metaKey) && !event.altKey) {
+				//Ctrl+G - group, Ctrl+Shift+G - ungroup
+				event.preventDefault();
+				if (event.shiftKey) {
+					this.ungroup();
+				}
+				else {
+					this.group();
+				}
+			}
+		}, false);
+	}
+
+	/**
+	 * returns action that adds empty group
+	 *
+	 * @param {{parent_id: int, order: number}} position
+	 */
+	get_insert_action(position) {
+		var id = this.Base_layers.auto_increment;
+		return new app.Actions.Insert_layer_action({
+			id: id,
+			type: 'group',
+			name: 'Group #' + id,
+			composition: PASS_THROUGH,
+			color: null,
+			...NO_POSITION,
+			...position,
+		}, false);
+	}
+
+	/**
+	 * adds empty group above active layer
+	 */
+	new() {
+		return app.State.do_action(
+			new app.Actions.Bundle_action('new_group', 'New Group', [
+				this.get_insert_action(this.Base_layers.get_position_above(config.layer)),
+			])
+		);
+	}
+
+	/**
+	 * Puts active layer into new group. Layers clipped to each other are moved together.
+	 */
+	group() {
+		var siblings = this.Base_layers.get_siblings(config.layer);
+		var first = siblings.indexOf(config.layer);
+		var last = first;
+		while (first > 0 && siblings[first - 1].composition === 'source-atop') {
+			first--;
+		}
+		while (last < siblings.length - 1 && siblings[last].composition === 'source-atop') {
+			last++;
+		}
+		var layers = siblings.slice(first, last + 1);
+
+		var insert_action = this.get_insert_action({
+			parent_id: this.Base_layers.get_parent(config.layer)?.id || 0,
+			order: layers[0].order,
+		});
+		var group_id = insert_action.settings.id;
+		return app.State.do_action(
+			new app.Actions.Bundle_action('group_layer', 'Group Layer', [
+				insert_action,
+				...layers.map((layer) => new app.Actions.Move_layer_action(layer.id, {
+					parent_id: group_id,
+					order: layer.order,
+				})),
+			])
+		);
+	}
+
+	/**
+	 * Removes active group, or group of active layer, its layers stay. Opacity, composition and filters of group are lost.
+	 */
+	ungroup() {
+		var group = this.Base_layers.is_group(config.layer) ? config.layer : this.Base_layers.get_parent(config.layer);
+		if (group == null) {
+			alertify.error('Layer is not in a group.');
+			return;
+		}
+		var parent_id = this.Base_layers.get_parent(group)?.id || 0;
+		var children = this.Base_layers.get_children(group);
+		//children take place of group, between its neighbours
+		var max = this.Base_layers.get_position_beside(group, true).order;
+		var min = this.Base_layers.get_position_beside(group, false).order;
+		var actions = [];
+		children.forEach((layer, index) => {
+			actions.push(new app.Actions.Move_layer_action(layer.id, {
+				parent_id: parent_id,
+				order: max - (max - min) * (index + 1) / (children.length + 1),
+			}));
+			if (group.visible == false) {
+				//do not show hidden layers
+				actions.push(new app.Actions.Update_layer_action(layer.id, { visible: false }));
+			}
+		});
+		if (config.layer === group && children.length > 0) {
+			actions.push(new app.Actions.Select_layer_action(children[0].id));
+		}
+		actions.push(new app.Actions.Delete_layer_action(group.id));
+		return app.State.do_action(
+			new app.Actions.Bundle_action('ungroup_layers', 'Ungroup Layers', actions)
+		);
+	}
+
+	/**
+	 * shows or hides layers of group in layers panel. Not undoable, like in other editors.
+	 *
+	 * @param {int} group_id
+	 */
+	async toggle_collapsed(group_id) {
+		var group = this.Base_layers.get_layer(group_id);
+		if (!this.Base_layers.is_group(group)) {
+			return;
+		}
+		if (this.Base_layers.get_group_layers(group).includes(config.layer)) {
+			//active layer must be visible in the list
+			await app.State.do_action(new app.Actions.Select_layer_action(group.id));
+			group.params.collapsed = true;
+		}
+		else {
+			group.params.collapsed = !group.params.collapsed;
+		}
+		this.Base_layers.refresh_gui();
+	}
+
+}
+
+export default Layer_group_class;

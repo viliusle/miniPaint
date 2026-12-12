@@ -8,6 +8,7 @@ export { Delete_layer_filter_action } from './delete-layer-filter.js';
 export { Delete_layer_settings_action } from './delete-layer-settings.js';
 export { Init_canvas_zoom_action } from './init-canvas-zoom.js';
 export { Insert_layer_action } from './insert-layer.js';
+export { Move_layer_action } from './move-layer.js';
 export { Prepare_canvas_action } from './prepare-canvas.js';
 export { Reorder_layer_action } from './reorder-layer.js';
 export { Reset_layers_action } from './reset-layers.js';

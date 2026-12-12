@@ -2,6 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_gui_class from "../../core/base-gui.js";
+import { PASS_THROUGH, is_group } from './../../libs/layer-groups.js';
 
 class Layer_composition_class {
 
@@ -42,6 +43,13 @@ class Layer_composition_class {
 			"xor",
 		];
 
+		var default_composition = 'source-over';
+		if (is_group(config.layer)) {
+			//group does not change how its layers are blended
+			default_composition = PASS_THROUGH;
+			compositions.splice(1, 0, PASS_THROUGH);
+		}
+
 		var initial_composition = config.layer.composition;
 		var _this = this;
 
@@ -54,7 +62,7 @@ class Layer_composition_class {
 			on_change: function (params, canvas_preview, w, h) {
 				//redraw preview
 				if (params.composition == '-- Default --') {
-					params.composition = 'source-over';
+					params.composition = default_composition;
 				}
 				config.layer.composition = params.composition;
 				config.need_render = true;
@@ -63,7 +71,7 @@ class Layer_composition_class {
 			on_finish: function (params) {
 				config.layer.composition = initial_composition;
 				if (params.composition == '-- Default --') {
-					params.composition = 'source-over';
+					params.composition = default_composition;
 				}
 				app.State.do_action(
 					new app.Actions.Bundle_action('change_composition', 'Change Composition', [

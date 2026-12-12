@@ -229,6 +229,10 @@ class Crop_class extends Base_tools_class {
 				//affects whole document
 				continue;
 			}
+			if (this.Base_layers.is_group(link)) {
+				//its layers are cropped
+				continue;
+			}
 
 			if (this.Base_layers.can_have_mask(link)) {
 				//also remove unvisible data

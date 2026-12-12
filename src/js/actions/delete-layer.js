@@ -4,7 +4,7 @@ import { Base_action } from './base.js';
 
 export class Delete_layer_action extends Base_action {
 	/**
-	 * removes layer
+	 * removes layer. Group is removed with all its layers.
 	 *
 	 * @param {int} id
 	 * @param {boolean} force - Force to delete first layer?
@@ -15,8 +15,7 @@ export class Delete_layer_action extends Base_action {
 		this.force = force || false;
 		this.insert_layer_action = null;
 		this.select_layer_action = null;
-		this.delete_index = null;
-		this.deleted_layer = null;
+		this.deleted_layers = null; // {index, layer}, in order they were removed
 	}
 
 	async do() {
@@ -25,29 +24,26 @@ export class Delete_layer_action extends Base_action {
 		const force = this.force;
 
 		// Determine if there is a layer to delete, abort if not
-		for (var i in config.layers) {
-			if (config.layers[i].id == id) {
-				this.delete_index = i;
-			}
-		}
-		if (this.delete_index === null) {
+		const target = config.layers.find((layer) => layer.id == id);
+		if (target == null) {
 			throw new Error('Aborted - Layer to delete not found');
 		}
+		const layers = [target, ...app.Layers.get_group_layers(target)];
 
-		if (config.layers.length == 1 && (force == undefined || force == false)) {
-			// Only 1 layer left
-			if (config.layer.type == null) {
+		if (config.layers.length == layers.length && (force == undefined || force == false)) {
+			// Nothing else is left
+			if (target.type == null) {
 				//STOP
 				throw new Error('Aborted - Will not delete last layer');
 			}
 			else {
 				// Delete it, but before that - create new empty layer
-				this.insert_layer_action = new app.Actions.Insert_layer_action();
-				this.insert_layer_action.do();
+				this.insert_layer_action = new app.Actions.Insert_layer_action({ parent_id: 0 }, false);
+				await this.insert_layer_action.do();
 			}
 		}
 
-		if (config.layers.length > 1 && config.layer.id == id) {
+		if (config.layers.length > layers.length && layers.includes(config.layer)) {
 			// Select next or previous layer
 			try {
 				const select_action = new app.Actions.Select_next_layer_action(id);
@@ -60,12 +56,18 @@ export class Delete_layer_action extends Base_action {
 			}
 		}
 
-		// Remove layer from list
-		this.deleted_layer = config.layers.splice(this.delete_index, 1)[0];
+		// Remove layers from list
+		this.deleted_layers = [];
+		this.memory_estimate = 0;
+		for (let layer of layers) {
+			const index = config.layers.indexOf(layer);
+			config.layers.splice(index, 1);
+			this.deleted_layers.push({ index, layer });
 
-		// Estimate memory
-		if (this.deleted_layer.link && this.deleted_layer.link.width) {
-			this.memory_estimate = this.deleted_layer.link.width * this.deleted_layer.link.height * 4;
+			// Estimate memory
+			if (layer.link && layer.link.width) {
+				this.memory_estimate += layer.link.width * layer.link.height * 4;
+			}
 		}
 
 		app.Layers.render();
@@ -74,10 +76,11 @@ export class Delete_layer_action extends Base_action {
 
 	async undo() {
 		super.undo();
-		if (this.deleted_layer) {
-			config.layers.splice(this.delete_index, 0, this.deleted_layer);
-			this.delete_index = null;
-			this.deleted_layer = null;
+		if (this.deleted_layers) {
+			for (let { index, layer } of this.deleted_layers.reverse()) {
+				config.layers.splice(index, 0, layer);
+			}
+			this.deleted_layers = null;
 		}
 		if (this.select_layer_action) {
 			await this.select_layer_action.undo();
@@ -98,9 +101,9 @@ export class Delete_layer_action extends Base_action {
 	}
 
 	free() {
-		if (this.deleted_layer) {
-			delete this.deleted_layer.link;
-			delete this.deleted_layer.data;
+		for (let { layer } of this.deleted_layers || []) {
+			delete layer.link;
+			delete layer.data;
 		}
 		if (this.insert_layer_action) {
 			this.insert_layer_action.free();
@@ -110,6 +113,6 @@ export class Delete_layer_action extends Base_action {
 			this.select_layer_action.free();
 			this.select_layer_action = null;
 		}
-		this.deleted_layer = null;
+		this.deleted_layers = null;
 	}
 }

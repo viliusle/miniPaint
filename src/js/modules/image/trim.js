@@ -152,7 +152,7 @@ class Image_trim_class {
 		for (let i = 0; i < config.layers.length; i++) {
 			let layer = config.layers[i];
 
-			if (this.Base_layers.is_adjustment(layer)) {
+			if (this.Base_layers.is_adjustment(layer) || this.Base_layers.is_group(layer)) {
 				//has no own pixels
 				continue;
 			}

@@ -25,8 +25,8 @@ export class Stop_animation_action extends Base_action {
 
 		// make all visible
 		if (this.reset_layer_visibility) {
-			for (let i in config.layers) {
-				config.layers[i].visible = true;
+			for (let layer of animation_tool.get_frames()) {
+				layer.visible = true;
 			}
 		}
 
@@ -48,8 +48,8 @@ export class Stop_animation_action extends Base_action {
 
 		// make all visible
 		if (this.reset_layer_visibility) {
-			for (let i in config.layers) {
-				config.layers[i].visible = true;
+			for (let layer of animation_tool.get_frames()) {
+				layer.visible = true;
 			}
 		}
 

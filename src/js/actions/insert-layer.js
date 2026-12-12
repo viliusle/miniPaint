@@ -105,6 +105,19 @@ export class Insert_layer_action extends Base_action {
 			layer.mask = null;
 		}
 
+		// Group of active layer by default
+		if (this.settings == null || this.settings.parent_id === undefined) {
+			layer.parent_id = app.Layers.get_insert_parent_id();
+		}
+		if (this.settings == null || this.settings.order === undefined) {
+			// On top of layers in the same group
+			for (const item of config.layers) {
+				if ((item.parent_id || 0) == layer.parent_id) {
+					layer.order = Math.max(layer.order, Math.floor(item.order) + 1);
+				}
+			}
+		}
+
 		// Prepare image
 		let image_load_promise;
 		if (layer.type == 'image') {
@@ -114,7 +127,7 @@ export class Insert_layer_action extends Base_action {
 				layer.is_vector = true;
 			}
 
-			if (config.layers.length == 1 && (config.layer.width == 0 || config.layer.width === null)
+			if (config.layers.length == 1 && config.layer.type != 'group' && (config.layer.width == 0 || config.layer.width === null)
 					&& (config.layer.height == 0 || config.layer.height === null) && config.layer.data == null) {
 				// Remove first empty layer
 
@@ -187,7 +200,7 @@ export class Insert_layer_action extends Base_action {
 			}
 		}
 
-		if (this.settings != undefined && config.layers.length > 0
+		if (this.settings != undefined && config.layers.length > 0 && config.layer.type != 'group'
 			&& (config.layer.width == 0 || config.layer.width === null) && (config.layer.height == 0 || config.layer.height === null)
 			&& config.layer.data == null && layer.type != 'image' && this.can_automate !== false) {
 			// Update existing layer, because it's empty

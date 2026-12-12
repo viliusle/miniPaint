@@ -871,3 +871,46 @@ canvas{
 	opacity: 0.35;
 	outline: 2px dashed #c00;
 }
+/* layer groups */
+#layers_base > button{
+	padding-left: 5px;
+	padding-right: 5px;
+}
+.layers_list .layer_group{
+	float:left;
+	cursor:pointer;
+	width:16px;
+	height:19px;
+	min-width: 0;
+	margin-right: 3px;
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+	color: var(--text-color);
+	font-size: 13px;
+	line-height: 19px;
+}
+.layers_list .item.is_group .layer_name{
+	width: calc(100% - 63px);
+	font-weight: bold;
+}
+.layers_list .item.is_group.shorter .layer_name{
+	width: calc(100% - 82px);
+}
+.layers_list .item.hidden_by_group{
+	opacity: 0.5;
+}
+.layers_list.dragging,
+.layers_list.dragging .layer_name{
+	cursor: grabbing;
+}
+.layers_list .item.drop_above{
+	box-shadow: 0 -2px 0 0 var(--background-color-active);
+}
+.layers_list .item.drop_below{
+	box-shadow: 0 2px 0 0 var(--background-color-active);
+}
+.layers_list .item.drop_inside{
+	outline: 2px solid var(--background-color-active);
+}

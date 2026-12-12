@@ -192,7 +192,7 @@ class File_save_class {
 					params.layers = 'Selected';
 
 					for (var i in config.layers) {
-						if (config.layers[i].visible == false)
+						if (!_this.Base_layers.is_layer_visible(config.layers[i]) || _this.Base_layers.is_group(config.layers[i]))
 							continue;
 
 						//detect type
@@ -928,6 +928,10 @@ class File_save_class {
 			for (var i = 0; i < config.layers.length; i++) {
 				if (config.layers[i].visible == false || this.Base_layers.is_adjustment(config.layers[i]))
 					continue;
+				if (this.Base_layers.get_parent(config.layers[i]) != null) {
+					//whole group is 1 frame
+					continue;
+				}
 
 				ctx.clearRect(0, 0, config.WIDTH, config.HEIGHT);
 				if (config.TRANSPARENCY == false) {

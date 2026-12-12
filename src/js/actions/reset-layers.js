@@ -20,8 +20,9 @@ export class Reset_layers_action extends Base_action {
 		this.previous_auto_increment = app.Layers.auto_increment;
 
 		this.delete_actions = [];
-		for (let i = config.layers.length - 1; i >= 0; i--) {
-			const delete_action = new app.Actions.Delete_layer_action(config.layers[i].id, true);
+		while (config.layers.length > 0) {
+			// Group is deleted with its layers
+			const delete_action = new app.Actions.Delete_layer_action(config.layers[config.layers.length - 1].id, true);
 			await delete_action.do();
 			this.delete_actions.push(delete_action);
 		}

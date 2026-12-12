@@ -14,6 +14,7 @@ import zoomView from "./../libs/zoomView.js";
 import Helper_class from "./../libs/helpers.js";
 import { apply_mask, mask_to_gray, gray_data_to_mask, transform_mask } from "./../libs/layer-mask.js";
 import { adjust_canvas } from "./../libs/adjustments-gl.js";
+import { PASS_THROUGH, is_group, get_parent, get_ancestors, get_descendants, sort_layers } from "./../libs/layer-groups.js";
 import alertify from "./../../../node_modules/alertifyjs/build/alertify.min.js";
 
 var instance = null;
@@ -23,7 +24,7 @@ var instance = null;
  * - id (int)
  * - link (canvas, or image until first edit) - pixels of image layer. Read only: never draw on it, change
  *   pixels with Update_layer_image_action, which assigns a new canvas. See libs/layer-image.js
- * - parent_id (int)
+ * - parent_id (int) - id of group that layer is in, 0 if not in group
  * - name (string)
  * - type (string)
  * - x (int)
@@ -36,7 +37,7 @@ var instance = null;
  * - is_vector (bool)
  * - hide_selection_if_active (bool)
  * - opacity (0-100)
- * - order (int)
+ * - order (number) - position among layers of same group, higher is above
  * - composition (string)
  * - rotate (int) 0-359
  * - data (various data here)
@@ -49,6 +50,11 @@ var instance = null;
  *
  * Layer of type "adjustment" has no pixels, it changes colors of layers below it, see libs/adjustments.js.
  * Its x, y, width, height are only position of its mask, null without mask (then it affects whole document).
+ *
+ * Layer of type "group" contains layers whose parent_id is its id (see libs/layer-groups.js), also other groups. It has
+ * no pixels and position. Composition "pass-through" (default): layers are blended with everything below group. Any
+ * other composition: layers are blended only with each other, then result is drawn with composition of group.
+ * params.collapsed - layers of group are hidden in layers panel.
  */
 class Base_layers_class {
 	constructor() {
@@ -83,12 +89,12 @@ class Base_layers_class {
 		this.rendering_mask_draft = null;
 		this.mask_temp = null;
 		this.mask_temp_canvases = [];
-		this.adjustment_temp = null;
 
 		//render cache, used while dragging, see render_main()
 		this.render_cache_enabled = true;
 		this.render_cache = null;
-		this.temp_canvas = null;
+		this.temp_canvases = {};
+		this.group_depth = 0;
 		this.object_ids = new WeakMap();
 		this.object_id_counter = 0;
 		this.filter_modules = null;
@@ -446,7 +452,7 @@ class Base_layers_class {
 	}
 
 	/**
-	 * Renders objects based on the provided layers
+	 * Renders objects based on the provided layers. Layers whose group is also in the list are rendered as part of group.
 	 * @param {canvas.context} ctx - Main canvas context where it needs to be rendered
 	 * @param {canvas} tempCanvas - A temporary canvas which is a copy of the original canvas, but will be used if there will be needed to isolate an effect from others
 	 * @param {Object[]} layers - Array of layers
@@ -454,13 +460,56 @@ class Base_layers_class {
 	 * @param {Function} shouldSkip - An optional boolean function for skipping those layers which are not needed to be rendered
 	 */
 	render_objects(ctx, tempCanvas, layers, prepare, shouldSkip) {
+		this.render_items(ctx, tempCanvas, this.get_render_items(layers), prepare, shouldSkip);
+	}
+
+	/**
+	 * Returns layers that are rendered one by one. Pass through groups are replaced with their layers where result is the
+	 * same, other groups stay in list without their layers: they must be rendered as one object.
+	 *
+	 * @param {Object[]} layers sorted, top layer first
+	 * @returns {Object[]}
+	 */
+	get_render_items(layers) {
+		//drafts of painting tools on layer mask are rendered as part of target layer
+		layers = layers.filter((layer) => layer._mask_target_id == null);
+		if (!layers.some(is_group)) {
+			return layers;
+		}
+		const children = new Map(layers.filter(is_group).map((group) => [group.id, []]));
+		const roots = [];
+		for (let layer of layers) {
+			(children.get(layer.parent_id) || roots).push(layer);
+		}
+		const expand = (list) => {
+			const result = [];
+			list.forEach((layer, index) => {
+				const inside = children.get(layer.id);
+				if (!is_group(layer) || !this.is_pass_through(layer) || layer.opacity != 100
+					|| list[index - 1]?.composition === "source-atop"
+					|| inside[inside.length - 1]?.composition === "source-atop") {
+					result.push(layer);
+				}
+				else if (layer.visible != false) {
+					result.push(...expand(inside));
+				}
+			});
+			return result;
+		};
+		return expand(roots);
+	}
+
+	/**
+	 * renders layers from get_render_items(), other parameters are same as in render_objects()
+	 */
+	render_items(ctx, tempCanvas, layers, prepare, shouldSkip) {
 		// Temporary canvas is needed only for clip masking. If not provided, shared one is created when needed.
 		let tempCtx = null;
 		let group_opened = false;
 		const get_temp_ctx = () => {
 			if (tempCtx == null) {
 				if (tempCanvas == null) {
-					tempCanvas = this.get_temp_canvas();
+					tempCanvas = this.get_temp_canvas("clip", Math.max(1, config.WIDTH), Math.max(1, config.HEIGHT));
 				}
 				tempCtx = tempCanvas.getContext("2d");
 			}
@@ -504,6 +553,12 @@ class Base_layers_class {
 				continue;
 			}
 
+			// Group whose layers are blended with everything below it
+			if (this.is_pass_through(layer) && nextLayer?.composition !== "source-atop") {
+				this.render_pass_through(ctx, layer);
+				continue;
+			}
+
 			// If the layer or next layer has clip masking effect (source-atop).
 			// If there are such layers, this will make sure that layers will be rendered
 			// in an isolated temporary canvas
@@ -514,7 +569,7 @@ class Base_layers_class {
 				// Apply the effect in a isolated temporary canvas
 				get_temp_ctx();
 				tempCtx.globalAlpha = layer.opacity / 100;
-				tempCtx.globalCompositeOperation = layer.composition;
+				tempCtx.globalCompositeOperation = this.get_composition(layer);
 
 				// If the next layer has the clip masking effect then
 				// isolated the shadow filter from temporary canvas and keep that in the original canvas
@@ -549,7 +604,7 @@ class Base_layers_class {
 				}
 			} else {
 				ctx.globalAlpha = layer.opacity / 100;
-				ctx.globalCompositeOperation = layer.composition;
+				ctx.globalCompositeOperation = this.get_composition(layer);
 				this.render_object(ctx, layer);
 			}
 		}
@@ -557,21 +612,267 @@ class Base_layers_class {
 	}
 
 	/**
-	 * returns shared temporary canvas of document size, cleared. Used for clip masking during render.
+	 * Returns shared temporary canvas, cleared. Used during render. Layers inside of group get other canvas than group
+	 * itself, so it can be used while group is rendered. Canvases of last 2 sizes (main canvas, preview) are kept.
 	 *
+	 * @param {string} name purpose
+	 * @param {int} width
+	 * @param {int} height
 	 * @returns {canvas}
 	 */
-	get_temp_canvas() {
-		var width = Math.max(1, config.WIDTH);
-		var height = Math.max(1, config.HEIGHT);
-		if (this.temp_canvas == null || this.temp_canvas.width != width || this.temp_canvas.height != height) {
-			this.temp_canvas = this.create_new_canvas(null, width, height);
+	get_temp_canvas(name, width, height) {
+		var key = name + this.group_depth;
+		var list = this.temp_canvases[key] || (this.temp_canvases[key] = []);
+		var index = list.findIndex((item) => item.width == width && item.height == height);
+		var canvas;
+		if (index == -1) {
+			canvas = this.create_new_canvas(null, width, height);
+			list.length = Math.min(list.length, 1);
 		}
 		else {
-			var temp_ctx = this.temp_canvas.getContext("2d");
-			temp_ctx.reset();
+			canvas = list.splice(index, 1)[0];
+			canvas.getContext("2d").reset();
 		}
-		return this.temp_canvas;
+		list.unshift(canvas);
+		return canvas;
+	}
+
+	//layer groups
+
+	is_group(layer) {
+		return is_group(layer);
+	}
+
+	/**
+	 * true if layer is group whose layers are blended with everything below it, not only with each other
+	 */
+	is_pass_through(layer) {
+		//layer filter needs result of whole group
+		return is_group(layer) && (layer.composition == null || layer.composition === PASS_THROUGH)
+			&& layer.filters.length == 0;
+	}
+
+	/**
+	 * returns value for globalCompositeOperation, when layer is drawn as one object
+	 */
+	get_composition(layer) {
+		return is_group(layer) && (layer.composition == null || layer.composition === PASS_THROUGH)
+			? "source-over" : layer.composition;
+	}
+
+	/**
+	 * returns group that layer is in, or null
+	 */
+	get_parent(layer) {
+		return get_parent(config.layers, layer);
+	}
+
+	/**
+	 * returns all layers inside of group (also in inner groups), top first
+	 */
+	get_group_layers(group) {
+		return sort_layers(get_descendants(config.layers, group));
+	}
+
+	/**
+	 * returns layers that are in the same group as given layer, with it, top first
+	 */
+	get_siblings(layer) {
+		return this.get_children(this.get_parent(layer));
+	}
+
+	/**
+	 * returns layers directly inside of group, top first
+	 *
+	 * @param {object|null} group null for layers that are not in group
+	 */
+	get_children(group) {
+		return this.get_sorted_layers().filter((layer) => this.get_parent(layer) === group);
+	}
+
+	/**
+	 * true if layer and all its groups are visible
+	 */
+	is_layer_visible(layer) {
+		return layer.visible != false && get_ancestors(config.layers, layer).every((group) => group.visible != false);
+	}
+
+	/**
+	 * Returns id of group for new layer: active group (if it is not collapsed), or group of active layer.
+	 *
+	 * @returns {int} 0 if not in group
+	 */
+	get_insert_parent_id() {
+		var layer = config.layer;
+		if (layer == null || !config.layers.includes(layer)) {
+			return 0;
+		}
+		if (is_group(layer) && !layer.params.collapsed) {
+			return layer.id;
+		}
+		return this.get_parent(layer)?.id || 0;
+	}
+
+	/**
+	 * returns position directly above or below layer, in the same group
+	 *
+	 * @param {object} layer
+	 * @param {boolean} above
+	 * @param {object[]} [siblings] layers of the group, top first, e.g. without layer that will be moved
+	 * @returns {{parent_id: int, order: number}}
+	 */
+	get_position_beside(layer, above, siblings) {
+		siblings = siblings || this.get_siblings(layer);
+		var neighbour = siblings[siblings.indexOf(layer) + (above ? -1 : 1)];
+		return {
+			parent_id: this.get_parent(layer)?.id || 0,
+			order: neighbour ? (layer.order + neighbour.order) / 2 : layer.order + (above ? 1 : -1),
+		};
+	}
+
+	/**
+	 * returns position directly above layer and layers clipped to it
+	 *
+	 * @param {object} layer
+	 * @returns {{parent_id: int, order: number}}
+	 */
+	get_position_above(layer) {
+		var siblings = this.get_siblings(layer);
+		var index = siblings.indexOf(layer);
+		while (index > 0 && siblings[index - 1].composition === "source-atop") {
+			index--;
+		}
+		return this.get_position_beside(siblings[index], true, siblings);
+	}
+
+	/**
+	 * returns position inside of group, above or below all its layers
+	 *
+	 * @param {object} group
+	 * @param {boolean} top
+	 * @returns {{parent_id: int, order: number}}
+	 */
+	get_position_inside(group, top) {
+		var children = this.get_children(group);
+		if (children.length == 0) {
+			return { parent_id: group.id, order: group.id };
+		}
+		return {
+			parent_id: group.id,
+			order: top ? children[0].order + 1 : children[children.length - 1].order - 1,
+		};
+	}
+
+	/**
+	 * returns layers that adjustment layer at this place changes: in pass through group also layers below the group
+	 *
+	 * @param {object} layer
+	 * @returns {object[]} top first, groups with their layers
+	 */
+	get_layers_below(layer) {
+		var result = [];
+		for (var item of [layer, ...get_ancestors(config.layers, layer)]) {
+			if (item !== layer && !this.is_pass_through(item)) {
+				break;
+			}
+			var siblings = this.get_siblings(item);
+			for (var sibling of siblings.slice(siblings.indexOf(item) + 1)) {
+				result.push(sibling, ...this.get_group_layers(sibling));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Renders layers of group and draws result as one object: with opacity and composition that are set on ctx, and
+	 * filters of group.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} group
+	 * @param {function} [render_layers] see render_group_layers()
+	 */
+	render_group(ctx, group, render_layers) {
+		if (group.visible == false) {
+			return;
+		}
+		var canvas = this.get_temp_canvas("group", ctx.canvas.width, ctx.canvas.height);
+		var temp_ctx = canvas.getContext("2d");
+		temp_ctx.setTransform(ctx.getTransform());
+		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+		this.render_group_layers(temp_ctx, group, render_layers);
+
+		this.pre_render_object(ctx, group);
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(canvas, 0, 0);
+		ctx.restore();
+		this.after_render_object(ctx, group);
+	}
+
+	/**
+	 * Renders layers of pass through group directly on ctx. Opacity of group mixes pixels that were there before with
+	 * the result.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} group
+	 * @param {function} [render_layers] see render_group_layers()
+	 */
+	render_pass_through(ctx, group, render_layers) {
+		if (group.visible == false || group.opacity == 0) {
+			return;
+		}
+		var width = ctx.canvas.width;
+		var height = ctx.canvas.height;
+		//whole numbers, so both parts of opaque pixel always add up to opaque
+		var alpha = Math.round(group.opacity * 2.55);
+		var before = null;
+		if (alpha < 255) {
+			before = this.get_temp_canvas("group", width, height);
+			before.getContext("2d").drawImage(ctx.canvas, 0, 0);
+		}
+
+		ctx.save();
+		ctx.globalAlpha = 1;
+		ctx.globalCompositeOperation = "source-over";
+		ctx.filter = "none";
+		this.render_group_layers(ctx, group, render_layers);
+		if (before != null) {
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.globalCompositeOperation = "destination-in";
+			ctx.globalAlpha = alpha / 255;
+			ctx.fillStyle = "#000000";
+			ctx.fillRect(0, 0, width, height);
+			ctx.globalCompositeOperation = "lighter";
+			ctx.globalAlpha = 1 - alpha / 255;
+			ctx.drawImage(before, 0, 0);
+		}
+		ctx.restore();
+	}
+
+	/**
+	 * @param {CanvasRenderingContext2D} ctx document coordinates, its state does not change
+	 * @param {object} group
+	 * @param {function} [render_layers] function(ctx, layers) renders layers other way, e.g. with cache
+	 */
+	render_group_layers(ctx, group, render_layers) {
+		var layers = this.get_group_layers(group);
+		this.group_depth++;
+		ctx.save();
+		try {
+			if (render_layers) {
+				render_layers(ctx, layers);
+			}
+			else {
+				//saved state is restored and saved again during render, one stays at the end
+				this.render_objects(ctx, null, layers, () => ctx.save());
+				ctx.restore();
+			}
+		}
+		finally {
+			ctx.restore();
+			this.group_depth--;
+		}
 	}
 
 	/**
@@ -604,25 +905,40 @@ class Base_layers_class {
 	 * @param {Object[]} layers_sorted
 	 */
 	render_main(ctx, layers_sorted) {
+		this.render_cache = this.render_with_cache(ctx, layers_sorted, this.render_cache);
+	}
+
+	/**
+	 * Renders layers using cache, see render_main(). If active layer is inside of group that must be rendered as one
+	 * object, layers inside of it are rendered the same way, with own cache.
+	 *
+	 * @param {canvas.context} ctx
+	 * @param {Object[]} layers_sorted top layer first
+	 * @param {object|null} cache returned for previous frame
+	 * @returns {object|null} cache, null if not used
+	 */
+	render_with_cache(ctx, layers_sorted, cache) {
 		const prepare = () => {
 			ctx.save();
 		};
 
-		const plan = this.get_render_cache_plan(layers_sorted);
+		const items = this.get_render_items(layers_sorted);
+		const plan = this.get_render_cache_plan(items);
 		if (plan == null) {
-			this.render_cache = null;
-			this.render_objects(ctx, null, layers_sorted, prepare);
-			return;
+			this.render_items(ctx, null, items, prepare);
+			ctx.restore();
+			return null;
 		}
 
 		const view_key = [
 			ctx.canvas.width, ctx.canvas.height, config.WIDTH, config.HEIGHT,
 			ctx.getTransform().toString(), ctx.imageSmoothingEnabled, this.disabled_filter_id,
 		].join('|');
-		if (this.render_cache == null) {
-			this.render_cache = {
+		if (cache == null) {
+			cache = {
 				below: { canvas: null, key: null },
 				above: { canvas: null, key: null },
+				group: null,
 			};
 		}
 
@@ -630,35 +946,55 @@ class Base_layers_class {
 
 		//layers below active: also any composition, because they are rendered from transparent like main canvas
 		if (plan.below.length > 0) {
-			this.draw_cached_layers(ctx, this.render_cache.below, plan.below, view_key);
+			this.draw_cached_layers(ctx, cache.below, plan.below, view_key);
 		}
 
 		//active layer, with adjustment layers clipped to it
+		ctx.save();
 		if (plan.active.length > 1) {
-			this.render_objects(ctx, null, plan.active, prepare);
+			this.render_items(ctx, null, plan.active, prepare);
+			ctx.restore();
+		}
+		else if (is_group(plan.active[0])) {
+			const group = plan.active[0];
+			const render_layers = (group_ctx, layers) => {
+				cache.group = this.render_with_cache(group_ctx, layers, cache.group);
+			};
+			if (this.is_pass_through(group)) {
+				this.render_pass_through(ctx, group, render_layers);
+			}
+			else {
+				ctx.globalAlpha = group.opacity / 100;
+				ctx.globalCompositeOperation = this.get_composition(group);
+				this.render_group(ctx, group, render_layers);
+			}
 		}
 		else {
 			ctx.globalAlpha = plan.active[0].opacity / 100;
 			ctx.globalCompositeOperation = plan.active[0].composition;
 			this.render_object(ctx, plan.active[0]);
 		}
+		ctx.restore();
 
 		//layers above active
 		if (plan.above.length > 0) {
 			if (plan.above_cacheable) {
-				this.draw_cached_layers(ctx, this.render_cache.above, plan.above, view_key);
+				this.draw_cached_layers(ctx, cache.above, plan.above, view_key);
 			}
 			else {
-				this.render_cache.above = { canvas: null, key: null };
-				this.render_objects(ctx, null, plan.above, prepare);
+				cache.above = { canvas: null, key: null };
+				this.render_items(ctx, null, plan.above, prepare);
+				ctx.restore();
 			}
 		}
+		ctx.restore();
+		return cache;
 	}
 
 	/**
 	 * decides if render cache can be used, returns layers split by active layer or null
 	 *
-	 * @param {Object[]} layers_sorted
+	 * @param {Object[]} layers_sorted from get_render_items()
 	 * @returns {{below: Object[], active: Object[], above: Object[], above_cacheable: boolean}|null}
 	 */
 	get_render_cache_plan(layers_sorted) {
@@ -667,8 +1003,13 @@ class Base_layers_class {
 		}
 		//while painting on layer mask, draft layer is rendered as part of target layer, which changes every frame
 		const active_id = config.layer._mask_target_id != null ? config.layer._mask_target_id : config.layer.id;
-		layers_sorted = layers_sorted.filter((layer) => layer._mask_target_id == null);
-		const index = layers_sorted.findIndex((layer) => layer.id == active_id);
+		const active_layer = config.layers.find((layer) => layer.id == active_id);
+		if (active_layer == null) {
+			return null;
+		}
+		//active layer, or group that contains it
+		const active_path = [active_layer, ...get_ancestors(config.layers, active_layer)];
+		const index = layers_sorted.findIndex((layer) => active_path.includes(layer));
 		if (index == -1) {
 			return null;
 		}
@@ -686,7 +1027,7 @@ class Base_layers_class {
 		const base = active[active.length - 1];
 		const above = layers_sorted.slice(0, first);
 		const below = layers_sorted.slice(last + 1);
-		if (above.length + below.length < 2) {
+		if (above.length + below.length < 2 && (!is_group(base) || active.length > 1 || base === active_layer)) {
 			//nothing to gain
 			return null;
 		}
@@ -720,7 +1061,7 @@ class Base_layers_class {
 			cache_ctx.setTransform(ctx.getTransform());
 			cache_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
 			cache_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
-			this.render_objects(cache_ctx, null, layers, () => {
+			this.render_items(cache_ctx, null, layers, () => {
 				cache_ctx.save();
 			});
 			cache.key = key;
@@ -742,6 +1083,15 @@ class Base_layers_class {
 	 * @returns {string}
 	 */
 	get_layer_signature(layer) {
+		if (is_group(layer)) {
+			//rendered with its layers
+			return [
+				layer.id, layer.type, layer.visible, layer.opacity, layer.composition, JSON.stringify(layer.filters),
+				...this.get_group_layers(layer).map((item) => is_group(item) ? [
+					item.id, item.visible, item.opacity, item.composition, item.parent_id, item.order, JSON.stringify(item.filters),
+				].join(",") : item.parent_id + "," + this.get_layer_signature(item)),
+			].join("|");
+		}
 		let params = '';
 		let filters = '';
 		try {
@@ -814,6 +1164,10 @@ class Base_layers_class {
 
 		if (this.is_adjustment(object)) {
 			this.render_adjustment(ctx, object);
+			return;
+		}
+		if (is_group(object)) {
+			this.render_group(ctx, object);
 			return;
 		}
 
@@ -920,12 +1274,8 @@ class Base_layers_class {
 		}
 		var width = ctx.canvas.width;
 		var height = ctx.canvas.height;
-		var canvas = this.adjustment_temp;
-		if (canvas == null || canvas.width != width || canvas.height != height) {
-			canvas = this.adjustment_temp = this.create_new_canvas(null, width, height);
-		}
+		var canvas = this.get_temp_canvas('adjustment', width, height);
 		var temp_ctx = canvas.getContext('2d');
-		temp_ctx.reset();
 		temp_ctx.setTransform(ctx.getTransform());
 		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
 		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
@@ -940,7 +1290,7 @@ class Base_layers_class {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.filter = 'none';
 		ctx.globalAlpha = layer.opacity / 100;
-		ctx.globalCompositeOperation = layer.composition;
+		ctx.globalCompositeOperation = this.get_composition(layer);
 		ctx.drawImage(canvas, 0, 0);
 		ctx.restore();
 	}
@@ -1464,13 +1814,10 @@ class Base_layers_class {
 	}
 
 	/**
-	 * clone and sort.
+	 * clone and sort: top layer first, group is directly before its layers
 	 */
 	get_sorted_layers() {
-		return config.layers.concat().sort(
-			//sort function
-			(a, b) => b.order - a.order
-		);
+		return sort_layers(config.layers);
 	}
 
 	/**
@@ -1483,6 +1830,7 @@ class Base_layers_class {
 		var link = this.get_layer(id);
 
 		if (
+			!is_group(link) &&
 			(link.width == 0 || link.width === null) &&
 			(link.height == 0 || link.height === null) &&
 			link.data == null
@@ -1518,7 +1866,7 @@ class Base_layers_class {
 	}
 
 	/**
-	 * find previous layer
+	 * find previous layer, for group it is layer below it, not inside of it
 	 *
 	 * @param {int} id layer id
 	 * @returns {layer|null}
@@ -1527,6 +1875,11 @@ class Base_layers_class {
 		id = parseInt(id);
 		var link = this.get_layer(id);
 		var layers_sorted = this.get_sorted_layers();
+
+		if (is_group(link)) {
+			var inside = this.get_group_layers(link);
+			layers_sorted = layers_sorted.filter((layer) => !inside.includes(layer));
+		}
 
 		var last = null;
 		for (var i in layers_sorted) {
@@ -1587,14 +1940,25 @@ class Base_layers_class {
 	 */
 	convert_layers_to_canvas(ctx, layer_id = null, is_preview = true) {
 		const newCanvas = this.create_new_canvas(ctx);
-		const layers_sorted = this.get_sorted_layers();
+		let layers_sorted = this.get_sorted_layers();
+		let selected = null;
+		if (layer_id != null) {
+			//one layer, for group with all its layers
+			const layer = this.get_layer(layer_id);
+			if (layer == null) {
+				return;
+			}
+			selected = [layer, ...this.get_group_layers(layer)];
+			const siblings = this.get_siblings(layer);
+			layers_sorted = layers_sorted.filter((item) => siblings.includes(item) || selected.includes(item));
+		}
 		this.render_objects(ctx, newCanvas, layers_sorted, ()=>{
 			ctx.save();
 		}, (value) => {
 			if (value.visible == false || value.type == null) {
 				return true;
 			}
-			if (layer_id != null && value.id != layer_id) {
+			if (selected != null && !selected.includes(value)) {
 				return true;
 			}
 		});

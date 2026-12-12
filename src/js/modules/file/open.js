@@ -8,6 +8,7 @@ import Clipboard_class from './../../libs/clipboard.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import EXIF from './../../../../node_modules/exif-js/exif.js';
 import GUI_tools_class from "../../core/gui/gui-tools";
+import { validate_parents } from './../../libs/layer-groups.js';
 import semver_compare from './../../../../node_modules/semver-compare/';
 
 var instance = null;
@@ -628,6 +629,7 @@ class File_open_class {
 			new app.Actions.Refresh_action_attributes_action('do')
 		);
 
+		validate_parents(json.layers);
 		var max_id_order = 0;
 		for (var i in json.layers) {
 			var value = json.layers[i];
@@ -635,7 +637,7 @@ class File_open_class {
 			if(value.id > max_id_order)
 				max_id_order = value.id;
 			if(typeof value.order != undefined && value.order > max_id_order)
-				max_id_order = value.order;
+				max_id_order = Math.ceil(value.order);
 
 			if (value.type == 'image') {
 				//add image data

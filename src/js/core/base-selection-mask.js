@@ -301,6 +301,7 @@ class Base_selection_mask_class {
 				new app.Actions.Insert_layer_action({
 					name: 'Quick Mask',
 					type: 'image',
+					parent_id: 0,
 					data: canvas,
 					x: 0,
 					y: 0,
@@ -322,7 +323,7 @@ class Base_selection_mask_class {
 		if (quick_mask == null) {
 			return null;
 		}
-		var layers = app.Layers.get_sorted_layers().reverse() //bottom to top
+		var layers = app.Layers.get_siblings(quick_mask).reverse() //bottom to top
 			.filter((layer) => layer === quick_mask || (layer.order > quick_mask.order && layer.id > quick_mask.id));
 
 		var width = config.WIDTH;
@@ -337,7 +338,7 @@ class Base_selection_mask_class {
 			if (layer.visible === false || layer.type == null) continue;
 			ctx.save();
 			ctx.globalAlpha = layer === quick_mask ? 1 : layer.opacity / 100;
-			ctx.globalCompositeOperation = layer === quick_mask ? 'source-over' : layer.composition;
+			ctx.globalCompositeOperation = layer === quick_mask ? 'source-over' : app.Layers.get_composition(layer);
 			app.Layers.render_object(ctx, layer);
 			ctx.restore();
 		}

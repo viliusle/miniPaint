@@ -29,6 +29,9 @@ Starts webpack dev server on port 8123 (reuses it if already running) and runs `
   includes layer masks.
 - **adjustment.spec.js** - adjustment layers: formulas, WebGL result against CPU reference for every kind and blend mode,
   dialogs with live preview and one history step, masks, clipping to layer below, merge, flatten, render cache, JSON.
+- **group.spec.js** - layer groups: rendering against plain canvas reference (pass through, opacity, composition, clipping,
+  adjustment layers, filters, nested), render cache, group / ungroup / move / duplicate / delete / merge, drag and drop in
+  layers panel, JSON, and menu commands run with a group as active layer.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
   (only selected rows are computed).
 

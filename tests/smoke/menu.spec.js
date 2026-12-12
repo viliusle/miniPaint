@@ -37,6 +37,7 @@ const ALLOWED_ALERTS = {
 	'layer/mask.apply': ['Layer has no mask'],
 	'layer/mask.delete': ['Layer has no mask'],
 	//active layer of test document is image, see adjustment.spec.js
+	'layer/group.ungroup': ['Layer is not in a group'], //see group.spec.js
 	'layer/adjustment.edit': ['Active layer is not adjustment layer'],
 	'layer/adjustment.clip': ['Active layer is not adjustment layer'],
 };
