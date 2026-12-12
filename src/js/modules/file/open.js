@@ -912,7 +912,7 @@ class File_open_class {
 
 			if(value.id > max_id_order)
 				max_id_order = value.id;
-			if(typeof value.order != undefined && value.order > max_id_order)
+			if(typeof value.order != 'undefined' && value.order > max_id_order)
 				max_id_order = Math.ceil(value.order);
 
 			if (value.type == 'image') {

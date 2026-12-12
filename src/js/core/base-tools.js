@@ -188,8 +188,8 @@ class Base_tools_class {
 	}
 
 	get_mouse_info(event) {
-		if(typeof event != "undefined" && typeof mouse.x == "undefined"){
-			//mouse not set yet - set it now...
+		if(typeof event != "undefined"){
+			//update position from this event (only main instance does it): touch has no move event before click
 			this.set_mouse_info(event);
 		}
 		return config.mouse;

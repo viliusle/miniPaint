@@ -1615,6 +1615,7 @@ class Text_editor_class {
 				let descenderSize = 0;
 				for (let span of wrap.spans) {
 					let fontMetrics;
+					let maxCharacterWidth = 0;
 					const family = span.meta.family || metaDefaults.family;
 					const leading = span.meta.leading != null ? span.meta.leading : metaDefaults.leading;
 					if (isHorizontalTextDirection) {
@@ -1625,9 +1626,12 @@ class Text_editor_class {
 							' ' + (span.meta.bold ? 'bold' : '') +
 							' ' + (span.meta.size || metaDefaults.size) + 'px' +
 							' ' + family;
+						for (let character of span.text) {
+							maxCharacterWidth = Math.max(maxCharacterWidth, ctx.measureText(character).width);
+						}
 					}
-					let spanAscenderSize = isHorizontalTextDirection ? fontMetrics.baseline : ctx.measureText(character).width;
-					let spanDescenderSize = isHorizontalTextDirection ? Math.abs(fontMetrics.baseline - fontMetrics.height) : ctx.measureText(character).width;
+					let spanAscenderSize = isHorizontalTextDirection ? fontMetrics.baseline : maxCharacterWidth;
+					let spanDescenderSize = isHorizontalTextDirection ? Math.abs(fontMetrics.baseline - fontMetrics.height) : maxCharacterWidth;
 					if (leading) {
 						spanAscenderSize += leading;
 						if (spanAscenderSize < 0) {

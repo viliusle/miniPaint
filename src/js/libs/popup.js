@@ -546,8 +546,8 @@ class Dialog_class {
 			pop_pre.scale(1, 1);
 
 			//prepare temp canvas for faster repaint
-			this.layer_active_small.width = POP.width_mini;
-			this.layer_active_small.height = POP.height_mini;
+			this.layer_active_small.width = this.width_mini;
+			this.layer_active_small.height = this.height_mini;
 			this.layer_active_small_ctx.scale(this.width_mini / canvas.width, this.height_mini / canvas.height);
 			this.layer_active_small_ctx.drawImage(canvas, 0, 0);
 			this.layer_active_small_ctx.scale(1, 1);

@@ -12,9 +12,10 @@ miniPaint is a browser-only image editor (layers, filters, tools) written in pla
 - `npm run dev` — development build to `dist/`
 - `npm run build` — production build to `dist/bundle.js` plus lazy loaded chunks (`dist/*.bundle.js`, language files, encoders)
 - `npm test` — Playwright smoke tests: every menu target and every tool is run and checked for JS errors and exact undo/redo (`tests/README.md`). Uses locally installed Chrome.
+- `npm run lint` — ESLint (`eslint.config.js`): only rules that find likely bugs, no style rules; third party files in `src/js/libs/` are ignored
 - `npm run bench` — performance benchmark on a production build, compared with the previous run
 
-There is no linter. Run `npm test` after changes to core or modules. New menu items and tools are covered automatically; add `SKIP`/`ALLOWED_ALERTS` entries in the spec files only with a reason. `dist/` is committed and is only rebuilt for releases (commits titled `version x.y.z` / `x.y.z`), so don't commit rebuilt `dist/` files with ordinary changes unless asked. A release must commit all files in `dist/`, not only `bundle.js`, because chunks are loaded on demand.
+Run `npm run lint` and `npm test` after changes to core or modules. New menu items and tools are covered automatically; add `SKIP`/`ALLOWED_ALERTS` entries in the spec files only with a reason. `dist/` is committed and is only rebuilt for releases (commits titled `version x.y.z` / `x.y.z`), so don't commit rebuilt `dist/` files with ordinary changes unless asked. A release must commit all files in `dist/`, not only `bundle.js`, because chunks are loaded on demand.
 
 ## Architecture
 
