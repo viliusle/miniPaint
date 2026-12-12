@@ -32,6 +32,7 @@ export class Clear_layer_action extends Base_action {
 			rotate: 0,
 			data: null,
 			params: {},
+			styles: null,
 			status: null,
 			render_function: null,
 			type: null

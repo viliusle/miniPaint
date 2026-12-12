@@ -14,6 +14,8 @@ import Layer_raster_class from './../../modules/layer/raster.js';
 import Layer_mask_class from './../../modules/layer/mask.js';
 import Layer_adjustment_class from './../../modules/layer/adjustment.js';
 import Layer_group_class from './../../modules/layer/group.js';
+import Layer_style_class from './../../modules/layer/style.js';
+import { STYLE_TITLES } from './../../libs/layer-styles.js';
 import { get_ancestors } from './../../libs/layer-groups.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 
@@ -45,6 +47,7 @@ class GUI_layers_class {
 		this.Layer_mask = new Layer_mask_class();
 		this.Layer_adjustment = new Layer_adjustment_class();
 		this.Layer_group = new Layer_group_class();
+		this.Layer_style = new Layer_style_class();
 		this.Tools_translate = new Tools_translate_class();
 	}
 
@@ -145,6 +148,17 @@ class GUI_layers_class {
 				app.State.do_action(
 					new app.Actions.Select_layer_action(target.dataset.id)
 				);
+			}
+			else if (target.id == 'delete_style') {
+				//delete layer style
+				_this.Layer_style.delete(parseInt(target.dataset.pid), target.dataset.style);
+			}
+			else if (target.id == 'style_name') {
+				//edit layer style
+				var style_layer_id = parseInt(target.dataset.pid);
+				var select_layer = style_layer_id == config.layer.id ? Promise.resolve()
+					: app.State.do_action(new app.Actions.Select_layer_action(style_layer_id));
+				select_layer.then(() => _this.Layer_style.edit(target.dataset.style));
 			}
 			else if (target.id == 'delete_filter') {
 				//delete filter
@@ -361,6 +375,20 @@ class GUI_layers_class {
 				html += '	<button class="layer_name" id="layer_name" data-id="' + value.id + '">' + layer_title + '</button>';
 				html += '	<div class="clear"></div>';
 				html += '</div>';
+
+				//show styles
+				var styles = Object.keys(STYLE_TITLES).filter((type) => value.styles != null && value.styles[type] != null);
+				if (styles.length > 0) {
+					html += '<div class="filters styles"' + (indent > 0 ? ' style="margin-left:' + indent + 'px"' : '') + '>';
+					for (var type of styles) {
+						html += '<div class="filter">';
+						html += '	<span class="delete" id="delete_style" data-pid="' + value.id + '" data-style="' + type + '" title="delete"></span>';
+						html += '	<span class="layer_name trn" id="style_name" data-pid="' + value.id + '" data-style="' + type + '">' + STYLE_TITLES[type] + '</span>';
+						html += '	<div class="clear"></div>';
+						html += '</div>';
+					}
+					html += '</div>';
+				}
 
 				//show filters
 				if (layers[i].filters.length > 0) {

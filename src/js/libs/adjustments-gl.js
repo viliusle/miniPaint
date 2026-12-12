@@ -145,6 +145,7 @@ var renderer = null;
 var failed = false; //WebGL does not work here, CPU is used
 var programs = new WeakMap(); //layer.data -> compiled adjustment
 var identity = null; //program that does not change colors
+var fill_program = null; //last color of fill_color()
 var use_gl = true;
 
 class Renderer {
@@ -305,7 +306,33 @@ export function adjust_canvas(ctx, data, options) {
 		//nothing is adjusted, but blending with itself changes colors
 		program = identity = identity || get_identity();
 	}
+	run_program(ctx, program, mode, options);
+}
 
+/**
+ * Blends pixels that are already in canvas with color, alpha does not change. Transform of context is ignored.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {int[]} color [r, g, b]
+ * @param {object} options opacity and mode, same as in adjust_canvas()
+ */
+export function fill_color(ctx, color, options) {
+	var key = color.join(',');
+	if (fill_program == null || fill_program.key !== key) {
+		//every value is replaced with the same one
+		var lut = new Uint8Array(256 * 4);
+		for (var i = 0; i < 256; i++) {
+			lut.set([color[0], color[1], color[2], 255], i * 4);
+		}
+		fill_program = { key: key, lut: lut, hsl: null, preserve_luminosity: false };
+	}
+	run_program(ctx, fill_program, options.mode, options);
+}
+
+/**
+ * changes canvas with compiled adjustment
+ */
+function run_program(ctx, program, mode, options) {
 	var mask = options.mask || null;
 	var area = mask || { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
 	if (area.width <= 0 || area.height <= 0) {

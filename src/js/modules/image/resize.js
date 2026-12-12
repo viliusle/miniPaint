@@ -4,6 +4,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Base_gui_class from './../../core/base-gui.js';
 import Dialog_class from './../../libs/popup.js';
 import ImageFilters_class from './../../libs/imagefilters.js';
+import { scale_styles } from './../../libs/layer-styles.js';
 import Hermite_class from 'hermite-resize';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import Helper_class from './../../libs/helpers.js';
@@ -101,9 +102,16 @@ class Image_resize_class {
 		if (params.layers == 'All') {
 			//resize all layers
 			var skips = 0;
+			var size = this.get_document_size(params);
+			var styles_ratio = Math.sqrt(size.width * size.height / (config.WIDTH * config.HEIGHT));
 			for (var i in config.layers) {
 				try {
 					actions = actions.concat(await this.resize_layer(config.layers[i], params));
+					if (config.layers[i].styles) {
+						actions.push(new app.Actions.Update_layer_action(config.layers[i].id, {
+							styles: scale_styles(config.layers[i].styles, styles_ratio),
+						}));
+					}
 				} catch (error) {
 					skips++;
 				}
@@ -318,7 +326,13 @@ class Image_resize_class {
 		];
 	}
 	
-	resize_gui(params) {
+	/**
+	 * returns new size of document
+	 *
+	 * @param {object} params
+	 * @returns {{width: int, height: int}}
+	 */
+	get_document_size(params) {
 		var units = this.Tools_settings.get_setting('default_units');
 		var resolution = this.Tools_settings.get_setting('resolution');
 
@@ -354,11 +368,16 @@ class Image_resize_class {
 				height = Math.round(width / ratio);
 		}
 
+		return { width: parseInt(width), height: parseInt(height) };
+	}
+
+	resize_gui(params) {
+		var size = this.get_document_size(params);
 		return [
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
-				WIDTH: parseInt(width),
-				HEIGHT: parseInt(height)
+				WIDTH: size.width,
+				HEIGHT: size.height
 			}),
 			new app.Actions.Prepare_canvas_action('do')
 		];

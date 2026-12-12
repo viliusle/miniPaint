@@ -91,7 +91,8 @@ class Image_trim_class {
 			return false;
 		}
 		
-		var trim = this.get_trim_info(layer_id, removeWhiteColor, power);
+		//only pixels, without styles around them
+		var trim = this.Base_layers.without_styles(() => this.get_trim_info(layer_id, removeWhiteColor, power));
 		trim = trim.relative;
 	
 		//if image was stretched

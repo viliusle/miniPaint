@@ -230,6 +230,7 @@ async function get_state(page) {
 					order: layer.order,
 					//filter ids are random and regenerated on redo, ignore them
 					filters: safe_json((layer.filters || []).map((filter) => ({ ...filter, id: null }))),
+					styles: safe_json(layer.styles),
 					params: safe_json(layer.params),
 					data: layer.type == 'image' ? null : safe_json(layer.data),
 					mask: mask_state(layer),

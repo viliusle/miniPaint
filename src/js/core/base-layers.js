@@ -14,6 +14,7 @@ import zoomView from "./../libs/zoomView.js";
 import Helper_class from "./../libs/helpers.js";
 import { apply_mask, mask_to_gray, gray_data_to_mask, transform_mask } from "./../libs/layer-mask.js";
 import { adjust_canvas } from "./../libs/adjustments-gl.js";
+import { normalize_styles, get_styles_margin, render_styles } from "./../libs/layer-styles.js";
 import { PASS_THROUGH, is_group, get_parent, get_ancestors, get_descendants, sort_layers } from "./../libs/layer-groups.js";
 import alertify from "./../../../node_modules/alertifyjs/build/alertify.min.js";
 
@@ -46,6 +47,7 @@ var instance = null;
  * - status (string)
  * - filters (array)
  * - render_function (function)
+ * - styles (object) - stroke, outer glow, color overlay, immutable, see libs/layer-styles.js
  * - mask (canvas), mask_enabled (bool) - layer mask of image or adjustment layer, see libs/layer-mask.js
  *
  * Layer of type "adjustment" has no pixels, it changes colors of layers below it, see libs/adjustments.js.
@@ -98,6 +100,8 @@ class Base_layers_class {
 		this.object_ids = new WeakMap();
 		this.object_id_counter = 0;
 		this.filter_modules = null;
+		this.styles_enabled = true;
+		this.normalized_styles = new WeakMap();
 		this.preview_pending = false;
 		this.last_preview_time = 0;
 		this.PREVIEW_DRAG_INTERVAL = 250;
@@ -530,6 +534,19 @@ class Base_layers_class {
 				continue;
 			}
 
+			// Styles are drawn around this layer together with layers clipped to it
+			if (nextLayer?.composition === "source-atop" && layer.composition !== "source-atop"
+					&& layer.visible != false && this.has_styles(layer)) {
+				let first = i;
+				while (first > 0 && layers[first - 1].composition === "source-atop") {
+					first--;
+				}
+				this.render_styled_clip_group(ctx, layer,
+					layers.slice(first, i).filter((item) => !shouldSkip || !shouldSkip(item)));
+				i = first;
+				continue;
+			}
+
 			// Adjustment layers clipped to this layer change only this layer
 			const clipped = this.get_clipped_adjustments(layers, i);
 			if (clipped.length > 0) {
@@ -647,9 +664,9 @@ class Base_layers_class {
 	 * true if layer is group whose layers are blended with everything below it, not only with each other
 	 */
 	is_pass_through(layer) {
-		//layer filter needs result of whole group
+		//layer filters and styles need result of whole group
 		return is_group(layer) && (layer.composition == null || layer.composition === PASS_THROUGH)
-			&& layer.filters.length == 0;
+			&& layer.filters.length == 0 && !this.has_styles(layer);
 	}
 
 	/**
@@ -793,6 +810,10 @@ class Base_layers_class {
 	 */
 	render_group(ctx, group, render_layers) {
 		if (group.visible == false) {
+			return;
+		}
+		if (this.has_styles(group)) {
+			this.render_styled(ctx, group, (styled_ctx) => this.render_group_layers(styled_ctx, group, render_layers));
 			return;
 		}
 		var canvas = this.get_temp_canvas("group", ctx.canvas.width, ctx.canvas.height);
@@ -1087,8 +1108,10 @@ class Base_layers_class {
 			//rendered with its layers
 			return [
 				layer.id, layer.type, layer.visible, layer.opacity, layer.composition, JSON.stringify(layer.filters),
+				JSON.stringify(layer.styles),
 				...this.get_group_layers(layer).map((item) => is_group(item) ? [
 					item.id, item.visible, item.opacity, item.composition, item.parent_id, item.order, JSON.stringify(item.filters),
+					JSON.stringify(item.styles),
 				].join(",") : item.parent_id + "," + this.get_layer_signature(item)),
 			].join("|");
 		}
@@ -1108,7 +1131,7 @@ class Base_layers_class {
 			this.get_object_id(link), link && link.complete === false ? 'loading' : '',
 			this.get_object_id(layer.link_canvas), this.get_object_id(layer.data), layer._needs_update_data,
 			this.get_object_id(layer.mask), layer.mask_enabled, this.get_object_id(layer._mask_draft),
-			params, filters,
+			params, filters, JSON.stringify(layer.styles),
 		].join('|');
 	}
 
@@ -1191,8 +1214,20 @@ class Base_layers_class {
 			return;
 		}
 
-		this.pre_render_object(ctx, object);
+		if (this.has_styles(object)) {
+			this.render_styled(ctx, object, (styled_ctx) => this.draw_object(styled_ctx, object, is_preview));
+			return;
+		}
 
+		this.pre_render_object(ctx, object);
+		this.draw_object(ctx, object, is_preview);
+		this.after_render_object(ctx, object);
+	}
+
+	/**
+	 * draws content of layer (not group or adjustment layer), without its filters and styles
+	 */
+	draw_object(ctx, object, is_preview) {
 		//example with canvas object - other types should overwrite this method
 		if (object.type == "image") {
 			//image - default behavior
@@ -1222,8 +1257,174 @@ class Base_layers_class {
 				console.log("Error: unknown layer type: " + object.type);
 			}
 		}
+	}
 
-		this.after_render_object(ctx, object);
+	//layer styles
+
+	/**
+	 * true if layer can have styles: stroke, outer glow, color overlay
+	 */
+	can_have_styles(layer) {
+		return layer != null && layer.type != null && !this.is_adjustment(layer);
+	}
+
+	/**
+	 * returns styles to draw, or null
+	 *
+	 * @param {object} layer
+	 * @returns {object|null}
+	 */
+	get_active_styles(layer) {
+		if (layer.styles == null || typeof layer.styles != "object" || !this.styles_enabled || !this.can_have_styles(layer)) {
+			return null;
+		}
+		//called many times per frame
+		var styles = this.normalized_styles.get(layer.styles);
+		if (styles === undefined) {
+			styles = normalize_styles(layer.styles);
+			this.normalized_styles.set(layer.styles, styles);
+		}
+		return styles;
+	}
+
+	/**
+	 * true if layer is rendered with styles
+	 */
+	has_styles(layer) {
+		return this.get_active_styles(layer) != null;
+	}
+
+	/**
+	 * Calls function while layer styles are not rendered. Use it when rendered layer becomes new pixels of the same
+	 * layer, or when position of its pixels is needed.
+	 *
+	 * @param {function} callback synchronous
+	 * @returns {*} result of callback
+	 */
+	without_styles(callback) {
+		var enabled = this.styles_enabled;
+		this.styles_enabled = false;
+		try {
+			return callback();
+		}
+		finally {
+			this.styles_enabled = enabled;
+		}
+	}
+
+	/**
+	 * Draws layer with its styles, with opacity and composition that are set on ctx. Works in resolution of ctx canvas,
+	 * so edges are sharp when zoomed. Shadow is added to the result, other layer filters change layer before styles.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} object
+	 * @param {function} draw function(ctx) draws layer without filters and styles
+	 * @param {boolean} [is_clip_group] draw() also draws clipped layers, and applies layer filters (except shadow)
+	 */
+	render_styled(ctx, object, draw, is_clip_group = false) {
+		var styles = this.get_active_styles(object);
+		var matrix = ctx.getTransform();
+		var scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+		var is_shadow = (name) => name === "shadow";
+		var is_content_filter = (name) => name !== "shadow";
+		var has_filters = object.filters.some((filter) => !/shadow$/.test(filter.name));
+
+		//visible part of layer, with margin: styles also depend on pixels outside of canvas
+		var margin = get_styles_margin(styles, scale);
+		var left = -margin;
+		var top = -margin;
+		var right = ctx.canvas.width + margin;
+		var bottom = ctx.canvas.height + margin;
+		if (object.type == "image" && !has_filters) {
+			//size is known
+			var layer_matrix = matrix.translate(object.x + object.width / 2, object.y + object.height / 2)
+				.rotate(object.rotate || 0);
+			var points = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) =>
+				layer_matrix.transformPoint(new DOMPoint(x * object.width / 2, y * object.height / 2)));
+			left = Math.max(left, Math.floor(Math.min(...points.map((point) => point.x))) - margin);
+			top = Math.max(top, Math.floor(Math.min(...points.map((point) => point.y))) - margin);
+			right = Math.min(right, Math.ceil(Math.max(...points.map((point) => point.x))) + margin);
+			bottom = Math.min(bottom, Math.ceil(Math.max(...points.map((point) => point.y))) + margin);
+			if (right <= left || bottom <= top) {
+				return;
+			}
+		}
+		//big styles at big zoom: lower resolution
+		var quality = Math.min(1, 1000 / margin);
+		//rounded, so canvases can be reused while layer is moved
+		var width = Math.ceil((right - left) * quality / 64) * 64;
+		var height = Math.ceil((bottom - top) * quality / 64) * 64;
+		var get_canvas = (name) => this.get_temp_canvas("style_" + name, width, height);
+		var prepare = (canvas) => {
+			var canvas_ctx = canvas.getContext("2d");
+			canvas_ctx.setTransform(new DOMMatrix().scaleSelf(quality, quality).translateSelf(-left, -top)
+				.multiplySelf(matrix));
+			canvas_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+			canvas_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+			return canvas_ctx;
+		};
+		var draw_canvas = (target_ctx, canvas, ...position) => {
+			target_ctx.save();
+			target_ctx.setTransform(1, 0, 0, 1, 0, 0);
+			target_ctx.drawImage(canvas, ...position);
+			target_ctx.restore();
+		};
+
+		var canvas = get_canvas("source");
+		var canvas_ctx = prepare(canvas);
+		//layers inside can also have styles, they need other canvases
+		this.group_depth++;
+		canvas_ctx.save();
+		try {
+			draw(canvas_ctx);
+		}
+		finally {
+			canvas_ctx.restore();
+			this.group_depth--;
+		}
+		if (has_filters && !is_clip_group) {
+			var filtered = get_canvas("filtered");
+			var filtered_ctx = prepare(filtered);
+			this.apply_render_filters(filtered_ctx, object, "render_pre", is_content_filter);
+			draw_canvas(filtered_ctx, canvas, 0, 0);
+			this.apply_render_filters(filtered_ctx, object, "render_post", is_content_filter);
+			canvas = filtered;
+		}
+
+		canvas = render_styles(canvas, styles, scale * quality, get_canvas);
+
+		this.apply_render_filters(ctx, object, "render_pre", is_shadow);
+		draw_canvas(ctx, canvas, left, top, width / quality, height / quality);
+		this.apply_render_filters(ctx, object, "render_post", is_shadow);
+	}
+
+	/**
+	 * Draws layer that has styles, and layers clipped to it: styles are drawn over clipped layers.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 * @param {object[]} clipped top first
+	 */
+	render_styled_clip_group(ctx, layer, clipped) {
+		if (layer.type == "image" && this.has_active_mask(layer)) {
+			//caches image with mask on layer itself, not on its copy
+			this.get_image_render_source(layer);
+		}
+		var base = Object.assign({}, layer, {
+			styles: null,
+			opacity: 100,
+			composition: "source-over",
+			filters: layer.filters.filter((filter) => !/shadow$/.test(filter.name)),
+		});
+		ctx.save();
+		ctx.globalAlpha = layer.opacity / 100;
+		ctx.globalCompositeOperation = this.get_composition(layer);
+		this.render_styled(ctx, layer, (styled_ctx) => {
+			//saved state is restored and saved again during render, one stays at the end
+			this.render_items(styled_ctx, null, [...clipped, base], () => styled_ctx.save());
+			styled_ctx.restore();
+		}, true);
+		ctx.restore();
 	}
 
 	//adjustment layers
@@ -1631,14 +1832,18 @@ class Base_layers_class {
 	 * @param {canvas.context} ctx
 	 * @param {object} object
 	 * @param {string} method
+	 * @param {function} [condition] function(name) returns false to skip filter
 	 */
-	apply_render_filters(ctx, object, method) {
+	apply_render_filters(ctx, object, method, condition) {
 		for (var i in object.filters) {
 			var filter = object.filters[i];
 			if (filter.id == this.disabled_filter_id) {
 				continue;
 			}
 			filter.name = filter.name.replace("drop-shadow", "shadow");
+			if (condition && !condition(filter.name)) {
+				continue;
+			}
 
 			var filter_modules = this.get_filter_modules(filter.name);
 			if (filter_modules.length == 0) {

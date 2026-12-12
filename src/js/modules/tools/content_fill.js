@@ -64,8 +64,8 @@ class Tools_contentFill_class {
 		canvas.width = config.WIDTH;
 		canvas.height = config.HEIGHT;
 
-		//change data
-		this.change(canvas, params);
+		//change data. Result becomes pixels of the same layer, so without styles
+		this.Base_layers.without_styles(() => this.change(canvas, params));
 
 		//with pixel selection: fill only selected area, layer keeps its pixels elsewhere
 		var mask = app.Selection.get_mask();
@@ -73,7 +73,7 @@ class Tools_contentFill_class {
 			var original = document.createElement('canvas');
 			original.width = config.WIDTH;
 			original.height = config.HEIGHT;
-			this.Base_layers.render_object(original.getContext('2d'), config.layer);
+			this.Base_layers.without_styles(() => this.Base_layers.render_object(original.getContext('2d'), config.layer));
 			var rect = { x: mask.x, y: mask.y, width: mask.width, height: mask.height };
 			var mask_canvas = app.Selection.Mask.to_canvas(mask);
 			app.Selection.blend_through_mask(original.getContext('2d'), original, canvas, mask_canvas, rect);

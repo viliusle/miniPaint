@@ -447,6 +447,33 @@ const menuDefinition = [
 				]
 			},
 			{
+				name: 'Layer Style',
+				children: [
+					{
+						name: 'Stroke',
+						ellipsis: true,
+						target: 'layer/style.stroke'
+					},
+					{
+						name: 'Outer Glow',
+						ellipsis: true,
+						target: 'layer/style.outer_glow'
+					},
+					{
+						name: 'Color Overlay',
+						ellipsis: true,
+						target: 'layer/style.color_overlay'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Clear Layer Style',
+						target: 'layer/style.clear'
+					}
+				]
+			},
+			{
 				name: 'Group',
 				children: [
 					{
