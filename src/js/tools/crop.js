@@ -204,8 +204,8 @@ class Crop_class extends Base_tools_class {
 		//controll boundaries
 		selection.x = Math.max(selection.x, 0);
 		selection.y = Math.max(selection.y, 0);
-		selection.width = Math.min(selection.width, config.WIDTH);
-		selection.height = Math.min(selection.height, config.HEIGHT);
+		selection.width = Math.min(selection.width, config.WIDTH - selection.x);
+		selection.height = Math.min(selection.height, config.HEIGHT - selection.y);
 
 		let actions = [];
 
