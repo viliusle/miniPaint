@@ -869,7 +869,7 @@ const menuDefinition = [
 				target: 'tools/sprites.sprites'
 			},
 			{
-				name: 'Content Fill',
+				name: 'Extend edges',
 				ellipsis: true,
 				target: 'tools/content_fill.content_fill'
 			},
