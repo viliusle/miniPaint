@@ -643,6 +643,22 @@ body .sp-preview{
 	background-color: var(--ruler-background-color, #ccc);
 	color: var(--ruler-color, #111);
 }
+.ruler_left,
+.ruler_top{
+	touch-action: none; /* drag guides out of rulers */
+}
+body.guide_cursor_v,
+body.guide_cursor_v *{
+	cursor: ew-resize !important;
+}
+body.guide_cursor_h,
+body.guide_cursor_h *{
+	cursor: ns-resize !important;
+}
+body.guide_cursor_v #mouse,
+body.guide_cursor_h #mouse{
+	display: none;
+}
 .ruler_top{
 	display: none;
 	position: absolute;

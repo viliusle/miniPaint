@@ -19,6 +19,7 @@ export { Select_layer_action } from './select-layer.js';
 export { Select_next_layer_action } from './select-next-layer.js';
 export { Select_previous_layer_action } from './select-previous-layer.js';
 export { Set_document_file_action } from './set-document-file.js';
+export { Set_guides_action } from './set-guides.js';
 export { Set_object_property_action } from './set-object-property.js';
 export { Set_selection_action } from './set-selection.js';
 export { Set_selection_mask_action } from './set-selection-mask.js';
