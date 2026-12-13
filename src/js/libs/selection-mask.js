@@ -725,3 +725,165 @@ export function soften(mask, doc_width, doc_height) {
 	merge(result, mask, (a, b) => (a > b ? a : b));
 	return result;
 }
+
+/**
+ * Transforms selection with affine matrix (document -> document), clipped to document, e.g. so selection follows
+ * content that is moved, scaled, rotated or flipped. Values are sampled bilinearly (several samples per pixel when
+ * area gets smaller), so moves by whole pixels, flips and right angle rotations around pixel corners or centers
+ * keep exact values.
+ *
+ * @param {object|null} mask
+ * @param {DOMMatrix|object} matrix {a, b, c, d, e, f}
+ * @returns {object|null} same object if nothing changes
+ */
+export function transform(mask, matrix, doc_width, doc_height) {
+	if (mask == null) {
+		return null;
+	}
+	//results of matrix multiplications, e.g. 0.9999999999 instead of 1
+	var snap = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : v);
+	var a = snap(matrix.a), b = snap(matrix.b), c = snap(matrix.c), d = snap(matrix.d);
+	var e = snap(matrix.e), f = snap(matrix.f);
+
+	if (a == 1 && b == 0 && c == 0 && d == 1 && Number.isInteger(e) && Number.isInteger(f)) {
+		//move by whole pixels
+		var moved = create_mask(mask.x + e, mask.y + f, mask.width, mask.height, mask.data);
+		var rect = clip_rect(moved.x, moved.y, moved.width, moved.height, doc_width, doc_height);
+		if (rect == null) {
+			return null;
+		}
+		if (e == 0 && f == 0 && rect.width == mask.width && rect.height == mask.height) {
+			return mask;
+		}
+		return trim(crop(moved, rect.x, rect.y, rect.width, rect.height));
+	}
+
+	var det = a * d - b * c;
+	if (!(Math.abs(det) > 1e-12)) {
+		return null;
+	}
+	var xs = [], ys = [];
+	for (var [px, py] of [[0, 0], [mask.width, 0], [0, mask.height], [mask.width, mask.height]]) {
+		px += mask.x;
+		py += mask.y;
+		xs.push(snap(a * px + c * py + e));
+		ys.push(snap(b * px + d * py + f));
+	}
+	var left = Math.floor(Math.min(...xs));
+	var top = Math.floor(Math.min(...ys));
+	var rect = clip_rect(left, top, Math.ceil(Math.max(...xs)) - left, Math.ceil(Math.max(...ys)) - top,
+		doc_width, doc_height);
+	if (rect == null) {
+		return null;
+	}
+
+	//inverse: target document point -> source document point
+	var ia = d / det, ib = -b / det, ic = -c / det, id = a / det;
+	var ie = (c * f - d * e) / det, iff = (b * e - a * f) / det;
+	//samples per axis: about 1 per source pixel
+	var n = Math.min(4, Math.max(1, Math.ceil(Math.max(Math.hypot(ia, ib), Math.hypot(ic, id)) - 1e-9)));
+	var offsets = [];
+	for (var i = 0; i < n; i++) offsets.push((i + 0.5) / n);
+
+	var width = mask.width;
+	var height = mask.height;
+	var data = mask.data;
+	var value = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : data[y * width + x]);
+	var result = create_mask(rect.x, rect.y, rect.width, rect.height);
+	var target = result.data;
+	var k = 0;
+	for (var ty = rect.y; ty < rect.y + rect.height; ty++) {
+		for (var tx = rect.x; tx < rect.x + rect.width; tx++, k++) {
+			var sum = 0;
+			for (var v of offsets) {
+				for (var u of offsets) {
+					var x = tx + u, y = ty + v;
+					//source position relative to centers of mask pixels
+					var sx = snap(ia * x + ic * y + ie - mask.x - 0.5);
+					var sy = snap(ib * x + id * y + iff - mask.y - 0.5);
+					var x0 = Math.floor(sx), y0 = Math.floor(sy);
+					if (x0 < -1 || y0 < -1 || x0 >= width || y0 >= height) {
+						continue;
+					}
+					var fx = sx - x0, fy = sy - y0;
+					var top_value = value(x0, y0) * (1 - fx) + (fx > 0 ? value(x0 + 1, y0) * fx : 0);
+					var bottom_value = fy > 0 ? value(x0, y0 + 1) * (1 - fx) + (fx > 0 ? value(x0 + 1, y0 + 1) * fx : 0) : 0;
+					sum += top_value * (1 - fy) + bottom_value * fy;
+				}
+			}
+			target[k] = Math.round(sum / (n * n));
+		}
+	}
+	return trim(result);
+}
+
+/**
+ * Selects band of given width along edge of selection, half of it inside and half outside, with soft edges.
+ * Edge of document is edge of selection too.
+ *
+ * @returns {object|null}
+ */
+export function border(mask, width, doc_width, doc_height) {
+	if (mask == null || !(width > 0)) {
+		return mask;
+	}
+	var outer = expand(mask, width / 2, doc_width, doc_height);
+	var inner = contract(mask, width / 2, doc_width, doc_height);
+	return combine(outer, inner, MODE_SUBTRACT);
+}
+
+/**
+ * Smooths selection: pixel is selected if most pixels of square around it ((radius * 2 + 1)^2) are selected.
+ * Removes small spots and holes, rounds corners and jagged edges, keeps straight edges. Edge is anti-aliased
+ * (1 px). Area outside of document counts as nearest document pixel, so edges on document border do not change.
+ *
+ * @returns {object|null}
+ */
+export function smooth(mask, radius, doc_width, doc_height) {
+	radius = Math.round(radius);
+	if (mask == null || !(radius > 0)) {
+		return mask;
+	}
+	var rect = padded_rect(mask, radius, doc_width, doc_height);
+	if (rect == null) {
+		return null;
+	}
+	var size = radius * 2 + 1;
+	var width = rect.width;
+	var rows = rect.height + radius * 2;
+	//value of document pixel, outside of document: nearest pixel
+	var value = (x, y) => {
+		x = Math.min(doc_width - 1, Math.max(0, x)) - mask.x;
+		y = Math.min(doc_height - 1, Math.max(0, y)) - mask.y;
+		return x < 0 || y < 0 || x >= mask.width || y >= mask.height ? 0 : mask.data[y * mask.width + x];
+	};
+	//horizontal sums of rows rect.y - radius ... rect.y + rect.height + radius
+	var sums = new Uint32Array(width * rows);
+	for (var row = 0; row < rows; row++) {
+		var y = rect.y - radius + row;
+		var sum = 0;
+		for (var x = rect.x - radius; x < rect.x + radius; x++) sum += value(x, y);
+		var offset = row * width;
+		for (var i = 0; i < width; i++) {
+			var x = rect.x + i;
+			sum += value(x + radius, y);
+			sums[offset + i] = sum;
+			sum -= value(x - radius, y);
+		}
+	}
+	var result = create_mask(rect.x, rect.y, rect.width, rect.height);
+	var data = result.data;
+	var area = size * size;
+	for (var i = 0; i < width; i++) {
+		var sum = 0;
+		for (var row = 0; row < size - 1; row++) sum += sums[row * width + i];
+		for (var y = 0; y < rect.height; y++) {
+			sum += sums[(y + size - 1) * width + i];
+			//average changes by 255 / size per pixel across straight edge: 1 px wide transition
+			var result_value = Math.round((sum / area - 127.5) * size + 127.5);
+			data[y * width + i] = result_value < 0 ? 0 : (result_value > 255 ? 255 : result_value);
+			sum -= sums[y * width + i];
+		}
+	}
+	return trim(result);
+}

@@ -575,3 +575,224 @@ test('magic eraser equals magic wand + delete, respects selection, works on scal
 	expect(await alpha_at(35, 60)).toBeGreaterThan(0); //inside of circle, other color
 	expect(report.errors).toEqual([]);
 });
+
+test('transform, border, smooth match reference', async ({ page }) => {
+	const report = await h.open_app(page);
+
+	const result = await page.evaluate(() => {
+		var M = window.Selection.Mask;
+		var W = 61, H = 47;
+		var seed = 4242;
+		function random() {
+			seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+			return seed / 0x7fffffff;
+		}
+		function random_mask(x, y, w, h, binary) {
+			var mask = M.create_mask(x, y, w, h);
+			for (var i = 0; i < mask.data.length; i++) {
+				var r = random();
+				mask.data[i] = r < 0.4 ? 0 : (r < 0.7 || binary ? 255 : Math.floor(random() * 256));
+			}
+			return M.trim(mask);
+		}
+		function grid(mask) {
+			var result = [];
+			for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) result.push(M.get_value(mask, x, y));
+			return result;
+		}
+		function reference(fn) {
+			var result = [];
+			for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) result.push(fn(x, y));
+			return result;
+		}
+		var errors = [];
+		var check = (name, mask, expected) => {
+			if (JSON.stringify(grid(mask)) != JSON.stringify(expected)) errors.push(name);
+			if (mask != null && M.trim(mask) !== mask) errors.push(name + ': not trimmed');
+		};
+
+		for (var round = 0; round < 10; round++) {
+			var a = random_mask(Math.floor(random() * 30), Math.floor(random() * 20), 5 + Math.floor(random() * 30),
+				5 + Math.floor(random() * 25), false);
+			var value = (x, y) => M.get_value(a, x, y);
+			//moves, flips and right angle rotations keep values exactly
+			var dx = Math.floor(random() * 30) - 15, dy = Math.floor(random() * 20) - 10;
+			check(round + ' move', M.transform(a, new DOMMatrix().translateSelf(dx, dy), W, H),
+				reference((x, y) => value(x - dx, y - dy)));
+			var c2 = 20 + Math.floor(random() * 40); //2 * center
+			check(round + ' flip h', M.transform(a, new DOMMatrix([-1, 0, 0, 1, c2, 0]), W, H),
+				reference((x, y) => value(c2 - 1 - x, y)));
+			check(round + ' flip v', M.transform(a, new DOMMatrix([1, 0, 0, -1, 0, c2]), W, H),
+				reference((x, y) => value(x, c2 - 1 - y)));
+			var cx = 20 + Math.floor(random() * 20) + (round % 2) / 2, cy = 15 + Math.floor(random() * 15) + (round % 2) / 2;
+			var rotate = new DOMMatrix().translateSelf(cx, cy).rotateSelf(90).translateSelf(-cx, -cy);
+			check(round + ' rotate', M.transform(a, rotate, W, H),
+				reference((x, y) => value(y + cx - cy, cx + cy - x - 1)));
+
+			//smooth: brute force majority of (2r+1)^2 square, outside of document = nearest pixel
+			var r = 1 + round % 4, size = r * 2 + 1;
+			var clamped = (x, y) => value(Math.min(W - 1, Math.max(0, x)), Math.min(H - 1, Math.max(0, y)));
+			check(round + ' smooth', M.smooth(a, r, W, H), reference((x, y) => {
+				var sum = 0;
+				for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) sum += clamped(x + i, y + j);
+				return Math.min(255, Math.max(0, Math.round((sum / (size * size) - 127.5) * size + 127.5)));
+			}));
+		}
+
+		var rect = M.from_rect(10, 10, 20, 10, W, H);
+		var bounds = (mask) => mask && [mask.x, mask.y, mask.width, mask.height];
+		var inside = (mask, points) => points.map(([x, y]) => M.get_value(mask, x, y) >= M.OUTLINE_THRESHOLD);
+		//scale: outline scales exactly
+		var larger = M.transform(rect, new DOMMatrix().scaleSelf(2, 2), W * 2, H * 2);
+		var smaller = M.transform(rect, new DOMMatrix().scaleSelf(0.5, 0.5), W, H);
+		//rotation by 45 degrees keeps area
+		var rotated = M.transform(rect, new DOMMatrix().translateSelf(20, 15).rotateSelf(45).translateSelf(-20, -15), W, H);
+		var area = rotated.data.reduce((sum, v) => sum + v, 0) / 255;
+
+		//border: band on both sides of edge, edge of document is edge too
+		var border = M.border(rect, 6, W, H);
+		var full = M.from_rect(0, 0, W, H, W, H);
+		var full_border = M.border(full, 6, W, H);
+
+		return {
+			errors,
+			larger: inside(larger, [[20, 20], [19, 20], [59, 39], [60, 39], [40, 30]]),
+			smaller: [bounds(smaller), M.is_rect(smaller)],
+			area: Math.round(area),
+			border: [border.data.length > 0, inside(border, [[10, 12], [9, 12], [7, 12], [6, 12], [12, 15], [13, 15], [20, 15], [5, 15], [29, 19], [30, 20]])],
+			full_border: [bounds(full_border), inside(full_border, [[0, 20], [W - 1, 20], [30, 0], [30, H - 1], [30, 20]])],
+			smooth: [
+				M.smooth(full, 5, W, H) === full || M.is_rect(M.smooth(full, 5, W, H)),
+				bounds(M.smooth(full, 5, W, H)),
+				M.smooth(M.from_rect(5, 5, 1, 1, W, H), 2, W, H),
+				inside(M.smooth(rect, 3, W, H), [[20, 10], [20, 9], [10, 15], [9, 15], [10, 10], [29, 19]]),
+			],
+		};
+	});
+
+	expect(result.errors).toEqual([]);
+	expect(result.larger).toEqual([true, false, true, false, true]);
+	expect(result.smaller).toEqual([[5, 5, 10, 5], true]);
+	expect(Math.abs(result.area - 200)).toBeLessThanOrEqual(4);
+	expect(result.border).toEqual([true, [true, true, true, false, true, false, false, false, true, true]]);
+	expect(result.full_border).toEqual([[0, 0, 61, 47], [true, true, true, true, false]]);
+	expect(result.smooth).toEqual([true, [0, 0, 61, 47], null, [true, false, true, false, false, false]]);
+	expect(report.errors).toEqual([]);
+});
+
+test('selection follows flip, crop, rotate and resize', async ({ page }) => {
+	const report = await h.open_app(page);
+	await h.add_test_layers(page);
+	const bounds = () => page.evaluate(() => window.Selection.get_bounds());
+	const modules = (name) => 'window.Layers.Base_gui.modules["' + name + '"]';
+	//top layer is active: 60,50 160x120
+	await page.evaluate(() => window.Selection.select_rect(70, 60, 20, 10));
+	const start = await h.wait_idle(page);
+	expect([start.document.width, start.document.height]).toEqual([400, 300]);
+
+	//flip: around layer center x = 140
+	await page.evaluate(modules('image/flip') + '.horizontal()');
+	await h.wait_idle(page);
+	expect(await bounds()).toEqual({ x: 190, y: 60, width: 20, height: 10 });
+
+	//crop 40,30 200x140: moved by crop position
+	await page.evaluate(async () => {
+		var tool = window.Layers.Base_gui.GUI_tools.tools_modules.crop.object;
+		await window.Layers.Base_gui.GUI_tools.activate_tool('crop');
+		tool.Base_selection.set_selection(40, 30, 200, 140);
+		await tool.on_params_update();
+	});
+	await h.wait_idle(page);
+	expect(await bounds()).toEqual({ x: 150, y: 30, width: 20, height: 10 });
+
+	//rotate right around layer center (100, 80); layer 120x160 does not fit, document grows by 20 and layer moves 10 down
+	await page.evaluate(modules('image/rotate') + '.right()');
+	const rotated = await h.wait_idle(page);
+	expect([rotated.document.width, rotated.document.height]).toEqual([200, 160]);
+	expect(await bounds()).toEqual({ x: 140, y: 140, width: 10, height: 20 });
+
+	//resize document to 50%
+	await page.evaluate(modules('image/resize') + '.do_resize({ width_percent: 50, height_percent: 50, mode: "Basic", layers: "All" })');
+	await h.wait_idle(page);
+	expect(await bounds()).toEqual({ x: 70, y: 70, width: 5, height: 10 });
+	expect(await page.evaluate(() => window.Selection.Mask.is_rect(window.Selection.get_mask()))).toBe(true);
+	const end = await h.wait_idle(page);
+
+	await h.check_undo_redo(page, start, end);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('selection outline is dragged with selection tools; border and smooth commands', async ({ page }) => {
+	const report = await h.open_app(page);
+	await h.add_test_layers(page);
+	const bounds = () => page.evaluate(() => window.Selection.get_bounds());
+	await page.evaluate(() => window.Selection.select_rect(100, 80, 40, 30));
+	const start = await h.wait_idle(page);
+
+	//rectangle tool: drag inside moves outline, click inside deselects
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('selection'));
+	await drag(page, [[110, 90], [130, 100], [150, 110]]);
+	expect(await bounds()).toEqual({ x: 140, y: 100, width: 40, height: 30 });
+	expect(await page.evaluate(() => window.State.action_history[window.State.action_history_index - 1].action_description))
+		.toBe('Move Selection');
+
+	//Shift pressed during drag keeps direction
+	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
+	await page.mouse.move(box.x + 150 * zoom, box.y + 110 * zoom);
+	await page.mouse.down();
+	await page.keyboard.down('Shift');
+	await page.mouse.move(box.x + 170 * zoom, box.y + 115 * zoom, { steps: 3 });
+	await page.mouse.up();
+	await page.keyboard.up('Shift');
+	await h.wait_idle(page);
+	expect(await bounds()).toEqual({ x: 160, y: 100, width: 40, height: 30 });
+
+	//drag outside of selection makes new one
+	await drag(page, [[10, 10], [30, 20], [50, 40]]);
+	expect(await bounds()).toEqual({ x: 10, y: 10, width: 40, height: 30 });
+
+	//freehand lasso
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('lasso'));
+	await drag(page, [[20, 20], [40, 40], [60, 60]]);
+	expect(await bounds()).toEqual({ x: 50, y: 50, width: 40, height: 30 });
+
+	//polygonal lasso: click inside starts outline
+	await set_attribute(page, 'lasso', 'type', 'Polygonal');
+	for (const point of [[60, 60], [70, 60], [70, 70], [60, 70]]) await click(page, point);
+	await page.keyboard.press('Enter');
+	await h.wait_idle(page);
+	expect(await bounds()).toEqual({ x: 60, y: 60, width: 10, height: 10 });
+	await set_attribute(page, 'lasso', 'type', 'Freehand');
+
+	//magic wand: drag inside moves, click inside selects by color. Background layer: white rectangle 40,40 120x80.
+	await page.evaluate(() => {
+		var layer = window.AppConfig.layers.find((item) => item.name == 'Smoke background');
+		return window.Layers.select(layer.id);
+	});
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('magic_wand'));
+	await set_attribute(page, 'magic_wand', 'anti_aliasing', false);
+	await drag(page, [[65, 65], [55, 55], [45, 45]]);
+	expect(await bounds()).toEqual({ x: 40, y: 40, width: 10, height: 10 });
+	await click(page, [45, 45]);
+	await h.wait_idle(page);
+	expect(await bounds()).toEqual({ x: 40, y: 40, width: 120, height: 80 });
+
+	//border and smooth
+	const menu = 'window.Layers.Base_gui.modules["edit/selection"]';
+	await page.evaluate(menu + '.border()');
+	await h.confirm_popups(page);
+	expect(await bounds()).toEqual({ x: 35, y: 35, width: 130, height: 90 });
+	expect(await value_at(page, 100, 80)).toBe(0);
+	expect(await value_at(page, 40, 80)).toBe(255);
+	await page.evaluate(() => window.Selection.select_rect(40, 40, 120, 80));
+	await page.evaluate(menu + '.smooth()');
+	await h.confirm_popups(page);
+	expect(await value_at(page, 100, 40)).toBe(255);
+	expect(await value_at(page, 40, 40)).toBe(0);
+	const end = await h.wait_idle(page);
+
+	await h.check_undo_redo(page, start, end);
+	expect(report.errors).toEqual([]);
+});

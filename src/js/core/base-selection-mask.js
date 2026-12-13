@@ -45,6 +45,7 @@ class Base_selection_mask_class {
 		this.ants_time = 0;
 		this.ants_pattern = null;
 		this.drawn_empty = true;
+		this.move = null; //{x, y, dx, dy, started}: outline being dragged, not applied yet
 	}
 
 	/**
@@ -192,8 +193,11 @@ class Base_selection_mask_class {
 
 	/**
 	 * changes selection with function fn(mask, doc_width, doc_height) -> mask (undoable)
+	 *
+	 * @param {function} fn
+	 * @param {string} [description] name in history
 	 */
-	modify(fn) {
+	modify(fn, description) {
 		if (this.mask == null) {
 			return;
 		}
@@ -201,19 +205,190 @@ class Base_selection_mask_class {
 		if (mask === this.mask) {
 			return;
 		}
-		return app.State.do_action(new app.Actions.Set_selection_mask_action(mask));
+		return app.State.do_action(new app.Actions.Set_selection_mask_action(mask, description));
 	}
 
 	feather(radius) {
-		return this.modify((mask, w, h) => Mask.feather(mask, radius, w, h));
+		return this.modify((mask, w, h) => Mask.feather(mask, radius, w, h), 'Feather Selection');
 	}
 
 	expand(radius) {
-		return this.modify((mask, w, h) => Mask.expand(mask, radius, w, h));
+		return this.modify((mask, w, h) => Mask.expand(mask, radius, w, h), 'Expand Selection');
 	}
 
 	contract(radius) {
-		return this.modify((mask, w, h) => Mask.contract(mask, radius, w, h));
+		return this.modify((mask, w, h) => Mask.contract(mask, radius, w, h), 'Contract Selection');
+	}
+
+	border(width) {
+		return this.modify((mask, w, h) => Mask.border(mask, width, w, h), 'Border Selection');
+	}
+
+	smooth(radius) {
+		return this.modify((mask, w, h) => Mask.smooth(mask, radius, w, h), 'Smooth Selection');
+	}
+
+	//selection follows changes of document and layers
+
+	/**
+	 * returns action that transforms selection, e.g. together with content that is moved, scaled, rotated or
+	 * cropped. Add it to the bundle of actions that change the content.
+	 *
+	 * @param {DOMMatrix} matrix document -> new document coordinates
+	 * @param {int} [doc_width] size of document after change, default current
+	 * @param {int} [doc_height]
+	 * @returns {Set_selection_mask_action|null} null if nothing is selected or nothing changes
+	 */
+	get_transform_action(matrix, doc_width, doc_height) {
+		if (this.mask == null) {
+			return null;
+		}
+		var mask = Mask.transform(this.mask, matrix, doc_width || config.WIDTH, doc_height || config.HEIGHT);
+		if (mask === this.mask) {
+			return null;
+		}
+		return new app.Actions.Set_selection_mask_action(mask);
+	}
+
+	/**
+	 * returns action for selection to follow layer whose geometry changes, e.g. rotate, flip or resize of layer
+	 *
+	 * @param {object} layer
+	 * @param {object} changes new values of x, y, width, height, rotate
+	 * @param {object} [options]
+	 * @param {DOMMatrix} [options.content] transformation of layer content inside its box, in box units (0-1),
+	 *     e.g. flip: new DOMMatrix([-1, 0, 0, 1, 1, 0])
+	 * @param {int} [options.doc_width] size of document after change, default current
+	 * @param {int} [options.doc_height]
+	 * @returns {Set_selection_mask_action|null}
+	 */
+	get_layer_transform_action(layer, changes, options) {
+		options = options || {};
+		var changed = Object.assign({}, layer, changes);
+		if (!(layer.width && layer.height && changed.width && changed.height) || layer.x == null || layer.y == null) {
+			//line or group: content can not be followed
+			return null;
+		}
+		var matrix = this.get_box_matrix(changed);
+		if (options.content) {
+			matrix.multiplySelf(options.content);
+		}
+		matrix.multiplySelf(this.get_box_matrix(layer).invertSelf());
+		return this.get_transform_action(matrix, options.doc_width, options.doc_height);
+	}
+
+	/**
+	 * returns transformation from layer box in units (0-1) to document coordinates
+	 */
+	get_box_matrix(layer) {
+		var matrix = new DOMMatrix();
+		if (layer.rotate) {
+			matrix.translateSelf(layer.x + layer.width / 2, layer.y + layer.height / 2);
+			matrix.rotateSelf(layer.rotate);
+			matrix.translateSelf(-layer.width / 2, -layer.height / 2);
+		}
+		else {
+			matrix.translateSelf(layer.x, layer.y);
+		}
+		return matrix.scaleSelf(layer.width, layer.height);
+	}
+
+	//moving outline with selection tools
+
+	/**
+	 * true if document point is inside of selection outline
+	 */
+	is_inside(point) {
+		return Mask.get_value(this.mask, point.x, point.y) >= Mask.OUTLINE_THRESHOLD;
+	}
+
+	/**
+	 * starts dragging outline, if point is inside of selection
+	 *
+	 * @param {object} point {x, y} document coordinates
+	 * @returns {boolean} true if started
+	 */
+	begin_move(point) {
+		this.move = null;
+		if (!this.is_inside(point)) {
+			return false;
+		}
+		this.move = { x: point.x, y: point.y, dx: 0, dy: 0, started: false };
+		return true;
+	}
+
+	/**
+	 * @param {object} point {x, y} document coordinates
+	 * @param {boolean} [constrain] only horizontal, vertical or 45 degrees
+	 */
+	update_move(point, constrain) {
+		var move = this.move;
+		if (move == null) {
+			return;
+		}
+		var dx = point.x - move.x;
+		var dy = point.y - move.y;
+		if (!move.started && Math.hypot(dx, dy) * config.ZOOM < 3) {
+			//not a click
+			return;
+		}
+		move.started = true;
+		if (constrain) {
+			if (Math.abs(dx) > Math.abs(dy) * 2) {
+				dy = 0;
+			}
+			else if (Math.abs(dy) > Math.abs(dx) * 2) {
+				dx = 0;
+			}
+			else {
+				var size = (Math.abs(dx) + Math.abs(dy)) / 2;
+				dx = Math.sign(dx) * size;
+				dy = Math.sign(dy) * size;
+			}
+		}
+		move.dx = Math.round(dx);
+		move.dy = Math.round(dy);
+		this.draw(true);
+	}
+
+	/**
+	 * applies dragged outline (undoable)
+	 *
+	 * @returns {boolean} false if it was a click (outline was not dragged)
+	 */
+	end_move() {
+		var move = this.move;
+		this.move = null;
+		if (move == null || !move.started) {
+			return false;
+		}
+		this.draw(true);
+		if (move.dx != 0 || move.dy != 0) {
+			var mask = Mask.transform(this.mask, new DOMMatrix().translateSelf(move.dx, move.dy),
+				config.WIDTH, config.HEIGHT);
+			app.State.do_action(new app.Actions.Set_selection_mask_action(mask, 'Move Selection'));
+		}
+		return true;
+	}
+
+	cancel_move() {
+		if (this.move != null) {
+			this.move = null;
+			this.draw(true);
+		}
+	}
+
+	/**
+	 * shows move cursor when point is inside of selection
+	 *
+	 * @param {object|null} point {x, y} document coordinates, null: default cursor
+	 */
+	update_cursor(point) {
+		var wrapper = document.getElementById('main_wrapper');
+		var cursor = point != null && this.is_inside(point) ? 'move' : 'default';
+		if (wrapper && wrapper.style.cursor != cursor) {
+			wrapper.style.cursor = cursor;
+		}
 	}
 
 	/**
@@ -792,9 +967,12 @@ class Base_selection_mask_class {
 		this.draw();
 	}
 
-	draw() {
+	/**
+	 * @param {boolean} [now_only] redraw without moving ants, e.g. when outline is dragged
+	 */
+	draw(now_only) {
 		var now = performance.now();
-		if (now - this.ants_time >= ANTS_INTERVAL) {
+		if (!now_only && now - this.ants_time >= ANTS_INTERVAL) {
 			this.ants_time = now;
 			this.ants_offset = (this.ants_offset + 1) % ANTS_PERIOD;
 		}
@@ -829,7 +1007,11 @@ class Base_selection_mask_class {
 		ctx.strokeStyle = this.ants_pattern;
 
 		if (this.mask != null && (this.preview == null || this.preview.mode != Mask.MODE_REPLACE)) {
+			if (this.move != null) {
+				ctx.setTransform(DOMMatrix.fromMatrix(matrix).translateSelf(this.move.dx, this.move.dy));
+			}
 			ctx.stroke(Mask.get_outline(this.mask).path);
+			ctx.setTransform(matrix);
 		}
 		if (this.preview != null) {
 			ctx.stroke(this.preview.path);

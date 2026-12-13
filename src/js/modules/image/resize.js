@@ -81,7 +81,19 @@ class Image_resize_class {
 
 		// Build a list of actions to execute for resize
 		let actions = [];
-		
+
+		//selection follows document, or active layer
+		var selection_action = null;
+		if (params.layers == 'All') {
+			selection_action = app.Selection.get_transform_action(
+				new DOMMatrix().scaleSelf(new_size.width / config.WIDTH, new_size.height / config.HEIGHT),
+				new_size.width, new_size.height);
+		}
+		else if (config.layer.width && config.layer.height) {
+			var layer_size = this.get_new_size(params, config.layer.width, config.layer.height);
+			selection_action = app.Selection.get_layer_transform_action(config.layer, layer_size);
+		}
+
 		if (params.layers == 'All') {
 			//resize all layers
 			var skips = 0;
@@ -106,6 +118,9 @@ class Image_resize_class {
 		else {
 			//only active
 			actions = actions.concat(await this.resize_layer(config.layer, params));
+		}
+		if (selection_action) {
+			actions.push(selection_action);
 		}
 		return app.State.do_action(
 			new app.Actions.Bundle_action('resize_layers', 'Resize Layers', actions)

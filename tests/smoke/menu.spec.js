@@ -33,6 +33,8 @@ const ALLOWED_ALERTS = {
 	'edit/selection.feather': ['Nothing is selected'], //same
 	'edit/selection.expand': ['Nothing is selected'],
 	'edit/selection.contract': ['Nothing is selected'],
+	'edit/selection.border': ['Nothing is selected'],
+	'edit/selection.smooth': ['Nothing is selected'],
 	'edit/paste.paste': ['Use Ctrl+V'], //menu only explains keyboard shortcut
 	'image/resize.resize': ['Missing at least 1 size parameter'], //dialog has no default size
 	//test document has no layer mask, see mask.spec.js

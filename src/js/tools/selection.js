@@ -16,6 +16,7 @@ var instance = null;
  *
  * Mode: tool attribute, or Shift (add), Alt (subtract), Shift+Alt (intersect) when drag starts.
  * Shift pressed later during drag makes square/circle.
+ * Drag inside of selection (replace mode) moves its outline, Shift keeps direction.
  * Also handles selection shortcuts for all tools: Ctrl+A, Ctrl+D, Ctrl+Shift+I, Q (quick mask), M.
  */
 class Selection_class extends Base_tools_class {
@@ -38,6 +39,7 @@ class Selection_class extends Base_tools_class {
 		this.drag_rect = null;
 		this.drag_mode = null;
 		this.drag_shift_mode = false;
+		this.moving = false;
 
 		//layer handles are not shown while this tool is active
 		var empty = { x: null, y: null, width: null, height: null };
@@ -69,6 +71,11 @@ class Selection_class extends Base_tools_class {
 
 			if (code == 27 && config.TOOL.name == this.name) {
 				//escape
+				if (this.moving) {
+					this.moving = false;
+					this.Selection.cancel_move();
+					return;
+				}
 				this.clear_selection();
 			}
 			if (code == 46 && !e.altKey && config.TOOL.name == this.name) {
@@ -108,6 +115,10 @@ class Selection_class extends Base_tools_class {
 
 		var params = this.getParams();
 		this.drag_mode = this.Selection.get_event_mode(e, params.mode ? params.mode.value : null);
+		if (this.drag_mode == Mask.MODE_REPLACE && this.Selection.begin_move(mouse)) {
+			this.moving = true;
+			return;
+		}
 		this.drag_shift_mode = e.shiftKey == true; //shift was used for mode, not for proportions
 		this.drag_from = { x: Math.round(mouse.x), y: Math.round(mouse.y) };
 		this.drag_rect = null;
@@ -115,7 +126,17 @@ class Selection_class extends Base_tools_class {
 
 	mousemove(e) {
 		var mouse = this.get_mouse_info(e);
-		if (this.drag_from == null || mouse.is_drag == false)
+		if (this.moving) {
+			this.Selection.update_move(mouse, e.shiftKey);
+			return;
+		}
+		if (this.drag_from == null) {
+			if (mouse.valid) {
+				this.Selection.update_cursor(this.is_move_event(e) ? mouse : null);
+			}
+			return;
+		}
+		if (mouse.is_drag == false)
 			return;
 
 		var width = Math.round(mouse.x) - this.drag_from.x;
@@ -162,7 +183,23 @@ class Selection_class extends Base_tools_class {
 		return path;
 	}
 
+	/**
+	 * true if dragging from mouse position would move selection outline (no keys changing mode)
+	 */
+	is_move_event(e) {
+		var params = this.getParams();
+		return this.Selection.get_event_mode(e, params.mode ? params.mode.value : null) == Mask.MODE_REPLACE;
+	}
+
 	mouseup(e) {
+		if (this.moving) {
+			this.moving = false;
+			if (this.Selection.end_move() == false) {
+				//click inside of selection removes it, as click outside
+				this.clear_selection();
+			}
+			return;
+		}
 		if (this.drag_from == null)
 			return;
 		var rect = this.drag_rect;
@@ -227,6 +264,10 @@ class Selection_class extends Base_tools_class {
 
 	on_leave() {
 		//selection stays when tool changes
+		if (this.moving) {
+			this.moving = false;
+			this.Selection.cancel_move();
+		}
 		if (this.drag_from != null) {
 			this.drag_from = null;
 			this.drag_rect = null;

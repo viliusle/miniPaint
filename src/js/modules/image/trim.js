@@ -172,14 +172,22 @@ class Image_trim_class {
 		}
 
 		//resize
+		var width = Math.max(1, config.WIDTH - all_left - all_right);
+		var height = Math.max(1, config.HEIGHT - all_top - all_bottom);
 		actions.push(
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
-				WIDTH: Math.max(1, config.WIDTH - all_left - all_right),
-				HEIGHT: Math.max(1, config.HEIGHT - all_top - all_bottom)
+				WIDTH: width,
+				HEIGHT: height
 			}),
 			new app.Actions.Prepare_canvas_action('do')
 		);
+		//pixel selection stays on same pixels
+		var selection_action = app.Selection.get_transform_action(
+			new DOMMatrix().translateSelf(-all_left, -all_top), width, height);
+		if (selection_action) {
+			actions.push(selection_action);
+		}
 		return actions;
 	}
 	

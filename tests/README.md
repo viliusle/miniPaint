@@ -23,9 +23,10 @@ Spec files:
 - **filter-cache.spec.js** - layer filters (blur, shadow...) run only when a layer changes, not on every frame, and the cached
   result matches direct rendering: moving, zoom, opacity, composition, clipping, styles, groups, tool previews.
 - **history.spec.js** - undo/redo of image layers from compressed history patches (`config.history_raw_budget = 0`).
-- **selection.spec.js** - selection mask operations (combine, color, expand, contract, feather) and outline
-  against per-pixel reference, selection tools (rectangle, ellipse, lasso, polygonal lasso, magic wand) and magic eraser, with
-  modes, Select menu commands, quick mask, marching ants, delete/copy through selection with undo/redo.
+- **selection.spec.js** - selection mask operations (combine, color, expand, contract, feather, smooth, transform) and
+  outline against per-pixel reference, selection tools (rectangle, ellipse, lasso, polygonal lasso, magic wand) and magic
+  eraser, with modes, dragging the outline, Select menu commands (also border, smooth), quick mask, marching ants,
+  delete/copy through selection with undo/redo, selection following flip, crop, rotate and resize.
   Document state of all tests includes the selection.
 - **selection-apply.spec.js** - tools and effects respect the selection: every effect menu target (and other pixel
   modules) and painting tools with a rectangle selection change nothing outside of it (exact pixel compare, also

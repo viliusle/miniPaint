@@ -7,9 +7,10 @@ export class Set_selection_mask_action extends Base_action {
 	 * Sets pixel selection of document (see core/base-selection-mask.js)
 	 *
 	 * @param {object|null} mask selection mask (libs/selection-mask.js), null to deselect. Must not be changed later.
+	 * @param {string} [description] name in history
 	 */
-	constructor(mask) {
-		super('set_selection_mask', mask ? 'Set Selection' : 'Deselect');
+	constructor(mask, description) {
+		super('set_selection_mask', description || (mask ? 'Set Selection' : 'Deselect'));
 		this.mask = mask;
 		this.old_mask = null;
 	}

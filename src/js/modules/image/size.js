@@ -130,6 +130,14 @@ class Image_size_class {
 
 		actions.push(new app.Actions.Prepare_canvas_action('do'));
 
+		//selection is scaled with layers, and clipped to new size
+		var scale = data.in_proportion == true ? 1 / ratio : 1;
+		var selection_action = app.Selection.get_transform_action(new DOMMatrix().scaleSelf(scale, scale),
+			parseInt(width), parseInt(height));
+		if (selection_action) {
+			actions.push(selection_action);
+		}
+
 		//execute
 		app.State.do_action(
 			new app.Actions.Bundle_action('set_image_size', 'Set Image Size', actions)

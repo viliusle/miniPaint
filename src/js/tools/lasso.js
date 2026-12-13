@@ -14,6 +14,7 @@ const CLOSE_DISTANCE = 8; //screen px, click near first point closes polygon
  * Polygonal: click to add points; double click, Enter or click on first point closes. Backspace removes
  * last point, Escape cancels.
  * Mode: tool attribute, or Shift (add), Alt (subtract), Shift+Alt (intersect) on first point.
+ * Drag inside of selection (replace mode, before first point) moves its outline, Shift keeps direction.
  */
 class Lasso_class extends Base_tools_class {
 
@@ -29,6 +30,7 @@ class Lasso_class extends Base_tools_class {
 		this.cursor = null; //polygonal: current mouse position
 		this.mode = null;
 		this.dragging = false;
+		this.moving = null; //{event, point}: outline of selection is dragged
 	}
 
 	load() {
@@ -50,7 +52,11 @@ class Lasso_class extends Base_tools_class {
 			var code = e.keyCode;
 			if (code == 27) {
 				//escape: cancel outline, or deselect
-				if (this.points) {
+				if (this.moving) {
+					this.moving = null;
+					this.Selection.cancel_move();
+				}
+				else if (this.points) {
 					this.cancel();
 				}
 				else {
@@ -109,6 +115,12 @@ class Lasso_class extends Base_tools_class {
 			return;
 		var point = { x: Math.round(mouse.x), y: Math.round(mouse.y) }; //pixel corners: straight edges stay sharp
 
+		if (this.points == null && this.is_move_event(e) && this.Selection.begin_move(mouse)) {
+			//click without drag: as if outline was not there
+			this.moving = { event: { shiftKey: e.shiftKey, altKey: e.altKey }, point: point };
+			return;
+		}
+
 		if (this.is_polygonal()) {
 			if (this.points == null) {
 				this.start(e, point);
@@ -137,10 +149,26 @@ class Lasso_class extends Base_tools_class {
 		this.cursor = null;
 	}
 
+	/**
+	 * true if dragging from mouse position would move selection outline (no keys changing mode)
+	 */
+	is_move_event(e) {
+		var params = this.getParams();
+		return this.Selection.get_event_mode(e, params.mode ? params.mode.value : null) == Mask.MODE_REPLACE;
+	}
+
 	mousemove(e) {
-		if (this.points == null)
-			return;
 		var mouse = this.get_mouse_info(e);
+		if (this.moving) {
+			this.Selection.update_move(mouse, e.shiftKey);
+			return;
+		}
+		if (this.points == null) {
+			if (mouse.valid && mouse.is_drag == false) {
+				this.Selection.update_cursor(this.is_move_event(e) ? mouse : null);
+			}
+			return;
+		}
 		var point = { x: Math.round(mouse.x), y: Math.round(mouse.y) }; //pixel corners: straight edges stay sharp
 
 		if (this.is_polygonal()) {
@@ -158,6 +186,20 @@ class Lasso_class extends Base_tools_class {
 	}
 
 	mouseup(e) {
+		if (this.moving) {
+			var moving = this.moving;
+			this.moving = null;
+			if (this.Selection.end_move() == false) {
+				//click
+				if (this.is_polygonal()) {
+					this.start(moving.event, moving.point);
+				}
+				else {
+					this.Selection_tool.clear_selection();
+				}
+			}
+			return;
+		}
 		if (this.dragging == false)
 			return;
 		this.dragging = false;
@@ -231,6 +273,10 @@ class Lasso_class extends Base_tools_class {
 	}
 
 	on_leave() {
+		if (this.moving) {
+			this.moving = null;
+			this.Selection.cancel_move();
+		}
 		this.cancel();
 		return [];
 	}

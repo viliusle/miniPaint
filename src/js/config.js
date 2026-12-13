@@ -157,6 +157,7 @@ config.TOOLS = [
 				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
 			},
 		},
+		on_leave: 'on_leave',
 	},
 	{
 		name: 'brush',

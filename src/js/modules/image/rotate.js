@@ -68,10 +68,7 @@ class Image_rotate_class {
 		if (can_resize == true) {
 			app.State.do_action(
 				new app.Actions.Bundle_action('rotate_layer', 'Rotate Layer', [
-					new app.Actions.Update_layer_action(config.layer.id, {
-						rotate: new_rotate
-					}),
-					...this.check_sizes(new_rotate)
+					...this.get_rotate_actions(new_rotate)
 				])
 			);
 		} else {
@@ -92,10 +89,7 @@ class Image_rotate_class {
 
 		app.State.do_action(
 			new app.Actions.Bundle_action('rotate_layer', 'Rotate Layer', [
-				new app.Actions.Update_layer_action(config.layer.id, {
-					rotate: new_rotate
-				}),
-				...this.check_sizes(new_rotate)
+				...this.get_rotate_actions(new_rotate)
 			])
 		);
 	}
@@ -112,20 +106,55 @@ class Image_rotate_class {
 
 		app.State.do_action(
 			new app.Actions.Bundle_action('rotate_layer', 'Rotate Layer', [
-				new app.Actions.Update_layer_action(config.layer.id, {
-					rotate: new_rotate
-				}),
-				...this.check_sizes(new_rotate)
+				...this.get_rotate_actions(new_rotate)
 			])
 		);
 	}
 
 	/**
-	 * Makes sure image fits all after rotation
-	 * @returns {array} actions to perform
+	 * returns actions that rotate active layer: rotation, bigger document if layer does not fit, and selection
+	 * that follows layer
+	 *
+	 * @param {number} new_rotate degrees
+	 * @returns {array}
 	 */
-	check_sizes(new_rotate) {
-		let actions = [];
+	get_rotate_actions(new_rotate) {
+		var layer = config.layer;
+		var changes = { rotate: new_rotate };
+		var actions = [
+			new app.Actions.Update_layer_action(layer.id, changes),
+		];
+		var fit = this.get_fit(new_rotate);
+		if (fit != null) {
+			changes = Object.assign({}, changes, { x: layer.x + fit.dx, y: layer.y + fit.dy });
+			actions.push(
+				new app.Actions.Prepare_canvas_action('undo'),
+				new app.Actions.Update_layer_action(layer.id, {
+					x: changes.x,
+					y: changes.y
+				}),
+				new app.Actions.Update_config_action({
+					WIDTH: fit.width,
+					HEIGHT: fit.height
+				}),
+				new app.Actions.Prepare_canvas_action('do')
+			);
+		}
+		var selection_action = app.Selection.get_layer_transform_action(layer, changes,
+			fit ? { doc_width: fit.width, doc_height: fit.height } : null);
+		if (selection_action) {
+			actions.push(selection_action);
+		}
+		return actions;
+	}
+
+	/**
+	 * Makes sure image fits all after rotation
+	 *
+	 * @param {number} new_rotate degrees
+	 * @returns {object|null} {dx, dy, width, height}: move of layer and new document size, null if layer fits
+	 */
+	get_fit(new_rotate) {
 		var w = config.layer.width;
 		var h = config.layer.height;
 
@@ -150,20 +179,9 @@ class Image_rotate_class {
 				dy = Math.ceil(new_y - new_height) / 2;
 				new_height = new_y;
 			}
-			actions.push(
-				new app.Actions.Prepare_canvas_action('undo'),
-				new app.Actions.Update_layer_action(config.layer.id, {
-					x: config.layer.x + dx,
-					y: config.layer.y + dy
-				}),
-				new app.Actions.Update_config_action({
-					WIDTH: new_width,
-					HEIGHT: new_height
-				}),
-				new app.Actions.Prepare_canvas_action('do')
-			);
+			return { dx: dx, dy: dy, width: new_width, height: new_height };
 		}
-		return actions;
+		return null;
 	}
 }
 

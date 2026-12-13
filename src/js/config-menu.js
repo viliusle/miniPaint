@@ -161,6 +161,16 @@ const menuDefinition = [
 				name: 'Modify',
 				children: [
 					{
+						name: 'Border',
+						ellipsis: true,
+						target: 'edit/selection.border'
+					},
+					{
+						name: 'Smooth',
+						ellipsis: true,
+						target: 'edit/selection.smooth'
+					},
+					{
 						name: 'Feather',
 						ellipsis: true,
 						target: 'edit/selection.feather'

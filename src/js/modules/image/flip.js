@@ -47,6 +47,10 @@ class Image_flip_class {
 		var actions = [
 			new app.Actions.Update_layer_image_action(canvas2, layer.id, null, { selection: false, target: 'link' }),
 			this.Base_layers.get_mask_transform_action(layer, width, height, draw),
+			//selection follows flipped content
+			app.Selection.get_layer_transform_action(layer, {}, {
+				content: mode == 'vertical' ? new DOMMatrix([1, 0, 0, -1, 0, 1]) : new DOMMatrix([-1, 0, 0, 1, 1, 0]),
+			}),
 		].filter(Boolean);
 		return app.State.do_action(
 			new app.Actions.Bundle_action('flip_layer', 'Flip Layer', actions)

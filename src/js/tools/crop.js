@@ -307,6 +307,13 @@ class Crop_class extends Base_tools_class {
 			new app.Actions.Prepare_canvas_action('do'),
 			new app.Actions.Reset_selection_action(this.selection)
 		);
+		//pixel selection stays on same pixels
+		var selection_action = app.Selection.get_transform_action(
+			new DOMMatrix().translateSelf(-parseInt(selection.x), -parseInt(selection.y)),
+			parseInt(selection.width), parseInt(selection.height));
+		if (selection_action) {
+			actions.push(selection_action);
+		}
 		await app.State.do_action(
 			new app.Actions.Bundle_action('crop_tool', 'Crop Tool', actions)
 		);

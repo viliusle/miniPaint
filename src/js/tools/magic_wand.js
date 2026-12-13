@@ -12,6 +12,7 @@ import * as Mask from './../libs/selection-mask.js';
  * Contiguous: only connected area, otherwise all similar pixels (select by color).
  * Samples active layer as rendered, or all visible layers.
  * Mode: tool attribute, or Shift (add), Alt (subtract), Shift+Alt (intersect).
+ * Drag inside of selection (replace mode) moves its outline, Shift keeps direction; click there selects as usual.
  */
 class Magic_wand_class extends Base_tools_class {
 
@@ -23,11 +24,16 @@ class Magic_wand_class extends Base_tools_class {
 		this.Helper = new Helper_class();
 		this.ctx = ctx;
 		this.name = 'magic_wand';
+		this.moving = null; //{x, y, mode}: outline of selection is dragged, clicked pixel
 	}
 
 	load() {
 		document.addEventListener('mousedown', (event) => this.dragStart(event));
 		document.addEventListener('touchstart', (event) => this.dragStart(event));
+		document.addEventListener('mousemove', (event) => this.dragMove(event));
+		document.addEventListener('touchmove', (event) => this.dragMove(event));
+		document.addEventListener('mouseup', (event) => this.dragEnd(event));
+		document.addEventListener('touchend', (event) => this.dragEnd(event));
 
 		document.addEventListener('keydown', (e) => {
 			if (this.Helper.is_input(e.target))
@@ -37,6 +43,11 @@ class Magic_wand_class extends Base_tools_class {
 				return;
 			if (code == 27) {
 				//escape
+				if (this.moving) {
+					this.moving = null;
+					this.Selection.cancel_move();
+					return;
+				}
 				this.Selection_tool.clear_selection();
 			}
 			if (code == 46 && !e.altKey) {
@@ -50,6 +61,31 @@ class Magic_wand_class extends Base_tools_class {
 		if (config.TOOL.name != this.name)
 			return;
 		this.mousedown(event);
+	}
+
+	dragMove(event) {
+		if (config.TOOL.name != this.name)
+			return;
+		var mouse = this.get_mouse_info(event);
+		if (this.moving) {
+			this.Selection.update_move(mouse, event.shiftKey);
+		}
+		else if (mouse.valid && mouse.is_drag == false) {
+			var params = this.getParams();
+			var mode = this.Selection.get_event_mode(event, params.mode ? params.mode.value : null);
+			this.Selection.update_cursor(mode == Mask.MODE_REPLACE ? mouse : null);
+		}
+	}
+
+	dragEnd(event) {
+		if (config.TOOL.name != this.name || this.moving == null)
+			return;
+		var moving = this.moving;
+		this.moving = null;
+		if (this.Selection.end_move() == false) {
+			//click
+			this.select(moving.x, moving.y, moving.mode);
+		}
 	}
 
 	mousedown(e) {
@@ -67,7 +103,16 @@ class Magic_wand_class extends Base_tools_class {
 			}
 			return;
 		}
+		if (mode == Mask.MODE_REPLACE && this.Selection.begin_move(mouse)) {
+			//drag moves outline, click selects on mouse up
+			this.moving = { x: x, y: y, mode: mode };
+			return;
+		}
+		this.select(x, y, mode);
+	}
 
+	select(x, y, mode) {
+		var params = this.getParams();
 		this.Selection.select_color({
 			point: { x: x, y: y },
 			tolerance: params.tolerance,
@@ -80,6 +125,14 @@ class Magic_wand_class extends Base_tools_class {
 
 	render(ctx, layer) {
 		//nothing
+	}
+
+	on_leave() {
+		if (this.moving) {
+			this.moving = null;
+			this.Selection.cancel_move();
+		}
+		return [];
 	}
 
 }

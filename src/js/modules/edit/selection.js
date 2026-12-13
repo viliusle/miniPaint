@@ -74,6 +74,14 @@ class Edit_selection_class {
 		this.Dialog.show(settings);
 	}
 
+	border() {
+		this.modify_dialog('Border', 'Width:', 10, (width) => app.Selection.border(width));
+	}
+
+	smooth() {
+		this.modify_dialog('Smooth', 'Sample radius:', 5, (radius) => app.Selection.smooth(radius));
+	}
+
 	feather() {
 		this.modify_dialog('Feather', 'Feather radius:', 5, (radius) => app.Selection.feather(radius));
 	}
