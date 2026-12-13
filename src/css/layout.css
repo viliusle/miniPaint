@@ -242,6 +242,7 @@ body .sp-preview{
 	padding: 0;
 	border: .2rem solid var(--input-background-color);
 	width: 3rem;
+	height: 2.4rem; /* same as icon buttons, so the bar has the same height for every tool */
 }
 .attributes .item > button:not(.ui_icon_button){
 	display: inline-block;
