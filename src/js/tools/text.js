@@ -1673,7 +1673,6 @@ class Text_editor_class {
 
 		try {
 
-			let options = options || {};
 			let isSelectionEmpty = this.selection.is_empty();
 
 			ctx.textAlign = 'left';
