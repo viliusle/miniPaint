@@ -99,7 +99,8 @@ class Image_size_class {
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
 				WIDTH: parseInt(width),
-				HEIGHT: parseInt(height)
+				HEIGHT: parseInt(height),
+				SIZE_LOCKED: true,
 			}),
 		];
 

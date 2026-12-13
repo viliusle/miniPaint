@@ -7,6 +7,7 @@ config.TRANSPARENCY_TYPE = 'squares'; //squares, green, grey
 config.LANG = 'en';
 config.WIDTH = null;
 config.HEIGHT = null;
+config.SIZE_LOCKED = false; //true if user chose document size: opened images do not shrink canvas
 config.visible_width = null;
 config.visible_height = null;
 config.COLOR = '#000000';

@@ -348,7 +348,8 @@ class Image_resize_class {
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
 				WIDTH: size.width,
-				HEIGHT: size.height
+				HEIGHT: size.height,
+				SIZE_LOCKED: true,
 			}),
 			new app.Actions.Prepare_canvas_action('do')
 		];

@@ -150,6 +150,47 @@ test('second image is a layer, flat file asks before merging layers', async ({ p
 	await finish(page, report);
 });
 
+test('document size chosen by user is kept, opened image is centered', async ({ page }) => {
+	const report = await setup(page);
+	const state = () => page.evaluate(() => {
+		var config = window.AppConfig;
+		return {
+			size: [config.WIDTH, config.HEIGHT],
+			locked: config.SIZE_LOCKED,
+			position: config.layer ? [config.layer.x, config.layer.y] : null,
+		};
+	});
+	await page.evaluate(async () => {
+		await window.__write('small.png', await window.__image(20, 10, '#ff0000'));
+		await window.__write('wide.png', await window.__image(150, 20, '#ff0000'));
+		await window.Layers.Base_gui.modules['file/new'].new_handler({ width: 100, height: 80, resolution_type: 'Custom', transparency: false });
+		await window.__open('small.png');
+	});
+	await h.wait_idle(page);
+	expect(await state()).toEqual({ size: [100, 80], locked: true, position: [40, 35] });
+	//not the document: "Save" does not write 100x80 picture into small.png
+	expect(await title(page)).not.toContain('small.png');
+
+	//larger image still grows canvas
+	await page.evaluate(() => window.__open('wide.png'));
+	await h.wait_idle(page);
+	expect(await state()).toEqual({ size: [150, 80], locked: true, position: [0, 30] });
+
+	await page.evaluate(() => window.State.undo_action());
+	expect((await state()).size).toEqual([100, 80]);
+
+	//undo of New: auto size again, opened image becomes the document
+	await page.evaluate(async () => {
+		while (window.State.can_undo()) await window.State.undo_action();
+	});
+	expect((await state()).locked).toBe(false);
+	await page.evaluate(() => window.__open('small.png'));
+	await h.wait_idle(page);
+	expect(await state()).toEqual({ size: [20, 10], locked: false, position: [0, 0] });
+	expect(await title(page)).toBe('small.png - miniPaint');
+	await finish(page, report);
+});
+
 test('JPG asks quality once, transparency of PNG is kept by default', async ({ page }) => {
 	const report = await setup(page);
 	await page.evaluate(async () => {
@@ -168,7 +209,8 @@ test('JPG asks quality once, transparency of PNG is kept by default', async ({ p
 
 	for (const keep of [true, false]) {
 		await page.evaluate(async () => {
-			await window.Layers.Base_gui.modules['file/new'].new_handler({ width: 100, height: 100, resolution_type: 'Custom', transparency: false });
+			//back to empty document of auto size, then image becomes the document
+			while (window.State.can_undo()) await window.State.undo_action();
 			await window.__write('logo.png', await window.__image(60, 40, 'rgba(0, 0, 0, 0)'));
 			await window.__open('logo.png');
 		});

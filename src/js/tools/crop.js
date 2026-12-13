@@ -307,7 +307,8 @@ class Crop_class extends Base_tools_class {
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
 				WIDTH: parseInt(selection.width),
-				HEIGHT: parseInt(selection.height)
+				HEIGHT: parseInt(selection.height),
+				SIZE_LOCKED: true,
 			}),
 			new app.Actions.Prepare_canvas_action('do'),
 			new app.Actions.Reset_selection_action(this.selection)

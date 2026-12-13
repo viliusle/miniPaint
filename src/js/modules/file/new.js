@@ -103,6 +103,7 @@ class File_new_class {
 					TRANSPARENCY: !!transparency,
 					WIDTH: parseInt(width),
 					HEIGHT: parseInt(height),
+					SIZE_LOCKED: true,
 					ALPHA: 255,
 					COLOR: '#008000',
 					mouse: {},

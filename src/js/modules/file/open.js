@@ -300,6 +300,7 @@ class File_open_class {
 					name: "Webcam #" + _this.Base_layers.auto_increment,
 					type: 'image',
 					data: tmpCanvas,
+					..._this.get_open_position(width, height),
 					width: width,
 					height: height,
 					width_original: width,
@@ -385,6 +386,7 @@ class File_open_class {
 				name: "Data URL",
 				type: 'image',
 				link: img,
+				..._this.get_open_position(img.width, img.height),
 				width: img.width,
 				height: img.height,
 				width_original: img.width,
@@ -549,13 +551,13 @@ class File_open_class {
 			reader.onerror = () => resolve(null);
 			reader.readAsDataURL(file);
 		});
-		var is_readable = url != null && await new Promise((resolve) => {
+		var image = url == null ? null : await new Promise((resolve) => {
 			var image = new Image();
-			image.onload = () => resolve(true);
-			image.onerror = () => resolve(false);
+			image.onload = () => resolve(image);
+			image.onerror = () => resolve(null);
 			image.src = url;
 		});
-		if (!is_readable) {
+		if (image == null) {
 			alertify.error('Sorry, image could not be loaded.');
 			return;
 		}
@@ -565,6 +567,7 @@ class File_open_class {
 				name: name || file.name,
 				type: 'image',
 				data: url,
+				...this.get_open_position(image.width, image.height),
 				_exif: this.extract_exif(file),
 			}),
 		];
@@ -586,7 +589,24 @@ class File_open_class {
 	 */
 	is_document_empty() {
 		return config.layers.length == 1 && config.layers[0].type == null && this.Base_layers.is_layer_empty(config.layers[0].id)
-			&& this.Tools_settings.get_setting('enable_autoresize') != false;
+			&& this.Tools_settings.get_setting('enable_autoresize') != false && !config.SIZE_LOCKED;
+	}
+
+	/**
+	 * position of opened image: centered if user chose document size (canvas keeps it), else top left
+	 *
+	 * @param {int} width
+	 * @param {int} height
+	 * @returns {object} keys: x, y
+	 */
+	get_open_position(width, height) {
+		if (!config.SIZE_LOCKED) {
+			return { x: 0, y: 0 };
+		}
+		return {
+			x: Math.max(0, Math.round((config.WIDTH - width) / 2)),
+			y: Math.max(0, Math.round((config.HEIGHT - height) / 2)),
+		};
 	}
 
 	/**
@@ -717,6 +737,7 @@ class File_open_class {
 				name: layer_name,
 				type: 'image',
 				link: img,
+				..._this.get_open_position(img.width, img.height),
 				width: img.width,
 				height: img.height,
 				width_original: img.width,
@@ -898,6 +919,7 @@ class File_open_class {
 				ZOOM: 1,
 				WIDTH: parseInt(json.info.width),
 				HEIGHT: parseInt(json.info.height),
+				SIZE_LOCKED: true,
 				user_fonts: json.user_fonts || {}
 			}),
 			new app.Actions.Reset_layers_action(),

@@ -182,7 +182,8 @@ class Image_trim_class {
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
 				WIDTH: width,
-				HEIGHT: height
+				HEIGHT: height,
+				SIZE_LOCKED: true,
 			}),
 			new app.Actions.Prepare_canvas_action('do')
 		);
