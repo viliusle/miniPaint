@@ -16,13 +16,11 @@ const PIXEL_TARGETS = [
 	'image/decrease_colors.decrease_colors',
 	'tools/color_zoom.color_zoom',
 	'tools/replace_color.replace_color',
-	'tools/restore_alpha.restore_alpha',
 	'tools/content_fill.content_fill',
 ];
 //effects that change only edges or transparent pixels: selection over edge of top layer circle
 const EDGE_RECT = { x: 170, y: 85, width: 50, height: 50 };
 const TARGET_RECTS = {
-	'tools/restore_alpha.restore_alpha': EDGE_RECT,
 	'tools/content_fill.content_fill': EDGE_RECT,
 	'effects/vignette.vignette': { x: 100, y: 140, width: 80, height: 30 }, //darkens far from layer center
 };

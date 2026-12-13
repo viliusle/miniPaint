@@ -896,11 +896,6 @@ const menuDefinition = [
 				target: 'tools/replace_color.replace_color'
 			},
 			{
-				name: 'Restore Alpha',
-				ellipsis: true,
-				target: 'tools/restore_alpha.restore_alpha'
-			},
-			{
 				name: 'External',
 				children: [
 					{
