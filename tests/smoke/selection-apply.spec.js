@@ -14,7 +14,6 @@ const RECT = { x: 100, y: 80, width: 60, height: 50 };
 const PIXEL_TARGETS = [
 	'image/auto_adjust.auto_adjust',
 	'image/decrease_colors.decrease_colors',
-	'tools/color_zoom.color_zoom',
 	'tools/replace_color.replace_color',
 	'tools/content_fill.content_fill',
 ];

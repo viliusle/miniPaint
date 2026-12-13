@@ -32,7 +32,7 @@ miniPaint operates directly in the browser. You can create images by pasting fro
 
 **Effects**: black and white, blur (gaussian, stack, zoom), bulge/pinch, denoise, desaturation, dither, dot screen, edge, emboss, gamma, grains, grayscale, heatmap, jpg compression, mosaic, oil, sepia, sharpen, solarize, tilt shift, vignette, vibrance, vintage, blueprint, night vision, pencil, also instagram filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii.
 
-**Tools**: pencil, brush, magic wand, eraser, fill, color picker, letter, crop, blur, sharpener, desaturation, clone, borders, sprites, keypoints, color zoom, change color, color to alpha, restore transparency, content fill. 
+**Tools**: pencil, brush, magic wand, eraser, fill, color picker, letter, crop, blur, sharpener, desaturation, clone, borders, sprites, keypoints, change color, color to alpha, restore transparency, content fill. 
 
 **Help**: keyboard shortcuts, translation.
 
