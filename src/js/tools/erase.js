@@ -135,8 +135,12 @@ class Erase_class extends Base_stamp_brush_class {
 				continue;
 			}
 			for (let i = 1; i < old_line.length; i++) {
-				const [a_x, a_y, a_width] = old_line[i - 1];
-				const [b_x, b_y, b_width] = old_line[i];
+				const a = old_line[i - 1];
+				const b = old_line[i];
+				const [a_x, a_y] = a;
+				const [b_x, b_y] = b;
+				//point on segment: size (and alpha) between values of ends
+				const at_hit = (hit) => [hit.x, hit.y, ...a.slice(2).map((value, k) => value * (1 - hit.t1) + b[k + 2] * hit.t1)];
 
 				let a_inside;
 				let b_inside;
@@ -149,7 +153,7 @@ class Erase_class extends Base_stamp_brush_class {
 				}
 
 				if (i === 1 && !a_inside) {
-					current_line.push([a_x, a_y, a_width]);
+					current_line.push([...a]);
 				}
 
 				let intersections;
@@ -166,17 +170,9 @@ class Erase_class extends Base_stamp_brush_class {
 					if (intersections.length > 0) {
 						if (b_inside) {
 							current_line.push(
-								[
-									intersections[0].x,
-									intersections[0].y,
-									a_width * (1 - intersections[0].t1) + b_width * (intersections[0].t1)
-								],
+								at_hit(intersections[0]),
 								// Repeating due to the curve estimation formula in the brush tool
-								[
-									intersections[0].x,
-									intersections[0].y,
-									a_width * (1 - intersections[0].t1) + b_width * (intersections[0].t1)
-								]
+								at_hit(intersections[0])
 							);
 							new_lines.push(current_line);
 							current_line = [];
@@ -186,41 +182,25 @@ class Erase_class extends Base_stamp_brush_class {
 								current_line = [];
 							}
 							current_line.push(
-								[
-									intersections[0].x,
-									intersections[0].y,
-									a_width * (1 - intersections[0].t1) + b_width * (intersections[0].t1)
-								],
-								[b_x, b_y, b_width]
+								at_hit(intersections[0]),
+								[...b]
 							);
 						}
 					}
 				} else if (!b_inside) {
 					if (!a_inside && intersections.length > 1) {
 						current_line.push(
-							[
-								intersections[0].x,
-								intersections[0].y,
-								a_width * (1 - intersections[0].t1) + b_width * (intersections[0].t1)
-							],
+							at_hit(intersections[0]),
 							// Repeating due to the curve estimation formula in the brush tool
-							[
-								intersections[0].x,
-								intersections[0].y,
-								a_width * (1 - intersections[0].t1) + b_width * (intersections[0].t1)
-							]
+							at_hit(intersections[0])
 						);
 						new_lines.push(current_line);
 						current_line = [
-							[
-								intersections[1].x,
-								intersections[1].y,
-								a_width * (1 - intersections[1].t1) + b_width * (intersections[1].t1)
-							],
-							[b_x, b_y, b_width]
+							at_hit(intersections[1]),
+							[...b]
 						];
 					} else {
-						current_line.push([b_x, b_y, b_width]);
+						current_line.push([...b]);
 					}
 				}
 			}

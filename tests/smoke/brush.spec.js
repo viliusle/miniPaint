@@ -108,6 +108,29 @@ test('math: pressure', () => {
 	expect(pen.add('pen', 0)).toBe(1.8);
 });
 
+test('math: alpha of points is kept by every step', () => {
+	const pen = new engine.Pressure();
+	expect(pen.get_alpha(), 'without pressure').toBe(1);
+	pen.add('pen', 0.3);
+	expect(pen.get_alpha()).toBe(0.3);
+
+	const stabilizer = new engine.Stabilizer(5);
+	const curve = new engine.Curve();
+	const walker = new engine.Dab_walker(0.1);
+	const dabs = [];
+	for (const [x, alpha] of [[0, 0.2], [50, 0.2], [100, 1], [150, 1]]) {
+		for (const point of stabilizer.add({ x, y: 0, size: 10, alpha })) {
+			for (const curved of curve.add(point)) dabs.push(...walker.add(curved));
+		}
+	}
+	for (const point of [...stabilizer.finish(), ...curve.get_tail()]) dabs.push(...walker.add(point));
+	expect(dabs.every((dab) => dab.alpha >= 0.2 - 1e-9 && dab.alpha <= 1 + 1e-9)).toBe(true);
+	expect(dabs[0].alpha).toBeCloseTo(0.2, 6);
+	expect(dabs[dabs.length - 1].alpha).toBeCloseTo(1, 6);
+	for (var i = 1; i < dabs.length; i++) expect(dabs[i].alpha).toBeGreaterThanOrEqual(dabs[i - 1].alpha - 1e-9);
+	expect(new engine.Curve().add({ x: 0, y: 0, size: 1 })[0], 'no alpha if points have none').toEqual({ x: 0, y: 0, size: 1 });
+});
+
 //app
 
 async function setup(page, draw = "ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 300, 200);") {
@@ -311,7 +334,8 @@ test('two fingers paint two strokes in one history step', async ({ page }) => {
 });
 
 for (const values of [{ hardness: 0 }, { hardness: 60, spacing: 5 }, { hardness: 100, spacing: 200 }, { hardness: 100 },
-	{ hardness: 100, pressure: true }]) {
+	{ hardness: 100, pressure: true }, { hardness: 100, opacity: 50 }, { hardness: 0, opacity: 60, flow: 40 },
+	{ hardness: 100, spacing: 5, flow: 30, pressure_flow: true }]) {
 	test('brush: preview, result, undo, saved file: ' + JSON.stringify(values), async ({ page }) => {
 		const report = await setup(page);
 		const before = await activate(page, 'brush', { size: 20, spacing: 10, smoothing: 10, ...values });
@@ -344,13 +368,80 @@ for (const values of [{ hardness: 0 }, { hardness: 60, spacing: 5 }, { hardness:
 
 		//image drawn during strokes equals image drawn from data
 		const pixel = await read(page);
-		expect(Math.min(...[...Array(200).keys()].map((y) => pixel(60, y)[0])), 'something is painted').toBeLessThan(100);
+		expect(Math.min(...[...Array(200).keys()].map((y) => pixel(60, y)[0])), 'something is painted').toBeLessThan(240);
 		await page.evaluate(async () => {
 			var json = window.Layers.Base_gui.modules['file/save'].export_as_json();
 			await window.Layers.Base_gui.modules['file/open'].load_json(json);
 		});
 		await h.wait_idle(page);
 		expect(max_difference(pixel, await read(page))).toBeLessThanOrEqual(2);
+		await finish(page, report);
+	});
+}
+
+test('brush: opacity of whole stroke with alpha of color, flow adds up', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(() => window.AppConfig.ALPHA = 128);
+	await activate(page, 'brush', { size: 20, hardness: 100, opacity: 80, flow: 100, smoothing: 0 });
+	//over itself, then other stroke over it
+	await drag(page, [[40, 40], [260, 40], [40, 40]]);
+	expect(await page.evaluate(() => window.AppConfig.layer.params.opacity), 'with alpha of color').toBe(40);
+	await drag(page, [[150, 20], [150, 60]]);
+	await page.evaluate(() => window.AppConfig.ALPHA = 255);
+	await activate(page, 'brush', { opacity: 100, flow: 25, spacing: 10 });
+	await drag(page, [[40, 100], [260, 100]]);
+	await drag(page, [[40, 150], [260, 150], [40, 150], [260, 150]], { steps: 30 });
+	await activate(page, 'brush', { opacity: 50, flow: 25 });
+	await drag(page, [[40, 180], [260, 180], [40, 180], [260, 180], [40, 180], [260, 180], [40, 180], [260, 180]], { steps: 30 });
+	const pixel = await read(page);
+	const value = (x, y) => 255 - pixel(x, y)[0];
+	expect(Math.abs(value(100, 40) - 102), 'stroke does not cover itself').toBeLessThanOrEqual(2);
+	expect(Math.abs(value(150, 40) - 163), 'strokes add up').toBeLessThanOrEqual(3);
+	expect(Math.abs(value(150, 100) - 64), 'one pass: flow').toBeLessThanOrEqual(8);
+	expect(value(150, 150), 'flow adds up in one stroke').toBeGreaterThan(value(150, 100) + 40);
+	expect(value(150, 180), 'flow adds up to opacity').toBeGreaterThan(100);
+	expect(value(150, 180), 'flow adds up to opacity').toBeLessThanOrEqual(129);
+	expect(value(150, 100 + 8), 'soft edge of thin part').toBeLessThan(value(150, 100));
+	await finish(page, report);
+});
+
+test('pen pressure changes flow', async ({ page }) => {
+	const report = await setup(page);
+	const before = await activate(page, 'brush', { size: 20, hardness: 100, flow: 100, pressure: false, pressure_flow: true, smoothing: 0 });
+	const after = await pen_stroke(page, 100, [0.2, 0.9]);
+	const pixel = await read(page);
+	const value = (x) => 255 - pixel(x, 100)[0];
+	expect(value(85), 'light pressure').toBeGreaterThan(20);
+	expect(value(85), 'light pressure').toBeLessThan(90);
+	expect(value(215), 'strong pressure').toBeGreaterThan(200);
+	expect(await page.evaluate(() => window.AppConfig.layer.data[0][0].length), 'alpha is saved').toBe(4);
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+	await finish(page, report);
+});
+
+for (const name of ['brush', 'pencil', 'erase', 'blur']) {
+	test('Shift + click: straight line from end of previous stroke: ' + name, async ({ page }) => {
+		const report = await setup(page, TEXTURE);
+		await page.evaluate(() => window.AppConfig.COLOR = '#ff00ff');
+		await activate(page, name, { size: 10, hardness: 100, smoothing: 30, strength: 80 });
+		const old = await read(page);
+		await drag(page, [[40, 60], [60, 60]], { steps: 2 });
+		const before = await h.wait_idle(page);
+		const at = await get_position(page);
+		await page.keyboard.down('Shift');
+		await page.mouse.click(...at([240, 150]));
+		await page.keyboard.up('Shift');
+		const after = await h.wait_idle(page);
+		const pixel = await read(page);
+		const changed = (x, y) => Math.max(...pixel(x, y).map((value, i) => Math.abs(value - old(x, y)[i]))) > 3;
+		for (var t = 0; t <= 1; t += 0.05) {
+			const x = Math.round(60 + 180 * t), y = Math.round(60 + 90 * t);
+			expect(changed(x, y), 'on line ' + x + ', ' + y).toBe(true);
+		}
+		expect(changed(150, 140), 'only the line').toBe(false);
+		expect(after.history - before.history).toBe(1);
+		await h.check_undo_redo(page, before, after);
 		await finish(page, report);
 	});
 }

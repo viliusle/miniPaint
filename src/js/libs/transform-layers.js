@@ -11,7 +11,7 @@
  * - line: from (x, y) to (x + width, y + height): any change without warp, also perspective
  * - points: layer.data is list of {x, y} (polygon): any change without warp
  * - curve: layer.data is {start, cp1, cp2, end} (Bezier curve): no perspective
- * - strokes: layer.data is list of strokes, each list of [x, y, size] (brush): rotation, same scale in both directions,
+ * - strokes: layer.data is list of strokes, each list of [x, y, size, alpha?] (brush): rotation, same scale in both directions,
  *   mirror, move
  * - other kinds: only move by whole pixels
  */
@@ -197,13 +197,13 @@ export function get_vector_changes(layer, kind, m, options = {}) {
 			return null;
 		}
 		var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-		var strokes = layer.data.map((stroke) => stroke.map(([x, y, size]) => {
+		var strokes = layer.data.map((stroke) => stroke.map(([x, y, size, ...rest]) => {
 			var point = apply(m, layer.x + x, layer.y + y);
 			left = Math.min(left, point[0]);
 			top = Math.min(top, point[1]);
 			right = Math.max(right, point[0]);
 			bottom = Math.max(bottom, point[1]);
-			return [point[0], point[1], size * similarity.scale];
+			return [point[0], point[1], size * similarity.scale, ...rest];
 		}));
 		if (left == Infinity) {
 			return null;
@@ -217,7 +217,7 @@ export function get_vector_changes(layer, kind, m, options = {}) {
 			y: top,
 			width: Math.ceil(right) - left,
 			height: Math.ceil(bottom) - top,
-			data: strokes.map((stroke) => stroke.map(([x, y, size]) => [round2(x - left), round2(y - top), round2(size)])),
+			data: strokes.map((stroke) => stroke.map(([x, y, size, ...rest]) => [round2(x - left), round2(y - top), round2(size), ...rest])),
 		};
 	}
 	return null;

@@ -9,7 +9,7 @@ import Dialog_class from './../libs/popup.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 const STORAGE_KEY = 'brush_presets';
-const ATTRIBUTES = ['size', 'hardness', 'spacing', 'smoothing', 'pressure'];
+const ATTRIBUTES = ['size', 'flow', 'hardness', 'spacing', 'smoothing', 'pressure', 'pressure_flow'];
 
 var instance = null;
 
@@ -64,7 +64,7 @@ class Brush_presets_class {
 		}
 		var result = {};
 		for (var key of ATTRIBUTES) {
-			if (typeof preset[key] == (key == 'pressure' ? 'boolean' : 'number')) {
+			if (typeof preset[key] == (key.startsWith('pressure') ? 'boolean' : 'number')) {
 				result[key] = preset[key];
 			}
 		}

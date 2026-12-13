@@ -15,8 +15,11 @@ import Brush_presets_class from './brush-presets.js';
  * - stroke_move(e, points, input) - new points of stroke
  * - stroke_end(e, input) - always called once after stroke_start()
  *
- * Point is {x, y, size} in document coordinates. Used attributes of the tool, all except size are optional: size,
- * pressure, smoothing, preset. "input" is data of one pointer, the tool can keep own data in it.
+ * Point is {x, y, size} in document coordinates, with "alpha" (0-1) if pressure changes flow. Used attributes of the
+ * tool, all except size are optional: size, pressure, pressure_flow, smoothing, preset. "input" is data of one pointer,
+ * the tool can keep own data in it.
+ *
+ * Shift + click: straight line from the end of previous stroke of the tool.
  */
 class Base_brush_class extends Base_tools_class {
 
@@ -24,6 +27,7 @@ class Base_brush_class extends Base_tools_class {
 		super();
 		this.inputs = new Map(); //pointer id => input, strokes that are painted now
 		this.multi_touch = false; //true: each finger paints own stroke
+		this.last_point = null; //end of previous stroke, start of line with Shift + click
 		this.Brush_presets = new Brush_presets_class();
 	}
 
@@ -59,10 +63,14 @@ class Base_brush_class extends Base_tools_class {
 			last: null,
 		};
 		var [point] = this.add_position(e, e, input, true);
-		if (this.stroke_start(e, point, input) === false) {
+		var line_start = e.shiftKey && e.isPrimary && this.inputs.size == 0 ? this.last_point : null;
+		if (this.stroke_start(e, line_start || point, input) === false) {
 			return;
 		}
 		this.inputs.set(e.pointerId, input);
+		if (line_start != null) {
+			this.stroke_move(e, [point], input);
+		}
 	}
 
 	pointermove(e) {
@@ -107,6 +115,7 @@ class Base_brush_class extends Base_tools_class {
 		if (points.length > 0) {
 			this.stroke_move(e, points, input);
 		}
+		this.last_point = input.stabilizer.brush || input.last;
 		this.stroke_end(e, input);
 	}
 
@@ -136,6 +145,9 @@ class Base_brush_class extends Base_tools_class {
 			input.pressure.add(e.pointerType, item.pressure);
 		}
 		point.size = this.get_brush_size(input);
+		if (input.params.pressure_flow === true) {
+			point.alpha = input.pressure.get_alpha();
+		}
 		input.last = point;
 		return input.stabilizer.add(point);
 	}

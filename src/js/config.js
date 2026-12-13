@@ -168,6 +168,16 @@ config.TOOLS = [
 				values: get_brush_preset_names,
 			},
 			size: 4,
+			opacity: {
+				value: 100,
+				min: 1,
+				max: 100,
+			},
+			flow: {
+				value: 100,
+				min: 1,
+				max: 100,
+			},
 			hardness: {
 				value: 100,
 				min: 0,
@@ -184,6 +194,7 @@ config.TOOLS = [
 				max: 100,
 			},
 			pressure: false,
+			pressure_flow: false,
 		},
 	},
 	{

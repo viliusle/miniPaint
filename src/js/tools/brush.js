@@ -10,11 +10,16 @@ const MAX_RASTER_PIXELS = 100 * 1000 * 1000;
 const MAX_RASTER_SIZE = 16384;
 
 /**
- * Brush. Strokes stay editable: layer data is list of strokes, stroke is list of [x, y, size]. Array of finished stroke
- * is never changed, because drawn strokes are cached by it.
+ * Brush. Strokes stay editable: layer data is list of strokes, stroke is list of [x, y, size], or [x, y, size, alpha] if
+ * pressure changes flow. Array of finished stroke is never changed, because drawn strokes are cached by it.
  *
- * Hard brush is drawn as vector path. Soft or dotted brush is drawn as row of dabs into image of document resolution
- * ("raster", see get_raster()), which is kept and gets only new dabs.
+ * Opacity (with alpha of color) is max opacity of each stroke: stroke does not cover itself. Flow is strength of dabs,
+ * they add up when brush goes over same place in one stroke. Flow does not depend on spacing: it is opacity of the
+ * stroke along its middle after one pass.
+ *
+ * Hard brush with full flow is drawn as vector path. Other brushes are drawn as row of dabs into image of document
+ * resolution ("raster", see get_raster()), which is kept and gets only new dabs. With opacity, each stroke is first
+ * drawn into own image ("buffer").
  */
 class Brush_class extends Base_brush_class {
 
@@ -40,6 +45,15 @@ class Brush_class extends Base_brush_class {
 			return Math.round(Math.max(new_size, size / 4));
 		}
 		return super.get_brush_size(input);
+	}
+
+	/**
+	 * alpha of color is part of opacity
+	 */
+	get_layer_params(params) {
+		params = super.get_layer_params(params);
+		params.opacity = Math.round((params.opacity ?? 100) * config.ALPHA / 255);
+		return params;
 	}
 
 	stroke_start(e, point, input) {
@@ -123,8 +137,13 @@ class Brush_class extends Base_brush_class {
 	add_points(points, input) {
 		//short numbers for saved files
 		var round = (value) => Math.round(value * 64) / 64;
+		var has_alpha = this.layer.params.pressure_flow === true;
 		for (var point of points) {
-			input.group.push([round(point.x - this.layer.x), round(point.y - this.layer.y), round(point.size)]);
+			var item = [round(point.x - this.layer.x), round(point.y - this.layer.y), round(point.size)];
+			if (has_alpha) {
+				item.push(Math.round((point.alpha ?? 1) * 100) / 100);
+			}
+			input.group.push(item);
 		}
 		this.Base_layers.render();
 	}
@@ -137,7 +156,7 @@ class Brush_class extends Base_brush_class {
 			//layer was created before brush had hardness
 			this.render_legacy(ctx, layer);
 		}
-		else if (layer.params.hardness >= 100 && layer.params.spacing <= MAX_CONTINUOUS_SPACING) {
+		else if (this.is_hard(layer)) {
 			this.render_hard(ctx, layer);
 		}
 		else {
@@ -145,10 +164,40 @@ class Brush_class extends Base_brush_class {
 		}
 	}
 
+	/**
+	 * true if strokes can be drawn as vector paths
+	 */
+	is_hard(layer) {
+		var params = layer.params;
+		return params.hardness >= 100 && params.spacing <= MAX_CONTINUOUS_SPACING && (params.flow ?? 100) >= 100
+			&& params.pressure_flow !== true;
+	}
+
+	/**
+	 * max opacity of each stroke, 0-1
+	 */
+	get_opacity(layer) {
+		return Math.max(0, Math.min(100, layer.params.opacity ?? 100)) / 100;
+	}
+
+	/**
+	 * opacity of one dab: flow, changed by pressure. Dabs are closer with less spacing, so each one is weaker.
+	 */
+	get_dab_alpha(layer, dab) {
+		var flow = Math.max(0, Math.min(100, layer.params.flow ?? 100)) / 100 * (dab.alpha ?? 1);
+		if (flow >= 1) {
+			return 1;
+		}
+		var spacing = Math.min(1, Math.max(0.01, layer.params.spacing / 100));
+		return 1 - Math.pow(1 - flow, spacing);
+	}
+
 	//hard brush
 
 	render_hard(ctx, layer) {
 		ctx.save();
+		//each stroke is one shape, so it does not cover itself
+		ctx.globalAlpha *= this.get_opacity(layer);
 		ctx.translate(layer.x, layer.y);
 		ctx.fillStyle = layer.color;
 		ctx.strokeStyle = layer.color;
@@ -234,27 +283,131 @@ class Brush_class extends Base_brush_class {
 		if (raster == null) {
 			return;
 		}
-		ctx.drawImage(raster.canvas, raster.x + layer.x - raster.layer_x, raster.y + layer.y - raster.layer_y);
+		var left = raster.x + layer.x - raster.layer_x;
+		var top = raster.y + layer.y - raster.layer_y;
+		ctx.drawImage(raster.canvas, left, top);
 
-		//ends of strokes that are painted now, they change with next point
-		ctx.save();
-		ctx.translate(layer.x, layer.y);
+		//strokes that are painted now, ends of them change with next point
 		for (var state of raster.groups.values()) {
 			if (state.is_finished) {
 				continue;
 			}
 			var walker = state.walker.clone();
+			var tail = [];
 			for (var point of state.curve.get_tail()) {
-				this.draw_dabs(ctx, walker.add(point), layer);
+				tail.push(...walker.add(point));
+			}
+			if (state.buffer == null) {
+				ctx.save();
+				ctx.translate(layer.x, layer.y);
+				this.draw_dabs(ctx, tail, layer);
+				ctx.restore();
+			}
+			else {
+				this.render_buffer(ctx, state.buffer, tail, raster, layer, left, top);
 			}
 		}
+	}
+
+	/**
+	 * draws stroke that has own image, with its end, with opacity
+	 *
+	 * @param {CanvasRenderingContext2D} ctx
+	 * @param {object} buffer
+	 * @param {object[]} tail dabs of the end, layer coordinates
+	 * @param {object} raster
+	 * @param {object} layer
+	 * @param {number} left position of raster in document
+	 * @param {number} top
+	 */
+	render_buffer(ctx, buffer, tail, raster, layer, left, top) {
+		ctx.save();
+		ctx.globalAlpha *= this.get_opacity(layer);
+		var dabs = tail.map((dab) => this.to_raster_dab(dab, raster));
+		var rect = this.get_dabs_rect(dabs, buffer);
+		if (rect == null) {
+			ctx.drawImage(buffer.canvas, left + buffer.x, top + buffer.y);
+			ctx.restore();
+			return;
+		}
+		//end is drawn on copy of that part of the stroke: it must not be over the stroke, opacity would add up
+		var copy = this.get_tail_canvas(rect.width, rect.height);
+		var copy_ctx = copy.getContext('2d');
+		copy_ctx.clearRect(0, 0, rect.width, rect.height);
+		copy_ctx.drawImage(buffer.canvas, rect.x - buffer.x, rect.y - buffer.y, rect.width, rect.height,
+			0, 0, rect.width, rect.height);
+		copy_ctx.save();
+		copy_ctx.translate(-rect.x, -rect.y);
+		this.draw_dabs(copy_ctx, dabs, layer);
+		copy_ctx.restore();
+
+		ctx.beginPath();
+		ctx.rect(left + buffer.x, top + buffer.y, buffer.canvas.width, buffer.canvas.height);
+		ctx.rect(left + rect.x, top + rect.y, rect.width, rect.height);
+		ctx.save();
+		ctx.clip('evenodd');
+		ctx.drawImage(buffer.canvas, left + buffer.x, top + buffer.y);
+		ctx.restore();
+		ctx.drawImage(copy, 0, 0, rect.width, rect.height, left + rect.x, top + rect.y, rect.width, rect.height);
 		ctx.restore();
 	}
 
-	draw_dabs(ctx, dabs, layer) {
+	/**
+	 * small canvas for ends of strokes, reused
+	 */
+	get_tail_canvas(width, height) {
+		if (this.tail_canvas == undefined) {
+			this.tail_canvas = document.createElement('canvas');
+		}
+		var canvas = this.tail_canvas;
+		if (canvas.width < width || canvas.height < height) {
+			canvas.width = Math.max(canvas.width, width);
+			canvas.height = Math.max(canvas.height, height);
+		}
+		return canvas;
+	}
+
+	/**
+	 * returns integer area of dabs inside of buffer, or null
+	 */
+	get_dabs_rect(dabs, buffer) {
+		var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 		for (var dab of dabs) {
+			var radius = dab.size / 2 + 2;
+			left = Math.min(left, dab.x - radius);
+			top = Math.min(top, dab.y - radius);
+			right = Math.max(right, dab.x + radius);
+			bottom = Math.max(bottom, dab.y + radius);
+		}
+		left = Math.max(buffer.x, Math.floor(left));
+		top = Math.max(buffer.y, Math.floor(top));
+		right = Math.min(buffer.x + buffer.canvas.width, Math.ceil(right));
+		bottom = Math.min(buffer.y + buffer.canvas.height, Math.ceil(bottom));
+		if (right <= left || bottom <= top) {
+			return null;
+		}
+		return { x: left, y: top, width: right - left, height: bottom - top };
+	}
+
+	draw_dabs(ctx, dabs, layer) {
+		var alpha = ctx.globalAlpha;
+		for (var dab of dabs) {
+			ctx.globalAlpha = alpha * this.get_dab_alpha(layer, dab);
 			draw_dab(ctx, dab, layer.params.hardness / 100, layer.color);
 		}
+		ctx.globalAlpha = alpha;
+	}
+
+	/**
+	 * returns dab with position in raster image
+	 */
+	to_raster_dab(dab, raster) {
+		//Rounded: result must be exactly the same when image is created again after layer position changed. Small
+		//shift: middle points are often exactly between 2 values.
+		return Object.assign({}, dab, {
+			x: Math.round((dab.x + raster.layer_x - raster.x) * 64 + 0.01) / 64,
+			y: Math.round((dab.y + raster.layer_y - raster.y) * 64 + 0.01) / 64,
+		});
 	}
 
 	/**
@@ -264,7 +417,7 @@ class Brush_class extends Base_brush_class {
 	 * @returns {object|null} null if there are no strokes
 	 */
 	get_raster(layer) {
-		var key = [layer.color, layer.params.hardness, layer.params.spacing, layer.params.size, layer.params.pressure].join('|');
+		var key = layer.color + '|' + JSON.stringify(layer.params);
 		var raster = this.rasters.get(layer);
 		if (raster == undefined || !this.is_raster_valid(raster, layer, key)) {
 			raster = this.create_raster(layer, key);
@@ -377,6 +530,7 @@ class Brush_class extends Base_brush_class {
 			}
 		}
 		var ctx = raster.canvas.getContext('2d');
+		var opacity = this.get_opacity(layer);
 
 		for (var group of layer.data) {
 			var state = raster.groups.get(group);
@@ -386,6 +540,7 @@ class Brush_class extends Base_brush_class {
 					is_finished: false,
 					curve: new Curve(),
 					walker: new Dab_walker(layer.params.spacing / 100, 0.5),
+					buffer: null, //own image of stroke, if it has opacity
 				};
 				raster.groups.set(group, state);
 			}
@@ -395,27 +550,78 @@ class Brush_class extends Base_brush_class {
 			var points = [];
 			for (; state.count < group.length; state.count++) {
 				var item = group[state.count];
-				points.push(...state.curve.add({ x: item[0], y: item[1], size: this.get_dab_size(layer, item[2]) }));
+				var point = { x: item[0], y: item[1], size: this.get_dab_size(layer, item[2]) };
+				if (item.length > 3) {
+					point.alpha = item[3];
+				}
+				points.push(...state.curve.add(point));
 			}
 			if (!active.has(group)) {
 				state.is_finished = true;
 				points.push(...state.curve.get_tail());
 			}
+			if (opacity < 1 && state.buffer == null) {
+				state.buffer = this.create_buffer(raster, layer, group, !state.is_finished);
+			}
+			var target = ctx;
+			if (state.buffer != null) {
+				target = state.buffer.canvas.getContext('2d');
+				target.setTransform(1, 0, 0, 1, -state.buffer.x, -state.buffer.y);
+			}
 			for (var point of points) {
-				var dabs = state.walker.add(point);
+				var dabs = state.walker.add(point).map((dab) => this.to_raster_dab(dab, raster));
 				for (var dab of dabs) {
-					//Position in image, rounded: result must be exactly the same when image is created again after layer
-					//position changed. Small shift: middle points are often exactly between 2 values.
-					dab.x = Math.round((dab.x + raster.layer_x - raster.x) * 64 + 0.01) / 64;
-					dab.y = Math.round((dab.y + raster.layer_y - raster.y) * 64 + 0.01) / 64;
 					var radius = dab.size / 2 + 1;
 					if (layer.status == 'draft' && (dab.x < radius || dab.y < radius
 						|| dab.x > raster.canvas.width - radius || dab.y > raster.canvas.height - radius)) {
 						raster.is_clipped = true;
 					}
 				}
-				this.draw_dabs(ctx, dabs, layer);
+				this.draw_dabs(target, dabs, layer);
 			}
+			if (state.is_finished && state.buffer != null) {
+				//stroke is added with its opacity
+				ctx.save();
+				ctx.globalAlpha = opacity;
+				ctx.drawImage(state.buffer.canvas, state.buffer.x, state.buffer.y);
+				ctx.restore();
+				this.delete_buffer(state);
+			}
+		}
+	}
+
+	/**
+	 * creates own image of stroke, position in raster. Stroke that is painted now can go anywhere in raster.
+	 */
+	create_buffer(raster, layer, group, is_active) {
+		var left = 0, top = 0, right = raster.canvas.width, bottom = raster.canvas.height;
+		if (!is_active) {
+			left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+			for (var [x, y, size] of group) {
+				var radius = this.get_dab_size(layer, size) / 2 + 2;
+				x += raster.layer_x - raster.x;
+				y += raster.layer_y - raster.y;
+				left = Math.min(left, x - radius);
+				top = Math.min(top, y - radius);
+				right = Math.max(right, x + radius);
+				bottom = Math.max(bottom, y + radius);
+			}
+			left = Math.max(0, Math.floor(left));
+			top = Math.max(0, Math.floor(top));
+			right = Math.min(raster.canvas.width, Math.ceil(right));
+			bottom = Math.min(raster.canvas.height, Math.ceil(bottom));
+		}
+		var canvas = document.createElement('canvas');
+		canvas.width = Math.max(1, right - left);
+		canvas.height = Math.max(1, bottom - top);
+		return { canvas: canvas, x: left, y: top };
+	}
+
+	delete_buffer(state) {
+		if (state.buffer != null) {
+			state.buffer.canvas.width = 1;
+			state.buffer.canvas.height = 1;
+			state.buffer = null;
 		}
 	}
 
@@ -431,6 +637,9 @@ class Brush_class extends Base_brush_class {
 		if (raster != undefined) {
 			raster.canvas.width = 1;
 			raster.canvas.height = 1;
+			for (var state of raster.groups.values()) {
+				this.delete_buffer(state);
+			}
 			this.rasters.delete(layer);
 		}
 	}
@@ -638,7 +847,7 @@ class Brush_class extends Base_brush_class {
 		var new_groups = new Map();
 		var data = groups.map((group) => {
 			var new_group = min_x == 0 && min_y == 0 ? group
-				: group.map((item) => [item[0] - min_x, item[1] - min_y, item[2]]);
+				: group.map((item) => [item[0] - min_x, item[1] - min_y, ...item.slice(2)]);
 			if (raster != undefined && raster.groups.has(group)) {
 				new_groups.set(new_group, raster.groups.get(group));
 			}

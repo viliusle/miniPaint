@@ -4,7 +4,8 @@
  * Order of work: Pressure (size of brush) -> Stabilizer (smoothing) -> Curve (round corners) -> Dab_walker (brush marks,
  * "dabs", at equal distances) -> draw_dab(). Each step is incremental: gets new points, returns new points.
  *
- * Point is {x, y, size} in document coordinates, size = diameter of brush there.
+ * Point is {x, y, size} in document coordinates, size = diameter of brush there. Optional "alpha" (0-1, strength of
+ * dabs there) is kept by every step.
  */
 
 import { get_dab_strength } from './retouch.js';
@@ -33,6 +34,13 @@ export class Pressure {
 
 	get() {
 		return this.value == null ? 1 : Math.max(0.02, this.value * 2);
+	}
+
+	/**
+	 * returns pressure as strength of dabs, 1 without pressure
+	 */
+	get_alpha() {
+		return this.value == null ? 1 : Math.max(0.02, Math.min(1, this.value));
 	}
 
 }
@@ -79,11 +87,11 @@ export class Stabilizer {
 		for (var i = 1; i <= count; i++) {
 			var t = i / count;
 			var decay = Math.exp(-distance * t / length);
-			result.push({
+			result.push(add_alpha({
 				x: from.x + (point.x - from.x) * t - lag_x + offset_x * decay,
 				y: from.y + (point.y - from.y) * t - lag_y + offset_y * decay,
 				size: from.size + (point.size - from.size) * t,
-			});
+			}, [from, point], [1 - t, t]));
 		}
 		this.brush = result[result.length - 1];
 		return result;
@@ -102,6 +110,17 @@ export class Stabilizer {
 		return [this.pointer];
 	}
 
+}
+
+/**
+ * sets alpha of new point as weighted sum of alpha of given points, if they have it
+ */
+function add_alpha(result, points, weights) {
+	if (points.some((point) => point.alpha !== undefined)) {
+		result.alpha = 0;
+		points.forEach((point, i) => result.alpha += (point.alpha === undefined ? 1 : point.alpha) * weights[i]);
+	}
+	return result;
 }
 
 /**
@@ -130,11 +149,11 @@ export class Curve {
 			return [point];
 		}
 		var from = this.end;
-		var to = {
+		var to = add_alpha({
 			x: (control.x + point.x) / 2,
 			y: (control.y + point.y) / 2,
 			size: (control.size + point.size) / 2,
-		};
+		}, [control, point], [0.5, 0.5]);
 		this.end = to;
 
 		//max distance between curve and straight line
@@ -144,11 +163,11 @@ export class Curve {
 		for (var i = 1; i < count; i++) {
 			var t = i / count;
 			var a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
-			result.push({
+			result.push(add_alpha({
 				x: from.x * a + control.x * b + to.x * c,
 				y: from.y * a + control.y * b + to.y * c,
 				size: from.size * a + control.size * b + to.size * c,
-			});
+			}, [from, control, to], [a, b, c]));
 		}
 		result.push(to);
 		return result;
@@ -192,7 +211,7 @@ export class Dab_walker {
 		this.last = point;
 		if (from == null) {
 			this.left = this.get_distance(point.size);
-			return [{ x: point.x, y: point.y, size: point.size, distance: 0 }];
+			return [add_alpha({ x: point.x, y: point.y, size: point.size, distance: 0 }, [point], [1])];
 		}
 		var length = Math.hypot(point.x - from.x, point.y - from.y);
 		var position = 0;
@@ -201,12 +220,12 @@ export class Dab_walker {
 			position += this.left;
 			var t = position / length;
 			var size = from.size + (point.size - from.size) * t;
-			result.push({
+			result.push(add_alpha({
 				x: from.x + (point.x - from.x) * t,
 				y: from.y + (point.y - from.y) * t,
 				size: size,
 				distance: this.get_distance(size),
-			});
+			}, [from, point], [1 - t, t]));
 			this.left = this.get_distance(size);
 		}
 		this.left -= length - position;
