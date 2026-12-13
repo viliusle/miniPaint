@@ -327,6 +327,20 @@ body .sp-preview{
 .sidebar_left .bulge_pinch:after{ background-image: url('images/icons/bulge_pinch.svg'); }
 .sidebar_left .animation:after{ background-image: url('images/icons/animation.svg'); }
 
+/* large tool icons (accessibility setting) */
+.large_tool_icons .sidebar_left{
+	width: 54px;
+}
+.large_tool_icons .sidebar_left .item{
+	height: 36px;
+	width: 44px;
+}
+.large_tool_icons .sidebar_left .item:after{
+	background-size: 28px 28px;
+}
+.large_tool_icons .sidebar_left .text:after{ background-size: 22px auto; }
+.large_tool_icons .sidebar_left .gradient:after{ background-size: 26px 17px; }
+
 @media screen and (max-width:550px){
 	#sidebar_left{
 		left: -110px;
@@ -797,6 +811,24 @@ canvas{
 @media screen and (max-height:450px){
 	.sidebar_left{
 		width: 88px;
+	}
+}
+@media screen and (max-height: 690px){
+	.large_tool_icons .sidebar_left{
+		width: 103px;
+	}
+}
+@media screen and (max-height:450px){
+	.large_tool_icons .sidebar_left{
+		width: 116px;
+	}
+}
+@media screen and (max-width:700px){
+	.large_tool_icons .sidebar_left{
+		left: -130px;
+	}
+	.large_tool_icons .sidebar_left.active{
+		left: 0;
 	}
 }
 

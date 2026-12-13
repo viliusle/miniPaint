@@ -33,6 +33,7 @@ class Tools_settings_class {
 		var resolution = this.get_setting('resolution');
 		var thick_guides = this.get_setting('thick_guides');
 		var enable_autoresize = this.get_setting('enable_autoresize');
+		var large_tool_icons = this.get_setting('large_tool_icons');
 
 		var settings = {
 			title: 'Settings',
@@ -50,12 +51,15 @@ class Tools_settings_class {
 				{name: "exit_confirm", title: "Exit confirmation:", value: exit_confirm},
 				{name: "thick_guides", title: "Thick guides:", value: thick_guides},
 				{name: "enable_autoresize", title: "Enable autoresize:", value: enable_autoresize},
+				{name: "large_tool_icons", title: "Large tool icons:", value: large_tool_icons},
 			],
 			on_change: function (params) {
 				this.Base_gui.change_theme(params.theme);
+				this.Base_gui.set_large_tool_icons(params.large_tool_icons);
 			},
 			on_cancel: function (params) {
 				this.Base_gui.change_theme(theme);
+				this.Base_gui.set_large_tool_icons(large_tool_icons);
 			},
 			on_finish: function (params) {
 				_this.save_values(params);
@@ -79,6 +83,7 @@ class Tools_settings_class {
 		this.save_setting('resolution', params.resolution);
 		this.save_setting('thick_guides', params.thick_guides);
 		this.save_setting('enable_autoresize', params.enable_autoresize);
+		this.save_setting('large_tool_icons', params.large_tool_icons);
 
 		//update config
 		config.TRANSPARENCY = this.get_setting('transparency');
@@ -86,6 +91,7 @@ class Tools_settings_class {
 		config.SNAP = this.get_setting('snap');
 		config.guides_enabled = this.get_setting('guides');
 		this.Base_gui.change_theme(this.get_setting('theme'));
+		this.Base_gui.set_large_tool_icons(this.get_setting('large_tool_icons'));
 		this.Base_gui.GUI_information.update_units();
 		
 		//finish
@@ -130,6 +136,7 @@ class Tools_settings_class {
 			'resolution': 72,
 			'thick_guides': false,
 			'enable_autoresize': config.enable_autoresize_by_default,
+			'large_tool_icons': false,
 		};
 
 		var value = this.Helper.getCookie(key);

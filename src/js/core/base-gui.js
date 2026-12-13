@@ -142,6 +142,7 @@ class Base_gui_class {
 		this.autodetect_dimensions();
 
 		this.change_theme();
+		this.set_large_tool_icons();
 		this.prepare_canvas();
 		this.GUI_tools.render_main_tools();
 		this.GUI_preview.render_main_preview();
@@ -472,6 +473,21 @@ class Base_gui_class {
 		}
 		document.querySelector('body').classList.add('theme-' + theme_name);
 		config.need_render = true; //rulers use colors of theme
+	}
+
+	/**
+	 * use bigger icons in the left tools panel (accessibility), or read the setting if not given
+	 *
+	 * @param {boolean|null} enabled
+	 */
+	set_large_tool_icons(enabled = null){
+		if(enabled == null){
+			enabled = this.Tools_settings.get_setting('large_tool_icons');
+		}
+		document.querySelector('body').classList.toggle('large_tool_icons', Boolean(enabled));
+		if(this.GUI_panels.canvas_size !== undefined){
+			this.GUI_panels.update_canvas();
+		}
 	}
 
 	get_language() {
