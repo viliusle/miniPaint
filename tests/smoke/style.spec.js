@@ -1,5 +1,5 @@
 /*
- * Layer styles (stroke, outer glow, color overlay): distances, rendering against references, WebGL and CPU give same
+ * Layer styles (shadows, glows, bevel, stroke, overlays): distances, rendering against references, WebGL and CPU give same
  * result, zoom, groups, clipping, masks, filters, render cache, dialogs, layers panel, resize, trim, raster, JSON.
  */
 const fs = require('fs');
@@ -218,7 +218,7 @@ test('CPU result equals WebGL result', async ({ page, browser }) => {
 	await cpu_page.addInitScript(() => {
 		var get_context = HTMLCanvasElement.prototype.getContext;
 		HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-			return type == 'webgl2' ? null : get_context.call(this, type, ...args);
+			return type == 'webgl2' || type == 'webgl' ? null : get_context.call(this, type, ...args);
 		};
 	});
 	const cpu_report = await setup(cpu_page, 'mixed');
@@ -226,7 +226,15 @@ test('CPU result equals WebGL result', async ({ page, browser }) => {
 		{ stroke: { ...STROKE, position: 'center' } },
 		{ stroke: { ...STROKE, position: 'inside', size: 4 }, color_overlay: { color: '#0040ff', opacity: 60, composition: 'screen' } },
 		{ outer_glow: { size: 30, spread: 40, color: '#ffff00', opacity: 80 } },
+		{ drop_shadow: { distance: 10, spread: 30, size: 8 }, stroke: { ...STROKE, size: 3 } },
+		{ inner_shadow: { distance: 6, choke: 20, size: 8, composition: 'multiply' }, inner_glow: { size: 10, source: 'center', composition: 'overlay' } },
+		//bevel uses differences of distances, so small errors of CPU distances are bigger
+		{ bevel: { style: 'inner', size: 12, soften: 2 }, limit: 150 },
+		{ bevel: { style: 'emboss', size: 10, direction: 'down', highlight_composition: 'source-over' }, limit: 150 },
+		{ bevel: { style: 'pillow', size: 8, depth: 300 }, gradient_overlay: { style: 'diamond', composition: 'difference' }, limit: 150 },
 	]) {
+		const limit = styles.limit || 30;
+		delete styles.limit;
 		const gpu = await get_pixels(page, styles);
 		const cpu = await get_pixels(cpu_page, styles);
 		let wrong = 0;
@@ -235,7 +243,7 @@ test('CPU result equals WebGL result', async ({ page, browser }) => {
 			if (Math.abs(gpu[i + 3] - cpu[i + 3]) > 5) wrong++;
 			else if (gpu[i + 3] > 100 && [0, 1, 2].some((k) => Math.abs(gpu[i + k] - cpu[i + k]) > 8)) wrong++;
 		}
-		expect(wrong, JSON.stringify(styles)).toBeLessThan(30);
+		expect(wrong, JSON.stringify(styles)).toBeLessThan(limit);
 	}
 	await cpu_page.close();
 	await finish(page, report);
@@ -456,7 +464,205 @@ test('render cache matches direct render', async ({ page }) => {
 	await finish(page, report);
 });
 
-for (const [target, type, input, value] of [['stroke', 'stroke', 'size', 20], ['outer_glow', 'outer_glow', 'spread', 60], ['color_overlay', 'color_overlay', 'opacity', 30]]) {
+test('drop shadow: offset, blur, spread, made from layer with stroke, hidden under layer', async ({ page }) => {
+	const report = await setup(page);
+	const result = await page.evaluate((stroke) => {
+		var shadow = { color: '#0000ff', opacity: 100, angle: 90, distance: 20, spread: 100, size: 10 };
+		//angle 90: light from top, shadow goes down
+		var image = window.__pixels({ drop_shadow: shadow });
+		var column = (image, y) => window.__at(image, 200, y).join();
+		var result = {
+			sharp: [179, 181, 209, 211].map((y) => column(image, y)),
+		};
+		image = window.__pixels({ drop_shadow: { ...shadow, angle: 0, spread: 0, size: 0 } });
+		//angle 0: light from right, shadow goes left
+		result.left = [129, 131, 149, 150].map((x) => window.__at(image, x, 140).join());
+		image = window.__pixels({ drop_shadow: { ...shadow, spread: 0, size: 20 } });
+		result.blurred = [195, 200, 210, 225].map((y) => window.__at(image, 200, y)[3]);
+		image = window.__pixels({ drop_shadow: { ...shadow, spread: 0, size: 0 }, stroke: stroke });
+		result.with_stroke = [189, 191, 209, 210].map((y) => column(image, y));
+		//half transparent layer: shadow is not visible through it
+		window.__find(10).opacity = 50;
+		image = window.__pixels({ drop_shadow: shadow });
+		result.transparent = [column(image, 150), column(image, 190)];
+		return result;
+	}, STROKE);
+	const green = '0,255,0,255';
+	const blue = '0,0,255,255';
+	//spread 100%: expanded by size, not blurred
+	expect(result.sharp).toEqual([green, blue, blue, '0,0,0,0']);
+	expect(result.left).toEqual(['0,0,0,0', blue, blue, green]);
+	expect(result.blurred[0]).toBeGreaterThan(result.blurred[1]);
+	expect(result.blurred[1]).toBeGreaterThan(result.blurred[2]);
+	expect(result.blurred[2]).toBeGreaterThan(result.blurred[3]);
+	expect(result.with_stroke).toEqual(['255,0,0,255', blue, blue, '0,0,0,0']);
+	expect(result.transparent).toEqual(['0,255,0,128', '0,0,255,128']);
+	await finish(page, report);
+});
+
+test('inner shadow and inner glow: inside of layer, alpha does not change', async ({ page }) => {
+	const report = await setup(page);
+	const result = await page.evaluate(() => {
+		var plain = window.__pixels(null);
+		var result = {};
+		var check = (name, styles, points) => {
+			var image = window.__pixels(styles);
+			var alpha = 0;
+			for (var i = 3; i < image.data.length; i += 4) {
+				alpha = Math.max(alpha, Math.abs(image.data[i] - plain.data[i]));
+			}
+			result[name] = { alpha: alpha, points: points.map(([x, y]) => window.__at(image, x, y).slice(0, 3).join()) };
+		};
+		//light from left: shadow at left edge
+		var shadow = { color: '#000000', opacity: 100, composition: 'source-over', angle: 180, distance: 10, choke: 100, size: 10 };
+		check('shadow', { inner_shadow: shadow }, [[150, 140], [169, 140], [171, 140], [249, 140], [145, 140]]);
+		var glow = { color: '#ff0000', opacity: 100, composition: 'source-over', source: 'edge', choke: 100, size: 10 };
+		check('glow', { inner_glow: glow }, [[150, 140], [159, 140], [161, 140], [200, 140], [249, 140]]);
+		check('center', { inner_glow: { ...glow, source: 'center' } }, [[150, 140], [161, 140], [200, 140]]);
+		check('multiply', { inner_glow: { ...glow, composition: 'multiply' } }, [[150, 140], [200, 140]]);
+		return result;
+	});
+	const green = '0,255,0';
+	const red = '255,0,0';
+	//choke 10 px + distance 10 px
+	expect(result.shadow).toEqual({ alpha: 0, points: ['0,0,0', '0,0,0', green, green, '0,0,0'] });
+	expect(result.glow).toEqual({ alpha: 0, points: [red, red, green, green, red] });
+	expect(result.center).toEqual({ alpha: 0, points: [green, red, red] });
+	expect(result.multiply).toEqual({ alpha: 0, points: ['0,0,0', green] });
+	await finish(page, report);
+});
+
+test('bevel: light from angle, inside or outside of layer', async ({ page }) => {
+	const report = await setup(page);
+	const result = await page.evaluate(() => {
+		var plain = window.__pixels(null);
+		var bevel = { style: 'inner', depth: 100, direction: 'up', size: 10, soften: 0, angle: 135, altitude: 30,
+			highlight_color: '#ffffff', highlight_composition: 'source-over', highlight_opacity: 100,
+			shadow_color: '#000000', shadow_composition: 'source-over', shadow_opacity: 100 };
+		var result = {};
+		var check = (name, values) => {
+			var image = window.__pixels({ bevel: { ...bevel, ...values } });
+			var alpha = 0;
+			for (var i = 3; i < image.data.length; i += 4) {
+				alpha = Math.max(alpha, Math.abs(image.data[i] - plain.data[i]));
+			}
+			//left edge, right edge, center, outside left, outside right
+			result[name] = { alpha: alpha, points: [[152, 140], [247, 140], [200, 140], [146, 140], [253, 140]]
+				.map(([x, y]) => window.__at(image, x, y)) };
+		};
+		check('inner', {});
+		check('down', { direction: 'down' });
+		check('outer', { style: 'outer' });
+		check('emboss', { style: 'emboss' });
+		return result;
+	});
+	const brightness = (pixel) => pixel[0] + pixel[1] + pixel[2];
+	//light from top left: left edge is lit, right edge is in shadow
+	const inner = result.inner.points;
+	expect(result.inner.alpha).toBe(0);
+	expect(brightness(inner[0])).toBeGreaterThan(400);
+	expect(brightness(inner[1])).toBeLessThan(100);
+	expect(inner[2]).toEqual([0, 255, 0, 255]);
+	expect(inner[3][3] + inner[4][3]).toBe(0);
+	const down = result.down.points;
+	expect(brightness(down[0])).toBeLessThan(100);
+	expect(brightness(down[1])).toBeGreaterThan(400);
+	//outer bevel: outside of layer, layer is not changed
+	const outer = result.outer.points;
+	expect(outer.slice(0, 3)).toEqual([[0, 255, 0, 255], [0, 255, 0, 255], [0, 255, 0, 255]]);
+	//slope outside of left edge faces the light
+	expect(outer[3]).toEqual([255, 255, 255, outer[3][3]]);
+	expect(outer[3][3]).toBeGreaterThan(100);
+	expect(outer[4]).toEqual([0, 0, 0, outer[4][3]]);
+	expect(outer[4][3]).toBeGreaterThan(100);
+	//emboss: both sides
+	const emboss = result.emboss.points;
+	expect(brightness(emboss[0])).toBeGreaterThan(400);
+	expect(emboss[3][3]).toBeGreaterThan(100);
+	await finish(page, report);
+});
+
+test('gradient overlay: styles, angle and scale follow bounds of layer', async ({ page }) => {
+	const report = await setup(page);
+	const result = await page.evaluate(() => {
+		var gradient = { color_1: '#000000', color_2: '#ffffff', reverse: false, composition: 'source-over', opacity: 100,
+			style: 'linear', angle: 0, scale: 100 };
+		//rectangle 150-250 x 100-180, red channel of points
+		var red = (values, points) => {
+			var image = window.__pixels({ gradient_overlay: { ...gradient, ...values } });
+			return points.map(([x, y]) => window.__at(image, x, y)[0]);
+		};
+		var row = [[150, 140], [200, 140], [249, 140]];
+		var result = {
+			linear: red({}, row),
+			reverse: red({ reverse: true }, row),
+			vertical: red({ angle: 90 }, [[200, 100], [200, 140], [200, 179]]),
+			scale: red({ scale: 50 }, [[170, 140], [180, 140], [200, 140], [225, 140]]),
+			radial: red({ style: 'radial' }, [[200, 140], [150, 140], [175, 140]]),
+			reflected: red({ style: 'reflected' }, row),
+			diamond: red({ style: 'diamond' }, [[200, 140], [225, 140], [212, 128]]),
+			angle: red({ style: 'angle' }, [[240, 141], [200, 110], [160, 140], [200, 170]]),
+		};
+		var half = window.__pixels({ gradient_overlay: { ...gradient, opacity: 50, composition: 'multiply' } });
+		result.multiply = [window.__at(half, 150, 140), window.__at(half, 249, 140), window.__at(half, 140, 140)];
+		//moved layer: same result
+		window.__find(10).x = 50;
+		result.moved = red({}, [[50, 140], [100, 140], [149, 140]]);
+		return result;
+	});
+	const near = (values, expected) => expected.forEach((value, i) => expect(Math.abs(values[i] - value), values.join()).toBeLessThanOrEqual(6));
+	near(result.linear, [1, 128, 254]);
+	near(result.reverse, [254, 128, 1]);
+	//angle 90: from bottom to top
+	near(result.vertical, [254, 128, 2]);
+	near(result.scale, [0, 26, 128, 255]);
+	near(result.radial, [0, 255, 128]);
+	near(result.reflected, [254, 1, 254]);
+	near(result.diamond, [0, 128, 128]);
+	//counterclockwise from right
+	near(result.angle, [252, 64, 128, 191]);
+	near(result.multiply.flat(), [0, 128, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0]);
+	expect(result.multiply[0][3]).toBe(255);
+	near(result.moved, result.linear);
+	await finish(page, report);
+});
+
+test('copy and paste layer style to selected layers', async ({ page }) => {
+	const report = await setup(page);
+	const styles = { drop_shadow: { color: '#000000', opacity: 75, angle: 120, distance: 5, spread: 0, size: 5 }, stroke: STROKE };
+	await page.evaluate(async (styles) => {
+		window.__find(10).styles = styles;
+		for (var id of [11, 12]) {
+			await window.Layers.insert({ id: id, name: 'L' + id, type: 'image', data: window.__canvas(20, 20), x: id * 20, y: 10 }, false);
+		}
+		window.Layers.render();
+	}, styles);
+	await h.wait_idle(page);
+	await page.locator('#layers .item[data-id="10"] .layer_name').click();
+	await run_target(page, 'layer/style.copy');
+	await page.locator('#layers .item[data-id="11"] .layer_name').click();
+	await page.locator('#layers .item[data-id="12"] .layer_name').click({ modifiers: ['Control'] });
+	const before = await h.wait_idle(page);
+	await run_target(page, 'layer/style.paste');
+	const after = await h.wait_idle(page);
+	expect(after.history).toBe(before.history + 1);
+	expect(await page.evaluate(() => [11, 12].map((id) => window.__find(id).styles))).toEqual([
+		{ ...styles, stroke: { ...STROKE } }, { ...styles, stroke: { ...STROKE } },
+	]);
+	await h.check_undo_redo(page, before, after);
+
+	//clear: all selected layers
+	await run_target(page, 'layer/style.clear');
+	const cleared = await h.wait_idle(page);
+	expect(cleared.history).toBe(after.history + 1);
+	expect(await page.evaluate(() => [10, 11, 12].map((id) => window.__find(id).styles))).toEqual([styles, null, null]);
+	await finish(page, report);
+});
+
+for (const [target, type, input, value] of [['stroke', 'stroke', 'size', 20], ['outer_glow', 'outer_glow', 'spread', 60],
+	['color_overlay', 'color_overlay', 'opacity', 30], ['drop_shadow', 'drop_shadow', 'distance', 25],
+	['inner_shadow', 'inner_shadow', 'choke', 40], ['inner_glow', 'inner_glow', 'size', 15], ['bevel', 'bevel', 'altitude', 60],
+	['gradient_overlay', 'gradient_overlay', 'scale', 80]]) {
 	test('dialog: ' + target, async ({ page }) => {
 		const report = await setup(page);
 		const before = await h.wait_idle(page);
@@ -508,7 +714,8 @@ for (const [target, type, input, value] of [['stroke', 'stroke', 'size', 20], ['
 
 test('clear, duplicate, raster, trim, resize, JSON', async ({ page }) => {
 	const report = await setup(page);
-	const styles = { stroke: STROKE, outer_glow: { size: 20, spread: 10, color: '#ffff00', opacity: 50 } };
+	const styles = { stroke: STROKE, outer_glow: { size: 20, spread: 10, color: '#ffff00', opacity: 50 },
+		drop_shadow: { color: '#000000', opacity: 75, angle: 120, distance: 10, spread: 20, size: 6 } };
 	await page.evaluate((styles) => {
 		window.__find(10).styles = styles;
 		window.Layers.render();
@@ -550,7 +757,8 @@ test('clear, duplicate, raster, trim, resize, JSON', async ({ page }) => {
 	//resize changes size of styles
 	await page.evaluate(() => window.Layers.Base_gui.modules['image/resize'].do_resize({ width: 200, height: 150, width_percent: NaN, height_percent: NaN, mode: 'Basic', layers: 'All' }));
 	const resized = await h.wait_idle(page);
-	expect((await active()).styles).toEqual({ stroke: { ...STROKE, size: 5 }, outer_glow: { ...styles.outer_glow, size: 10 } });
+	expect((await active()).styles).toEqual({ stroke: { ...STROKE, size: 5 }, outer_glow: { ...styles.outer_glow, size: 10 },
+		drop_shadow: { ...styles.drop_shadow, distance: 5, size: 3 } });
 	await h.check_undo_redo(page, before, resized);
 	await undo();
 

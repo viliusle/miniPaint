@@ -47,12 +47,13 @@ Spec files:
 - **group.spec.js** - layer groups: rendering against plain canvas reference (pass through, opacity, composition, clipping,
   adjustment layers, filters, nested), render cache, group / ungroup / move / duplicate / delete / merge, drag and drop in
   layers panel, JSON, and menu commands run with a group as active layer.
-- **style.spec.js** - layer styles: stroke against exact geometry and CPU distances, WebGL result against CPU fallback, glow,
-  overlay blend modes, zoom, masks, filters, groups, clipping, render cache, dialogs and layers panel, resize, trim, JSON.
+- **style.spec.js** - layer styles: stroke against exact geometry and CPU distances, WebGL result against CPU fallback, drop
+  shadow, inner shadow and glows, bevel lighting, gradient overlay styles, overlay blend modes, zoom, masks, filters, groups,
+  clipping, render cache, dialogs and layers panel, copy and paste to selected layers, resize, trim, JSON.
 - **brush.spec.js** - brush engine: math of smoothing, spacing and pressure, pen pressure in every painting tool (simulated pen),
   events between frames, two fingers, soft and dotted brush (preview, undo, saved file), old brush layers, presets, erase, clone.
 - **psd.spec.js** - PSD files: saved document is read with ag-psd directly and opened again in app (same image and settings:
-  groups, clipping, masks, adjustment layers, styles, shadow, text, guides), unsupported features with warnings, flat and
+  groups, clipping, masks, adjustment layers, all layer styles, old shadow filter, text, guides), unsupported features with warnings, flat and
   broken files, undo, open together with an image, save dialog.
 - **file.spec.js** - file of document: Save writes to the opened file, Save As, unsaved changes (title, question on exit),
   questions before something is lost, errors, download in browsers without file access, drop and paste. Browser file dialogs

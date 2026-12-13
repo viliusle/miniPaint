@@ -541,9 +541,14 @@ const menuDefinition = [
 				name: 'Layer Style',
 				children: [
 					{
-						name: 'Stroke',
+						name: 'Drop Shadow',
 						ellipsis: true,
-						target: 'layer/style.stroke'
+						target: 'layer/style.drop_shadow'
+					},
+					{
+						name: 'Inner Shadow',
+						ellipsis: true,
+						target: 'layer/style.inner_shadow'
 					},
 					{
 						name: 'Outer Glow',
@@ -551,12 +556,40 @@ const menuDefinition = [
 						target: 'layer/style.outer_glow'
 					},
 					{
+						name: 'Inner Glow',
+						ellipsis: true,
+						target: 'layer/style.inner_glow'
+					},
+					{
+						name: 'Bevel and Emboss',
+						ellipsis: true,
+						target: 'layer/style.bevel'
+					},
+					{
+						name: 'Stroke',
+						ellipsis: true,
+						target: 'layer/style.stroke'
+					},
+					{
 						name: 'Color Overlay',
 						ellipsis: true,
 						target: 'layer/style.color_overlay'
 					},
 					{
+						name: 'Gradient Overlay',
+						ellipsis: true,
+						target: 'layer/style.gradient_overlay'
+					},
+					{
 						divider: true
+					},
+					{
+						name: 'Copy Layer Style',
+						target: 'layer/style.copy'
+					},
+					{
+						name: 'Paste Layer Style',
+						target: 'layer/style.paste'
 					},
 					{
 						name: 'Clear Layer Style',
@@ -684,11 +717,6 @@ const menuDefinition = [
 						name: 'Sepia',
 						ellipsis: true,
 						target: 'effects/common/sepia.sepia'
-					},
-					{
-						name: 'Shadow',
-						ellipsis: true,
-						target: 'effects/common/shadow.shadow'
 					},
 				]
 			},

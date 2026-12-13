@@ -48,7 +48,7 @@ var instance = null;
  * - status (string)
  * - filters (array)
  * - render_function (function)
- * - styles (object) - stroke, outer glow, color overlay, immutable, see libs/layer-styles.js
+ * - styles (object) - drop shadow, stroke, glow, bevel, overlays..., immutable, see libs/layer-styles.js
  * - _transform_preview (object) - {canvas, x, y, width, height} shown on screen instead of layer (mask of adjustment layer)
  *   while it is transformed, see tools/transform.js
  * - mask (canvas), mask_enabled (bool) - layer mask, see libs/layer-mask.js. Any layer type can have it.
@@ -1575,7 +1575,7 @@ class Base_layers_class {
 	//layer styles
 
 	/**
-	 * true if layer can have styles: stroke, outer glow, color overlay
+	 * true if layer can have styles: shadows, stroke, glows, bevel, overlays
 	 */
 	can_have_styles(layer) {
 		return layer != null && layer.type != null && !this.is_adjustment(layer);
@@ -1669,10 +1669,10 @@ class Base_layers_class {
 		var width = Math.ceil((right - left) * quality / 64) * 64;
 		var height = Math.ceil((bottom - top) * quality / 64) * 64;
 		var get_canvas = (name) => this.get_temp_canvas("style_" + name, width, height);
+		var canvas_matrix = new DOMMatrix().scaleSelf(quality, quality).translateSelf(-left, -top).multiplySelf(matrix);
 		var prepare = (canvas) => {
 			var canvas_ctx = canvas.getContext("2d");
-			canvas_ctx.setTransform(new DOMMatrix().scaleSelf(quality, quality).translateSelf(-left, -top)
-				.multiplySelf(matrix));
+			canvas_ctx.setTransform(canvas_matrix);
 			canvas_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
 			canvas_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
 			return canvas_ctx;
@@ -1705,11 +1705,55 @@ class Base_layers_class {
 			canvas = filtered;
 		}
 
-		canvas = render_styles(canvas, styles, scale * quality, get_canvas);
+		var area = styles.gradient_overlay ? { matrix: canvas_matrix, bounds: this.get_styles_bounds(object) } : null;
+		canvas = render_styles(canvas, styles, scale * quality, get_canvas, area);
 
 		this.apply_render_filters(ctx, object, "render_pre", is_shadow);
 		draw_canvas(ctx, canvas, left, top, width / quality, height / quality);
 		this.apply_render_filters(ctx, object, "render_post", is_shadow);
+	}
+
+	/**
+	 * returns bounds of layer content in document, for gradient overlay. Group: all its layers.
+	 *
+	 * @param {object} layer
+	 * @returns {{x: number, y: number, width: number, height: number}}
+	 */
+	get_styles_bounds(layer) {
+		var items = is_group(layer) ? this.get_group_layers(layer) : [layer];
+		var left = Infinity;
+		var top = Infinity;
+		var right = -Infinity;
+		var bottom = -Infinity;
+		for (var item of items) {
+			if (is_group(item) || this.is_adjustment(item) || item.type == null || item.visible == false) {
+				continue;
+			}
+			var position = this.get_transform_preview(item) || item;
+			var width = Number(position.width);
+			var height = Number(position.height);
+			if (!(Math.abs(width) > 0 && Math.abs(height) > 0) || !isFinite(position.x) || !isFinite(position.y)) {
+				//size is not known
+				left = Math.min(left, 0);
+				top = Math.min(top, 0);
+				right = Math.max(right, config.WIDTH);
+				bottom = Math.max(bottom, config.HEIGHT);
+				continue;
+			}
+			var angle = (position.rotate || 0) * Math.PI / 180;
+			var half_width = (Math.abs(width * Math.cos(angle)) + Math.abs(height * Math.sin(angle))) / 2;
+			var half_height = (Math.abs(width * Math.sin(angle)) + Math.abs(height * Math.cos(angle))) / 2;
+			var center_x = position.x + width / 2;
+			var center_y = position.y + height / 2;
+			left = Math.min(left, center_x - half_width);
+			top = Math.min(top, center_y - half_height);
+			right = Math.max(right, center_x + half_width);
+			bottom = Math.max(bottom, center_y + half_height);
+		}
+		if (!isFinite(left)) {
+			return { x: 0, y: 0, width: config.WIDTH, height: config.HEIGHT };
+		}
+		return { x: left, y: top, width: right - left, height: bottom - top };
 	}
 
 	/**

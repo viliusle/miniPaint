@@ -475,13 +475,15 @@ function blend(mode, b, s) {
  * @param {number} [options.opacity] 0-1
  * @param {string} [options.mode] one of BLEND_MODES
  * @param {Uint8ClampedArray} [options.mask] RGBA, alpha = strength of adjustment
+ * @param {boolean} [options.mask_color] new color is color of mask, not result of adjustment
  */
 export function apply_adjustment(pixels, program, options = {}) {
 	var opacity = options.opacity == null ? 1 : options.opacity;
 	var mode = BLEND_MODES.includes(options.mode) ? options.mode : 'source-over';
 	var mask = options.mask;
 	var lut = program.lut;
-	var only_lut = program.hsl == null && !program.preserve_luminosity && mode == 'source-over';
+	var mask_color = mask != null && options.mask_color === true;
+	var only_lut = program.hsl == null && !program.preserve_luminosity && mode == 'source-over' && !mask_color;
 
 	for (var i = 0; i < pixels.length; i += 4) {
 		var strength = mask ? opacity * mask[i + 3] / 255 : opacity;
@@ -501,6 +503,9 @@ export function apply_adjustment(pixels, program, options = {}) {
 		}
 		if (program.preserve_luminosity) {
 			color = set_luminosity(color, luminosity(old));
+		}
+		if (mask_color) {
+			color = [mask[i] / 255, mask[i + 1] / 255, mask[i + 2] / 255];
 		}
 		if (mode != 'source-over') {
 			color = blend(mode, old, color);

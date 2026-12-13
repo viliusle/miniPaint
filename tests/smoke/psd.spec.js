@@ -255,33 +255,41 @@ test('adjustment values survive save and open', async ({ page }) => {
 test('styles and shadow', async ({ page }) => {
 	const report = await setup(page);
 	await new_document(page);
-	await page.evaluate(async () => {
+	const styles = {
+		drop_shadow: { color: '#102030', opacity: 60, angle: 135, distance: 8, spread: 10, size: 12 },
+		inner_shadow: { color: '#000000', composition: 'multiply', opacity: 75, angle: -30, distance: 4, choke: 20, size: 6 },
+		outer_glow: { size: 20, spread: 10, color: '#ffff00', opacity: 70 },
+		inner_glow: { color: '#ffffbe', composition: 'screen', opacity: 50, source: 'center', choke: 5, size: 9 },
+		bevel: { style: 'emboss', depth: 250, direction: 'down', size: 7, soften: 2, angle: 60, altitude: 40,
+			highlight_color: '#ffffff', highlight_composition: 'screen', highlight_opacity: 80,
+			shadow_color: '#200000', shadow_composition: 'multiply', shadow_opacity: 65 },
+		stroke: { size: 6, position: 'outside', color: '#204080', opacity: 80 },
+		color_overlay: { color: '#ff00ff', opacity: 50, composition: 'multiply' },
+		gradient_overlay: { color_1: '#ff0000', color_2: '#0000ff', reverse: true, composition: 'overlay', opacity: 90,
+			style: 'radial', angle: 45, scale: 120 },
+	};
+	await page.evaluate(async (styles) => {
 		await window.Layers.insert({ id: 20, name: 'Styled', type: 'image', x: 80, y: 60, data: window.__fill(100, 70, '#ffffff'),
-			styles: {
-				stroke: { size: 6, position: 'outside', color: '#204080', opacity: 80 },
-				outer_glow: { size: 20, spread: 10, color: '#ffff00', opacity: 70 },
-				color_overlay: { color: '#ff00ff', opacity: 50, composition: 'multiply' },
-			},
-			filters: [{ id: 5, name: 'shadow', params: { x: 12, y: 16, value: 5, color: '#000000' } }],
-		}, false);
-	});
+			styles: styles }, false);
+		//old shadow filter becomes drop shadow style
+		await window.Layers.insert({ id: 21, name: 'Shadow', type: 'image', x: 10, y: 10, data: window.__fill(30, 30, '#ffffff'),
+			filters: [{ id: 5, name: 'shadow', params: { x: 12, y: 16, value: 5, color: '#000000' } }] }, false);
+	}, styles);
 	await h.wait_idle(page);
-	const { psd } = await round_trip(page, 8, 1);
-	const { effects } = psd.children[1];
+	const { psd } = await round_trip(page, 8, 2);
+	const effects = psd.children.find((layer) => layer.name == 'Styled').effects;
 	expect(effects.stroke[0].size.value).toBe(6);
-	expect(effects.dropShadow[0].distance.value).toBe(20);
-	expect(effects.dropShadow[0].size.value).toBe(10);
-	expect(await page.evaluate(() => {
-		var layer = window.__layer('Styled');
-		return { styles: layer.styles, shadow: layer.filters.map((filter) => [filter.name, filter.params.x, filter.params.y, filter.params.value]) };
-	})).toEqual({
-		styles: {
-			stroke: { size: 6, position: 'outside', color: '#204080', opacity: 80 },
-			outer_glow: { size: 20, spread: 10, color: '#ffff00', opacity: 70 },
-			color_overlay: { color: '#ff00ff', opacity: 50, composition: 'multiply' },
-		},
-		shadow: [['shadow', 12, 16, 5]],
-	});
+	expect(effects.bevel.style).toBe('emboss');
+	expect(effects.gradientOverlay[0].type).toBe('radial');
+	const shadow = psd.children.find((layer) => layer.name == 'Shadow').effects.dropShadow[0];
+	expect([shadow.distance.value, shadow.size.value]).toEqual([20, 10]);
+	expect(await page.evaluate(() => ['Styled', 'Shadow'].map((name) => {
+		var layer = window.__layer(name);
+		return { styles: layer.styles, filters: layer.filters };
+	}))).toEqual([
+		{ styles: styles, filters: [] },
+		{ styles: { drop_shadow: { color: '#000000', opacity: 100, angle: 127, distance: 20, spread: 0, size: 10 } }, filters: [] },
+	]);
 	await finish(page, report);
 });
 

@@ -24,6 +24,7 @@ uniform sampler2D image;
 uniform sampler2D lut;
 uniform sampler2D mask;
 uniform bool use_mask;
+uniform bool mask_color; //color is from mask image, not from lut
 uniform float opacity;
 uniform int mode;
 uniform int hsl_mode; //0 - none, 1 - change, 2 - colorize
@@ -149,6 +150,10 @@ void main() {
 	if (preserve_luminosity) {
 		color = set_luminosity(color, luminosity(old));
 	}
+	if (mask_color) {
+		vec4 image_color = texture2D(mask, uv);
+		color = image_color.a > 0.0 ? floor(min(image_color.rgb / image_color.a, 1.0) * 255.0 + 0.5) / 255.0 : old;
+	}
 	if (mode != 0) {
 		color = blend(old, color);
 	}
@@ -194,7 +199,7 @@ class Renderer {
 		gl.useProgram(program);
 
 		this.uniforms = {};
-		for (var name of ['image', 'lut', 'mask', 'use_mask', 'opacity', 'mode', 'hsl_mode', 'hsl', 'use_ranges', 'ranges',
+		for (var name of ['image', 'lut', 'mask', 'use_mask', 'mask_color', 'opacity', 'mode', 'hsl_mode', 'hsl', 'use_ranges', 'ranges',
 			'preserve_luminosity']) {
 			this.uniforms[name] = gl.getUniformLocation(program, name);
 		}
@@ -241,6 +246,7 @@ class Renderer {
 		gl.uniform1f(uniforms.opacity, options.opacity);
 		gl.uniform1i(uniforms.mode, Math.max(0, BLEND_MODES.indexOf(options.mode)));
 		gl.uniform1i(uniforms.use_mask, options.mask != null ? 1 : 0);
+		gl.uniform1i(uniforms.mask_color, options.mask_color ? 1 : 0);
 	}
 
 	/**
@@ -353,6 +359,26 @@ export function fill_color(ctx, color, options) {
 }
 
 /**
+ * Blends pixels that are already in canvas with image of same size, alpha of canvas does not change. Alpha of image is
+ * strength. Transform of context is ignored.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {HTMLCanvasElement} image
+ * @param {object} options opacity and mode, same as in adjust_canvas()
+ */
+export function blend_image(ctx, image, options) {
+	if (options.opacity <= 0) {
+		return;
+	}
+	identity = identity || get_identity();
+	run_program(ctx, identity, BLEND_MODES.includes(options.mode) ? options.mode : 'source-over', {
+		opacity: options.opacity,
+		mask: { canvas: image, x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height },
+		mask_color: true,
+	});
+}
+
+/**
  * changes canvas with compiled adjustment
  */
 function run_program(ctx, program, mode, options) {
@@ -364,7 +390,7 @@ function run_program(ctx, program, mode, options) {
 	var gl_renderer = get_renderer();
 	var tile = gl_renderer ? gl_renderer.max_size : TILE_SIZE;
 	if (gl_renderer) {
-		gl_renderer.set_program(program, { opacity: options.opacity, mode: mode, mask: mask });
+		gl_renderer.set_program(program, { opacity: options.opacity, mode: mode, mask: mask, mask_color: options.mask_color });
 	}
 
 	ctx.save();
@@ -397,6 +423,7 @@ function run_program(ctx, program, mode, options) {
 					opacity: options.opacity,
 					mode: mode,
 					mask: mask ? mask.canvas.getContext('2d').getImageData(left, top, width, height).data : null,
+					mask_color: options.mask_color,
 				});
 				ctx.putImageData(image_data, x, y);
 			}

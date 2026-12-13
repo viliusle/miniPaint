@@ -2,13 +2,63 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
-import { STYLE_TITLES, STROKE_POSITIONS, get_default_style } from './../../libs/layer-styles.js';
+import {
+	STYLE_TITLES, STROKE_POSITIONS, GLOW_SOURCES, BEVEL_STYLES, BEVEL_DIRECTIONS, GRADIENT_STYLES, get_default_style,
+	get_valid_styles,
+} from './../../libs/layer-styles.js';
 import { BLEND_MODES } from './../../libs/adjustments.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
+//titles of values in dialog
+const VALUE_TITLES = {
+	position: STROKE_POSITIONS.map((value) => [value, value[0].toUpperCase() + value.slice(1)]),
+	source: GLOW_SOURCES.map((value) => [value, value[0].toUpperCase() + value.slice(1)]),
+	direction: BEVEL_DIRECTIONS.map((value) => [value, value[0].toUpperCase() + value.slice(1)]),
+	bevel_style: [['inner', 'Inner Bevel'], ['outer', 'Outer Bevel'], ['emboss', 'Emboss'], ['pillow', 'Pillow Emboss']],
+	gradient_style: GRADIENT_STYLES.map((value) => [value, value[0].toUpperCase() + value.slice(1)]),
+};
+
 /**
- * Layer > Layer Style: stroke, outer glow and color overlay of layer or group, see libs/layer-styles.js. Pixels are not
- * changed. Dialog shows result on canvas while values are changed.
+ * dialog fields of each style: name, title, range or kind
+ */
+const FIELDS = {
+	drop_shadow: [
+		['color', 'Color:'], ['opacity', 'Opacity:', [0, 100]], ['angle', 'Angle:', [-180, 180]],
+		['distance', 'Distance:', [0, 100]], ['spread', 'Spread:', [0, 100]], ['size', 'Size:', [0, 100]],
+	],
+	inner_shadow: [
+		['color', 'Color:'], ['composition', 'Composition:'], ['opacity', 'Opacity:', [0, 100]],
+		['angle', 'Angle:', [-180, 180]], ['distance', 'Distance:', [0, 100]], ['choke', 'Choke:', [0, 100]],
+		['size', 'Size:', [0, 100]],
+	],
+	outer_glow: [['color', 'Color:'], ['size', 'Size:', [1, 200]], ['spread', 'Spread:', [0, 100]], ['opacity', 'Opacity:', [0, 100]]],
+	inner_glow: [
+		['color', 'Color:'], ['composition', 'Composition:'], ['opacity', 'Opacity:', [0, 100]], ['source', 'Source:'],
+		['choke', 'Choke:', [0, 100]], ['size', 'Size:', [1, 100]],
+	],
+	bevel: [
+		['style', 'Style:', 'bevel_style'], ['depth', 'Depth:', [1, 1000]], ['direction', 'Direction:'],
+		['size', 'Size:', [1, 100]], ['soften', 'Soften:', [0, 20]], ['angle', 'Angle:', [-180, 180]],
+		['altitude', 'Altitude:', [0, 90]],
+		['highlight_color', 'Highlight:'], ['highlight_composition', 'Highlight mode:'],
+		['highlight_opacity', 'Highlight opacity:', [0, 100]],
+		['shadow_color', 'Shadow:'], ['shadow_composition', 'Shadow mode:'], ['shadow_opacity', 'Shadow opacity:', [0, 100]],
+	],
+	stroke: [['size', 'Size:', [1, 100]], ['position', 'Position:'], ['color', 'Color:'], ['opacity', 'Opacity:', [0, 100]]],
+	color_overlay: [['color', 'Color:'], ['composition', 'Composition:'], ['opacity', 'Opacity:', [0, 100]]],
+	gradient_overlay: [
+		['color_1', 'Start color:'], ['color_2', 'End color:'], ['reverse', 'Reverse:'], ['style', 'Style:', 'gradient_style'],
+		['angle', 'Angle:', [-180, 180]], ['scale', 'Scale:', [10, 150]], ['composition', 'Composition:'],
+		['opacity', 'Opacity:', [0, 100]],
+	],
+};
+
+//copied styles, same for all documents
+var clipboard = null;
+
+/**
+ * Layer > Layer Style: shadows, glows, bevel, stroke and overlays of layer or group, see libs/layer-styles.js. Pixels
+ * are not changed. Dialog shows result on canvas while values are changed.
  */
 class Layer_style_class {
 
@@ -17,27 +67,88 @@ class Layer_style_class {
 		this.Base_layers = new Base_layers_class();
 	}
 
-	stroke() {
-		this.edit('stroke');
+	drop_shadow() {
+		this.edit('drop_shadow');
+	}
+
+	inner_shadow() {
+		this.edit('inner_shadow');
 	}
 
 	outer_glow() {
 		this.edit('outer_glow');
 	}
 
+	inner_glow() {
+		this.edit('inner_glow');
+	}
+
+	bevel() {
+		this.edit('bevel');
+	}
+
+	stroke() {
+		this.edit('stroke');
+	}
+
 	color_overlay() {
 		this.edit('color_overlay');
 	}
 
+	gradient_overlay() {
+		this.edit('gradient_overlay');
+	}
+
 	/**
-	 * removes all styles of active layer
+	 * copies styles of active layer
 	 */
-	clear() {
-		if (config.layer.styles == null) {
+	copy() {
+		var styles = get_valid_styles(config.layer ? config.layer.styles : null);
+		if (styles == null) {
 			alertify.error('Layer has no styles.');
 			return;
 		}
-		return this.save(config.layer.id, null, 'Clear Layer Style');
+		clipboard = styles;
+		alertify.success('Layer style copied.');
+	}
+
+	/**
+	 * replaces styles of selected layers with copied styles
+	 */
+	paste() {
+		if (clipboard == null) {
+			alertify.error('Copy layer style first.');
+			return;
+		}
+		var layers = this.get_target_layers();
+		if (layers.length == 0) {
+			alertify.error('Layer can not have styles.');
+			return;
+		}
+		return this.save_layers(layers.map((layer) => [layer.id, JSON.parse(JSON.stringify(clipboard))]), 'Paste Layer Style');
+	}
+
+	/**
+	 * removes all styles of selected layers
+	 */
+	clear() {
+		var layers = this.get_target_layers().filter((layer) => layer.styles != null);
+		if (layers.length == 0) {
+			alertify.error('Layer has no styles.');
+			return;
+		}
+		return this.save_layers(layers.map((layer) => [layer.id, null]), 'Clear Layer Style');
+	}
+
+	/**
+	 * returns selected layers that can have styles
+	 */
+	get_target_layers() {
+		var layers = this.Base_layers.get_selected_top_layers();
+		if (layers.length == 0 && config.layer != null) {
+			layers = [config.layer];
+		}
+		return layers.filter((layer) => this.Base_layers.can_have_styles(layer));
 	}
 
 	/**
@@ -58,10 +169,18 @@ class Layer_style_class {
 	 * @param {string} description
 	 */
 	save(layer_id, styles, description) {
+		return this.save_layers([[layer_id, styles]], description);
+	}
+
+	/**
+	 * @param {Array[]} changes [layer_id, styles] pairs
+	 * @param {string} description
+	 */
+	save_layers(changes, description) {
 		return app.State.do_action(
 			new app.Actions.Bundle_action('layer_style', description, [
 				new app.Actions.Refresh_layers_gui_action('undo'),
-				new app.Actions.Update_layer_action(layer_id, { styles: styles }),
+				...changes.map(([layer_id, styles]) => new app.Actions.Update_layer_action(layer_id, { styles: styles })),
 				new app.Actions.Refresh_layers_gui_action('do'),
 			])
 		);
@@ -93,10 +212,7 @@ class Layer_style_class {
 			//new object each time: it is used to detect changes
 			var style = {};
 			for (var name in values) {
-				style[name] = params[name] === undefined ? values[name] : params[name];
-			}
-			if (style.position != undefined) {
-				style.position = style.position.toLowerCase();
+				style[name] = params[name] === undefined ? values[name] : this.get_value(type, name, params[name]);
 			}
 			return Object.assign({}, original, { [type]: style });
 		};
@@ -141,6 +257,27 @@ class Layer_style_class {
 	}
 
 	/**
+	 * returns list of [value, title] for field that has fixed values, or null
+	 */
+	get_value_titles(type, field) {
+		var key = typeof field[2] == 'string' ? field[2] : field[0];
+		return VALUE_TITLES[key] || null;
+	}
+
+	/**
+	 * converts value of dialog to value of style
+	 */
+	get_value(type, name, value) {
+		var field = FIELDS[type].find((item) => item[0] == name);
+		var titles = field ? this.get_value_titles(type, field) : null;
+		if (titles != null) {
+			var found = titles.find((item) => item[1] == value);
+			return found ? found[0] : value;
+		}
+		return value;
+	}
+
+	/**
 	 * returns dialog parameters
 	 *
 	 * @param {string} type
@@ -148,35 +285,33 @@ class Layer_style_class {
 	 * @returns {object[]}
 	 */
 	get_params(type, values) {
-		var range = (name, title, min, max) => ({
-			name: name, title: title + ':', value: values[name], range: [Math.min(min, values[name]), Math.max(max, values[name])],
-			step: Number.isInteger(values[name]) ? 1 : 0.1, //resized with document
+		return FIELDS[type].map((field) => {
+			var [name, title, range] = field;
+			var value = values[name];
+			var result = { name: name, title: title, value: value };
+			var titles = this.get_value_titles(type, field);
+			if (titles != null) {
+				var found = titles.find((item) => item[0] == value);
+				result.value = found ? found[1] : titles[0][1];
+				result.values = titles.map((item) => item[1]);
+				if (titles.length > 3) {
+					result.type = 'select';
+				}
+			}
+			else if (/(^|_)composition$/.test(name)) {
+				result.values = BLEND_MODES;
+				result.type = 'select';
+			}
+			else if (/(^|_)color(_\d)?$/.test(name)) {
+				result.type = 'color';
+			}
+			else if (Array.isArray(range)) {
+				result.range = [Math.min(range[0], value), Math.max(range[1], value)];
+				//resized with document
+				result.step = Number.isInteger(value) ? 1 : 0.1;
+			}
+			return result;
 		});
-		var color = { name: 'color', title: 'Color:', value: values.color, type: 'color' };
-		var opacity = range('opacity', 'Opacity', 0, 100);
-
-		if (type == 'stroke') {
-			var titles = STROKE_POSITIONS.map((position) => position[0].toUpperCase() + position.slice(1));
-			return [
-				range('size', 'Size', 1, 100),
-				{ name: 'position', title: 'Position:', value: titles[STROKE_POSITIONS.indexOf(values.position)], values: titles },
-				color,
-				opacity,
-			];
-		}
-		if (type == 'outer_glow') {
-			return [
-				color,
-				range('size', 'Size', 1, 200),
-				range('spread', 'Spread', 0, 100),
-				opacity,
-			];
-		}
-		return [
-			color,
-			{ name: 'composition', title: 'Composition:', value: values.composition, values: BLEND_MODES, type: 'select' },
-			opacity,
-		];
 	}
 
 }

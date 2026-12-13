@@ -1,6 +1,9 @@
 import config from './../../../config.js';
 import Effects_common_class from '../abstract/css.js';
 
+/**
+ * Old shadow layer filter: not in menu (use Layer Style > Drop Shadow), kept for documents that have it.
+ */
 class Effects_shadow_class extends Effects_common_class {
 
 	constructor() {

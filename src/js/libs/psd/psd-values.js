@@ -339,35 +339,51 @@ function to_percent(value) {
 
 /**
  * @param {object|null} effects
- * @param {number|null} global_angle angle of light of document
+ * @param {{angle: number|null, altitude: number|null}} global_light angle of light of document
  * @param {function} warn
- * @returns {{styles: object|null, filters: object[]}} for layer, drop shadow is a filter
+ * @returns {{styles: object|null, filters: object[]}} for layer
  */
-export function effects_from_psd(effects, global_angle, warn) {
+export function effects_from_psd(effects, global_light, warn) {
 	var result = { styles: null, filters: [] };
 	if (effects == null || effects.disabled) {
 		return result;
 	}
-	//stroke, fill and shadow can be added many times
-	var get_enabled = (list, name) => {
+	//stroke, fill, gradient and shadows can be added many times
+	var get_enabled = (list) => {
 		list = [].concat(list || []).filter((effect) => effect.enabled);
 		if (list.length > 1) {
 			warn('several layer effects of the same type');
 		}
 		return list[0];
 	};
+	var get_angle = (effect) => effect.useGlobalLight && global_light.angle != null ? global_light.angle : (effect.angle || 0);
 	var styles = {};
 
-	var stroke = get_enabled(effects.stroke);
-	if (stroke) {
-		if ((stroke.fillType && stroke.fillType != 'color') || (stroke.blendMode && stroke.blendMode != 'normal')) {
-			warn('stroke settings');
+	var shadow = get_enabled(effects.dropShadow);
+	if (shadow) {
+		//it is drawn in normal mode, multiply is the same for black
+		if (shadow.blendMode && !['normal', 'multiply'].includes(shadow.blendMode)) {
+			warn('drop shadow settings');
 		}
-		styles.stroke = {
-			size: get_size(stroke.size),
-			position: stroke.position || 'outside',
-			color: color_from_psd(stroke.color),
-			opacity: to_percent(stroke.opacity),
+		styles.drop_shadow = {
+			color: color_from_psd(shadow.color),
+			opacity: to_percent(shadow.opacity),
+			angle: round(get_angle(shadow)),
+			distance: get_size(shadow.distance),
+			spread: get_size(shadow.choke),
+			size: get_size(shadow.size),
+		};
+	}
+	var inner_shadow = get_enabled(effects.innerShadow);
+	if (inner_shadow) {
+		styles.inner_shadow = {
+			color: color_from_psd(inner_shadow.color),
+			composition: composition_from_psd(inner_shadow.blendMode, warn),
+			opacity: to_percent(inner_shadow.opacity),
+			angle: round(get_angle(inner_shadow)),
+			distance: get_size(inner_shadow.distance),
+			choke: get_size(inner_shadow.choke),
+			size: get_size(inner_shadow.size),
 		};
 	}
 	var glow = get_enabled(effects.outerGlow);
@@ -383,6 +399,55 @@ export function effects_from_psd(effects, global_angle, warn) {
 			opacity: to_percent(glow.opacity),
 		};
 	}
+	var inner_glow = get_enabled(effects.innerGlow);
+	if (inner_glow) {
+		if (inner_glow.gradient) {
+			warn('inner glow settings');
+		}
+		styles.inner_glow = {
+			color: color_from_psd(inner_glow.color),
+			composition: composition_from_psd(inner_glow.blendMode, warn),
+			opacity: to_percent(inner_glow.opacity),
+			source: inner_glow.source == 'center' ? 'center' : 'edge',
+			choke: get_size(inner_glow.choke),
+			size: get_size(inner_glow.size),
+		};
+	}
+	var bevel = get_enabled(effects.bevel);
+	if (bevel) {
+		var bevel_style = { 'inner bevel': 'inner', 'outer bevel': 'outer', 'emboss': 'emboss', 'pillow emboss': 'pillow' }[bevel.style || 'inner bevel'];
+		if (bevel_style == null || (bevel.technique && bevel.technique != 'smooth') || bevel.useTexture) {
+			warn('bevel and emboss settings');
+		}
+		styles.bevel = {
+			style: bevel_style || 'inner',
+			depth: Math.round((bevel.strength == null ? 1 : bevel.strength) * 100),
+			direction: bevel.direction == 'down' ? 'down' : 'up',
+			size: get_size(bevel.size),
+			soften: get_size(bevel.soften),
+			angle: round(get_angle(bevel)),
+			altitude: round(bevel.useGlobalLight && global_light.altitude != null ? global_light.altitude
+				: (bevel.altitude == null ? 30 : bevel.altitude)),
+			highlight_color: color_from_psd(bevel.highlightColor),
+			highlight_composition: composition_from_psd(bevel.highlightBlendMode || 'screen', warn),
+			highlight_opacity: to_percent(bevel.highlightOpacity),
+			shadow_color: color_from_psd(bevel.shadowColor),
+			shadow_composition: composition_from_psd(bevel.shadowBlendMode || 'multiply', warn),
+			shadow_opacity: to_percent(bevel.shadowOpacity),
+		};
+	}
+	var stroke = get_enabled(effects.stroke);
+	if (stroke) {
+		if ((stroke.fillType && stroke.fillType != 'color') || (stroke.blendMode && stroke.blendMode != 'normal')) {
+			warn('stroke settings');
+		}
+		styles.stroke = {
+			size: get_size(stroke.size),
+			position: stroke.position || 'outside',
+			color: color_from_psd(stroke.color),
+			opacity: to_percent(stroke.opacity),
+		};
+	}
 	var overlay = get_enabled(effects.solidFill);
 	if (overlay) {
 		styles.color_overlay = {
@@ -391,31 +456,32 @@ export function effects_from_psd(effects, global_angle, warn) {
 			composition: composition_from_psd(overlay.blendMode, warn),
 		};
 	}
+	var gradient_overlay = get_enabled(effects.gradientOverlay);
+	if (gradient_overlay) {
+		var gradient = gradient_overlay.gradient || {};
+		var stops = (gradient.colorStops || []).slice().sort((a, b) => a.location - b.location);
+		if (gradient.type != 'solid' || stops.length != 2 || stops.some((stop) => stop.midpoint != null && Math.abs(stop.midpoint - 0.5) > 0.01)
+			|| (gradient.opacityStops || []).some((stop) => stop.opacity < 1)
+			|| gradient_overlay.align === false
+			|| (gradient_overlay.offset && (gradient_overlay.offset.x || gradient_overlay.offset.y))) {
+			warn('gradient overlay settings');
+		}
+		styles.gradient_overlay = {
+			color_1: color_from_psd(stops.length > 0 ? stops[0].color : { r: 0, g: 0, b: 0 }),
+			color_2: color_from_psd(stops.length > 0 ? stops[stops.length - 1].color : { r: 255, g: 255, b: 255 }),
+			reverse: gradient_overlay.reverse === true,
+			composition: composition_from_psd(gradient_overlay.blendMode, warn),
+			opacity: to_percent(gradient_overlay.opacity),
+			style: gradient_overlay.type || 'linear',
+			angle: round(gradient_overlay.angle == null ? 90 : gradient_overlay.angle),
+			scale: Math.round((gradient_overlay.scale == null ? 1 : gradient_overlay.scale) * 100),
+		};
+	}
 	if (Object.keys(styles).length > 0) {
 		result.styles = styles;
 	}
 
-	var shadow = get_enabled(effects.dropShadow);
-	if (shadow) {
-		var angle = shadow.useGlobalLight && global_angle != null ? global_angle : (shadow.angle || 0);
-		var distance = get_size(shadow.distance);
-		var spread = get_size(shadow.choke); //percent
-		if (spread > 0 || (shadow.blendMode && !['normal', 'multiply'].includes(shadow.blendMode))) {
-			warn('drop shadow settings');
-		}
-		result.filters.push({
-			id: Math.floor(Math.random() * 999999999) + 1,
-			name: 'shadow',
-			params: {
-				x: Math.round(-Math.cos(angle * Math.PI / 180) * distance),
-				y: Math.round(Math.sin(angle * Math.PI / 180) * distance),
-				value: Math.round(get_size(shadow.size) * (1 - spread / 100) / 2), //standard deviation
-				color: color_from_psd(shadow.color, shadow.opacity),
-			},
-		});
-	}
-
-	for (var name of ['innerShadow', 'innerGlow', 'bevel', 'satin', 'gradientOverlay', 'patternOverlay']) {
+	for (var name of ['satin', 'patternOverlay']) {
 		if ([].concat(effects[name] || []).some((effect) => effect.enabled)) {
 			warn('some layer effects');
 		}
@@ -424,7 +490,7 @@ export function effects_from_psd(effects, global_angle, warn) {
 }
 
 /**
- * @param {object|null} styles layer.styles
+ * @param {object|null} styles layer.styles, valid values
  * @param {object[]} shadows layer filters "shadow"
  * @returns {object|undefined}
  */
@@ -432,6 +498,7 @@ export function effects_to_psd(styles, shadows) {
 	var effects = {};
 	styles = styles || {};
 	var get_defaults = (blend_mode) => ({ enabled: true, present: true, showInDialog: true, blendMode: blend_mode });
+	var get_mode = (composition) => composition_to_psd(composition, () => {});
 
 	if (styles.stroke) {
 		effects.stroke = [Object.assign(get_defaults('normal'), {
@@ -456,29 +523,109 @@ export function effects_to_psd(styles, shadows) {
 			jitter: 0,
 		});
 	}
-	if (styles.color_overlay) {
-		effects.solidFill = [Object.assign(
-			get_defaults(composition_to_psd(styles.color_overlay.composition, () => {})), {
-				color: color_to_psd(styles.color_overlay.color),
-				opacity: styles.color_overlay.opacity / 100,
-			})];
-	}
-	if (shadows.length > 0) {
-		effects.dropShadow = shadows.map(({ params }) => {
-			var x = Number(params.x) || 0;
-			var y = Number(params.y) || 0;
-			return Object.assign(get_defaults('normal'), {
-				size: pixels((Number(params.value) || 0) * 2),
-				distance: pixels(Math.round(Math.hypot(x, y))),
-				angle: Math.round(Math.atan2(y, -x) * 180 / Math.PI),
-				useGlobalLight: false,
-				color: color_to_psd(params.color),
-				opacity: parse_color(params.color).alpha,
-				choke: pixels(0),
-				antialiased: false,
-				layerConceals: true,
-			});
+	if (styles.inner_glow) {
+		effects.innerGlow = Object.assign(get_defaults(get_mode(styles.inner_glow.composition)), {
+			size: pixels(styles.inner_glow.size),
+			choke: pixels(styles.inner_glow.choke),
+			color: color_to_psd(styles.inner_glow.color),
+			opacity: styles.inner_glow.opacity / 100,
+			technique: 'softer',
+			source: styles.inner_glow.source,
+			antialiased: false,
+			noise: 0,
+			range: 50,
+			jitter: 0,
 		});
+	}
+	if (styles.color_overlay) {
+		effects.solidFill = [Object.assign(get_defaults(get_mode(styles.color_overlay.composition)), {
+			color: color_to_psd(styles.color_overlay.color),
+			opacity: styles.color_overlay.opacity / 100,
+		})];
+	}
+	if (styles.gradient_overlay) {
+		var gradient = styles.gradient_overlay;
+		effects.gradientOverlay = [Object.assign(get_defaults(get_mode(gradient.composition)), {
+			opacity: gradient.opacity / 100,
+			align: true,
+			scale: gradient.scale / 100,
+			reverse: gradient.reverse,
+			dither: false,
+			type: gradient.style,
+			angle: gradient.angle,
+			offset: { x: 0, y: 0 },
+			gradient: {
+				name: 'Custom',
+				type: 'solid',
+				smoothness: 1,
+				colorStops: [
+					{ color: color_to_psd(gradient.color_1), location: 0, midpoint: 0.5 },
+					{ color: color_to_psd(gradient.color_2), location: 1, midpoint: 0.5 },
+				],
+				opacityStops: [{ opacity: 1, location: 0, midpoint: 0.5 }, { opacity: 1, location: 1, midpoint: 0.5 }],
+			},
+		})];
+	}
+	if (styles.bevel) {
+		var bevel = styles.bevel;
+		effects.bevel = Object.assign(get_defaults('normal'), {
+			style: { inner: 'inner bevel', outer: 'outer bevel', emboss: 'emboss', pillow: 'pillow emboss' }[bevel.style],
+			technique: 'smooth',
+			strength: bevel.depth / 100,
+			direction: bevel.direction,
+			size: pixels(bevel.size),
+			soften: pixels(bevel.soften),
+			angle: Math.round(bevel.angle),
+			altitude: Math.round(bevel.altitude),
+			useGlobalLight: false,
+			highlightColor: color_to_psd(bevel.highlight_color),
+			highlightBlendMode: get_mode(bevel.highlight_composition),
+			highlightOpacity: bevel.highlight_opacity / 100,
+			shadowColor: color_to_psd(bevel.shadow_color),
+			shadowBlendMode: get_mode(bevel.shadow_composition),
+			shadowOpacity: bevel.shadow_opacity / 100,
+			useTexture: false,
+			useShape: false,
+			antialiasGloss: false,
+			antialiased: false,
+		});
+		delete effects.bevel.blendMode;
+	}
+	var get_shadow = (style, blend_mode) => Object.assign(get_defaults(blend_mode), {
+		size: pixels(style.size),
+		distance: pixels(style.distance),
+		angle: Math.round(style.angle),
+		useGlobalLight: false,
+		color: color_to_psd(style.color),
+		opacity: style.opacity / 100,
+		choke: pixels(style.choke == null ? style.spread : style.choke),
+		antialiased: false,
+	});
+	if (styles.inner_shadow) {
+		effects.innerShadow = [get_shadow(styles.inner_shadow, get_mode(styles.inner_shadow.composition))];
+	}
+	var drop_shadows = [];
+	if (styles.drop_shadow) {
+		drop_shadows.push(Object.assign(get_shadow(styles.drop_shadow, 'normal'), { layerConceals: true }));
+	}
+	//old layer filter
+	for (var { params } of shadows) {
+		var x = Number(params.x) || 0;
+		var y = Number(params.y) || 0;
+		drop_shadows.push(Object.assign(get_defaults('normal'), {
+			size: pixels((Number(params.value) || 0) * 2),
+			distance: pixels(Math.round(Math.hypot(x, y))),
+			angle: Math.round(Math.atan2(y, -x) * 180 / Math.PI),
+			useGlobalLight: false,
+			color: color_to_psd(params.color),
+			opacity: parse_color(params.color).alpha,
+			choke: pixels(0),
+			antialiased: false,
+			layerConceals: false,
+		}));
+	}
+	if (drop_shadows.length > 0) {
+		effects.dropShadow = drop_shadows;
 	}
 	return Object.keys(effects).length > 0 ? effects : undefined;
 }

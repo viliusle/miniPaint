@@ -22,7 +22,6 @@ const PIXEL_TARGETS = [
 //effects that change only edges or transparent pixels: selection over edge of top layer circle
 const EDGE_RECT = { x: 170, y: 85, width: 50, height: 50 };
 const TARGET_RECTS = {
-	'effects/common/shadow.shadow': EDGE_RECT,
 	'tools/restore_alpha.restore_alpha': EDGE_RECT,
 	'tools/content_fill.content_fill': EDGE_RECT,
 	'effects/vignette.vignette': { x: 100, y: 140, width: 80, height: 30 }, //darkens far from layer center

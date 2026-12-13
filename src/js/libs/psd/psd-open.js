@@ -148,7 +148,8 @@ class Psd_converter_class {
 			}
 			composition = 'source-atop';
 		}
-		var effects = effects_from_psd(psd_layer.adjustment ? null : psd_layer.effects, this.psd.global_angle, this.warn);
+		var effects = effects_from_psd(psd_layer.adjustment ? null : psd_layer.effects,
+			{ angle: this.psd.global_angle, altitude: this.psd.global_altitude }, this.warn);
 		if (psd_layer.has_blend_ranges) {
 			this.warn('"Blend If" settings');
 		}

@@ -7,7 +7,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import { create_canvas, get_source_size } from './../layer-image.js';
 import { mask_to_gray } from './../layer-mask.js';
-import { normalize_styles } from './../layer-styles.js';
+import { get_valid_styles } from './../layer-styles.js';
 import { Psd_writer_class } from './psd-file.js';
 import { text_to_psd } from './psd-text.js';
 import { get_layer_area, add_document_area, create_area_context, render_layer } from './psd-pixels.js';
@@ -61,7 +61,7 @@ class Psd_builder_class {
 			return result;
 		}
 
-		result.effects = effects_to_psd(app.Layers.can_have_styles(layer) ? get_styles(layer) : null, shadows);
+		result.effects = effects_to_psd(app.Layers.can_have_styles(layer) ? get_valid_styles(layer.styles) : null, shadows);
 		if (filters.length > 0) {
 			this.warn('layer filters (saved as pixels)');
 		}
@@ -195,17 +195,6 @@ class Psd_builder_class {
  */
 function is_saved(layer) {
 	return !(layer.params && layer.params.quick_mask) && layer._mask_target_id == null;
-}
-
-/**
- * @returns {object|null} styles with valid values. Colors are again strings.
- */
-function get_styles(layer) {
-	var styles = normalize_styles(layer.styles);
-	for (var type in styles) {
-		styles[type].color = '#' + styles[type].color.map((value) => value.toString(16).padStart(2, '0')).join('');
-	}
-	return styles;
 }
 
 function get_document_area(margin) {

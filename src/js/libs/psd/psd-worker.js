@@ -53,7 +53,7 @@ function read(buffer) {
 		skipThumbnail: true,
 		skipCompositeImageData: true, //ignored if there are no layers
 		skipLinkedFilesData: true,
-		imageResourcesWhitelist: ['gridAndGuidesInformation', 'globalAngle'],
+		imageResourcesWhitelist: ['gridAndGuidesInformation', 'globalAngle', 'globalAltitude'],
 	};
 	var psd = readPsd(buffer, options);
 	check_size(psd.width, psd.height, false);
@@ -93,6 +93,7 @@ function read(buffer) {
 			children: is_flat ? [] : psd.children.map(copy_layer),
 			guides: (resources.gridAndGuidesInformation && resources.gridAndGuidesInformation.guides) || [],
 			global_angle: resources.globalAngle,
+			global_altitude: resources.globalAltitude,
 			//only 8 bit RGB can be saved
 			is_rgb8: (psd.bitsPerChannel || 8) == 8 && (psd.colorMode == null || psd.colorMode == 3),
 		},
