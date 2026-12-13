@@ -148,7 +148,10 @@ class Dialog_class {
 	 * @returns {undefined}
 	 */
 	hide(success) {
-		window.POP = this.previousPOP;
+		//restore only if still current: on_finish can open another dialog before this one is hidden
+		if (window.POP === this) {
+			window.POP = this.previousPOP;
+		}
 		var params = this.get_params();
 
 		if (success === false && this.oncancel) {
