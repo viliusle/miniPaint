@@ -48,6 +48,13 @@ module.exports = [
 		},
 	},
 	{
+		files: ['tools/**/*.mjs'],
+		languageOptions: {
+			sourceType: 'module',
+			globals: globals.node,
+		},
+	},
+	{
 		//node scripts; tests also have code that runs in the page
 		files: ['*.js', 'tests/**/*.js'],
 		languageOptions: {

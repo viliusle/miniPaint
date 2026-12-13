@@ -16,7 +16,9 @@
     "build": "webpack --mode production",
     "lint": "eslint .",
     "test": "playwright test",
-    "bench": "playwright test --config playwright.bench.config.js"
+    "bench": "playwright test --config playwright.bench.config.js",
+    "i18n:extract": "node --no-warnings tools/i18n/i18n.mjs extract",
+    "i18n:status": "node --no-warnings tools/i18n/i18n.mjs status"
   },
   "repository": {
     "type": "git",
