@@ -89,7 +89,7 @@ class Clone_class extends Base_stamp_brush_class {
 			return false;
 		}
 
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 		var source_layer = layer;
 		var image = app.Layers.get_pixel_source(layer);
 		if (input.params.source_layer.value == 'Previous') {

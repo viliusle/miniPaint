@@ -46,7 +46,8 @@ class Image_adjust_class {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
-		var layer = config.layer;
+		var target = config.layer;
+		var layer = this.Base_layers.get_pixel_layer(target);
 		//pixels, or gray view of layer mask
 		var source = this.Base_layers.get_pixel_source(layer);
 		var canvas = document.createElement('canvas');
@@ -65,7 +66,7 @@ class Image_adjust_class {
 			adjust_canvas(ctx, data, { opacity: 1, mode: 'source-over' });
 			data = null;
 		};
-		var is_valid = () => this.Base_layers.get_layer(layer.id) === layer
+		var is_valid = () => this.Base_layers.get_layer(layer.id) === target
 			&& this.Base_layers.get_pixel_source(layer) === source;
 		var restore = () => {
 			data = null;

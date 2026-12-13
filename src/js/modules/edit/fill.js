@@ -13,7 +13,7 @@ class Edit_fill_class {
 	}
 
 	fill() {
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 		var is_empty = layer.type === null;
 
 		if (!is_empty && !app.Layers.has_pixels(layer)) {

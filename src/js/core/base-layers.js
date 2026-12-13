@@ -51,7 +51,10 @@ var instance = null;
  * - styles (object) - stroke, outer glow, color overlay, immutable, see libs/layer-styles.js
  * - _transform_preview (object) - {canvas, x, y, width, height} shown on screen instead of layer (mask of adjustment layer)
  *   while it is transformed, see tools/transform.js
- * - mask (canvas), mask_enabled (bool) - layer mask of image or adjustment layer, see libs/layer-mask.js
+ * - mask (canvas), mask_enabled (bool) - layer mask, see libs/layer-mask.js. Any layer type can have it.
+ * - mask_x, mask_y (number) - position of mask of layer other than image or adjustment layer (text, vector, group):
+ *   its mask has document pixel size, top left corner at layer.x + mask_x, layer.y + mask_y (group: mask_x, mask_y),
+ *   so mask moves with layer. Outside of it layer is hidden. See get_mask_frame(), get_pixel_layer().
  *
  * Layer of type "adjustment" has no pixels, it changes colors of layers below it, see libs/adjustments.js.
  * Its x, y, width, height are only position of its mask, null without mask (then it affects whole document).
@@ -507,7 +510,7 @@ class Base_layers_class {
 			const result = [];
 			list.forEach((layer, index) => {
 				const inside = children.get(layer.id);
-				if (!is_group(layer) || !this.is_pass_through(layer) || layer.opacity != 100
+				if (!is_group(layer) || !this.is_pass_through(layer) || layer.opacity != 100 || this.has_active_mask(layer)
 					|| list[index - 1]?.composition === "source-atop"
 					|| inside[inside.length - 1]?.composition === "source-atop") {
 					result.push(layer);
@@ -838,7 +841,10 @@ class Base_layers_class {
 	 */
 	render_group_object(ctx, group, render_layers) {
 		if (this.has_styles(group)) {
-			this.render_styled(ctx, group, (styled_ctx) => this.render_group_layers(styled_ctx, group, render_layers));
+			this.render_styled(ctx, group, (styled_ctx) => {
+				this.render_group_layers(styled_ctx, group, render_layers);
+				this.apply_screen_mask(styled_ctx, group);
+			});
 			return;
 		}
 		var canvas = this.get_temp_canvas("group", ctx.canvas.width, ctx.canvas.height);
@@ -847,6 +853,7 @@ class Base_layers_class {
 		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
 		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
 		this.render_group_layers(temp_ctx, group, render_layers);
+		this.apply_screen_mask(temp_ctx, group);
 
 		this.pre_render_object(ctx, group);
 		ctx.save();
@@ -872,8 +879,9 @@ class Base_layers_class {
 		var height = ctx.canvas.height;
 		//whole numbers, so both parts of opaque pixel always add up to opaque
 		var alpha = Math.round(group.opacity * 2.55);
+		var has_mask = this.has_active_mask(group);
 		var before = null;
-		if (alpha < 255) {
+		if (alpha < 255 || has_mask) {
 			before = this.get_temp_canvas("group", width, height);
 			before.getContext("2d").drawImage(ctx.canvas, 0, 0);
 		}
@@ -883,7 +891,25 @@ class Base_layers_class {
 		ctx.globalCompositeOperation = "source-over";
 		ctx.filter = "none";
 		this.render_group_layers(ctx, group, render_layers);
-		if (before != null) {
+		if (has_mask) {
+			//result = new pixels * mask * opacity + pixels before * (1 - mask * opacity)
+			var weight = this.get_temp_canvas("group_weight", width, height);
+			var weight_ctx = weight.getContext("2d");
+			var mask = this.get_screen_mask(ctx, group, this.get_mask_preview(group));
+			if (mask != null) {
+				weight_ctx.globalAlpha = alpha / 255;
+				weight_ctx.drawImage(mask.canvas, 0, 0, mask.width, mask.height, mask.x, mask.y, mask.width, mask.height);
+			}
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.globalCompositeOperation = "destination-in";
+			ctx.drawImage(weight, 0, 0);
+			var before_ctx = before.getContext("2d");
+			before_ctx.globalCompositeOperation = "destination-out";
+			before_ctx.drawImage(weight, 0, 0);
+			ctx.globalCompositeOperation = "lighter";
+			ctx.drawImage(before, 0, 0);
+		}
+		else if (before != null) {
 			ctx.setTransform(1, 0, 0, 1, 0, 0);
 			ctx.globalCompositeOperation = "destination-in";
 			ctx.globalAlpha = alpha / 255;
@@ -1142,10 +1168,11 @@ class Base_layers_class {
 			//rendered with its layers
 			return [
 				layer.id, layer.type, layer.visible, layer.opacity, layer.composition, JSON.stringify(layer.filters),
-				JSON.stringify(layer.styles),
+				JSON.stringify(layer.styles), this.get_object_id(layer.mask), layer.mask_enabled, layer.mask_x, layer.mask_y,
+				this.get_object_id(layer._mask_draft), this.get_object_id(layer.link_canvas),
 				...this.get_group_layers(layer).map((item) => is_group(item) ? [
 					item.id, item.visible, item.opacity, item.composition, item.parent_id, item.order, JSON.stringify(item.filters),
-					JSON.stringify(item.styles),
+					JSON.stringify(item.styles), this.get_object_id(item.mask), item.mask_enabled, item.mask_x, item.mask_y,
 				].join(",") : item.parent_id + "," + this.get_layer_signature(item)),
 			].join("|");
 		}
@@ -1165,7 +1192,7 @@ class Base_layers_class {
 			this.get_object_id(link), link && link.complete === false ? 'loading' : '',
 			this.get_object_id(layer.link_canvas), this.get_object_id(layer.data), layer._needs_update_data,
 			this.get_object_id(layer.mask), layer.mask_enabled, this.get_object_id(layer._mask_draft),
-			this.get_object_id(layer._transform_preview),
+			layer.mask_x, layer.mask_y, this.get_object_id(layer._transform_preview),
 			params, filters, JSON.stringify(layer.styles),
 		].join('|');
 	}
@@ -1468,7 +1495,12 @@ class Base_layers_class {
 			return false;
 		}
 		if (is_group(layer)) {
-			return this.get_group_layers(layer).every((item) => is_group(item) || this.is_content_stable(item));
+			if (layer._mask_draft != null || layer.link_canvas != null) {
+				//mask is being painted
+				return false;
+			}
+			return this.get_group_layers(layer).every((item) => is_group(item)
+				? item._mask_draft == null && item.link_canvas == null : this.is_content_stable(item));
 		}
 		if (layer.link_canvas != null || layer._mask_draft != null || layer._transform_preview != null) {
 			return false;
@@ -1483,6 +1515,18 @@ class Base_layers_class {
 	 * draws content of layer (not group or adjustment layer), without its filters and styles
 	 */
 	draw_object(ctx, object, is_preview) {
+		if (object.type != "image" && this.has_active_mask(object)) {
+			//vector or text layer through its mask
+			this.render_masked(ctx, object, (masked_ctx) => this.draw_object_content(masked_ctx, object, is_preview));
+			return;
+		}
+		this.draw_object_content(ctx, object, is_preview);
+	}
+
+	/**
+	 * draw_object() without mask of vector layer
+	 */
+	draw_object_content(ctx, object, is_preview) {
 		var transform_preview = this.get_transform_preview(object);
 		if (transform_preview != null) {
 			//free transform is not applied yet, also for vector layers
@@ -1797,7 +1841,153 @@ class Base_layers_class {
 	 * true if layer of this type can have mask
 	 */
 	can_have_mask(layer) {
-		return layer != null && (layer.type == 'image' || layer.type == 'adjustment');
+		return layer != null && layer.type != null;
+	}
+
+	/**
+	 * true if layer mask has own position, not layer pixels: layers other than image and adjustment layer
+	 * (text, vector, group), see get_mask_frame()
+	 */
+	has_mask_frame(layer) {
+		return this.can_have_mask(layer) && layer.type != 'image' && layer.type != 'adjustment';
+	}
+
+	/**
+	 * returns position of mask pixels in document for layer with has_mask_frame(): mask has document pixel size, it
+	 * moves with layer
+	 *
+	 * @param {object} layer
+	 * @param {HTMLCanvasElement} [mask] default layer.mask
+	 * @returns {{x: number, y: number, width: int, height: int, width_original: int, height_original: int, rotate: int}}
+	 */
+	get_mask_frame(layer, mask) {
+		mask = mask || layer.mask;
+		var base = this.get_mask_frame_origin(layer);
+		return {
+			x: base.x + (layer.mask_x || 0),
+			y: base.y + (layer.mask_y || 0),
+			width: mask.width,
+			height: mask.height,
+			width_original: mask.width,
+			height_original: mask.height,
+			rotate: 0,
+		};
+	}
+
+	/**
+	 * returns point that mask position (mask_x, mask_y) is relative to: layer position, 0 for group
+	 */
+	get_mask_frame_origin(layer) {
+		if (is_group(layer)) {
+			return { x: 0, y: 0 };
+		}
+		return { x: Number(layer.x) || 0, y: Number(layer.y) || 0 };
+	}
+
+	/**
+	 * Returns settings that convert mask with own position (see get_mask_frame()) to mask of image layer that will have
+	 * given position, rotate 0: mask stays at its place in document. Empty object if layer has no such mask.
+	 *
+	 * @param {object} layer
+	 * @param {{x: number, y: number, width: int, height: int}} rect new position and size of layer pixels
+	 * @returns {object}
+	 */
+	get_mask_frame_to_pixels_settings(layer, rect) {
+		if (!this.has_mask_frame(layer) || layer.mask == null) {
+			return {};
+		}
+		var frame = this.get_mask_frame(layer);
+		var mask = document.createElement('canvas');
+		mask.width = Math.max(1, rect.width);
+		mask.height = Math.max(1, rect.height);
+		mask.getContext('2d').drawImage(layer.mask, frame.x - rect.x, frame.y - rect.y);
+		return { mask: mask, mask_x: null, mask_y: null };
+	}
+
+	/**
+	 * Returns action that moves and scales mask with own position (see get_mask_frame()) together with document change,
+	 * e.g. resize of image. null if layer has no such mask.
+	 *
+	 * @param {object} layer
+	 * @param {DOMMatrix} matrix old document coordinates to new ones
+	 * @param {object} [changes] new values of layer x, y, if they change in same step
+	 * @returns {Update_layer_action|null}
+	 */
+	get_mask_frame_transform_action(layer, matrix, changes) {
+		if (!this.has_mask_frame(layer) || layer.mask == null) {
+			return null;
+		}
+		var frame = this.get_mask_frame(layer);
+		var pixels_matrix = DOMMatrix.fromMatrix(matrix).translateSelf(frame.x, frame.y);
+		var points = [[0, 0], [frame.width, 0], [0, frame.height], [frame.width, frame.height]]
+			.map(([x, y]) => pixels_matrix.transformPoint(new DOMPoint(x, y)));
+		var left = Math.floor(Math.min(...points.map((point) => point.x)));
+		var top = Math.floor(Math.min(...points.map((point) => point.y)));
+		var right = Math.ceil(Math.max(...points.map((point) => point.x)));
+		var bottom = Math.ceil(Math.max(...points.map((point) => point.y)));
+		var mask = document.createElement('canvas');
+		mask.width = Math.max(1, right - left);
+		mask.height = Math.max(1, bottom - top);
+		var ctx = mask.getContext('2d');
+		var mask_matrix = new DOMMatrix().translateSelf(-left, -top).multiplySelf(pixels_matrix);
+		ctx.imageSmoothingEnabled = !this.Selection.is_integer_translation(mask_matrix);
+		ctx.setTransform(mask_matrix);
+		ctx.drawImage(layer.mask, 0, 0);
+		var origin = this.get_mask_frame_origin(Object.assign({}, layer, changes));
+		return new app.Actions.Update_layer_action(layer.id, {
+			mask: mask,
+			mask_x: left - origin.x,
+			mask_y: top - origin.y,
+		});
+	}
+
+	/**
+	 * Returns action that moves mask with own position of group (see get_mask_frame()), e.g. when its layers are moved.
+	 * null if group has no mask.
+	 *
+	 * @param {object} layer
+	 * @param {number} dx
+	 * @param {number} dy
+	 * @returns {Update_layer_action|null}
+	 */
+	get_group_mask_move_action(layer, dx, dy) {
+		if (!is_group(layer) || layer.mask == null || (dx == 0 && dy == 0)) {
+			return null;
+		}
+		return new app.Actions.Update_layer_action(layer.id, {
+			mask_x: (layer.mask_x || 0) + dx,
+			mask_y: (layer.mask_y || 0) + dy,
+		});
+	}
+
+	/**
+	 * Returns layer as tools and effects see its pixels: same layer for image and adjustment layer. Layer with own
+	 * mask position (text, vector, group, see has_mask_frame()) whose pixels are only its mask: object that reads and
+	 * writes this layer, but its x, y, width, height, width_original, height_original and rotate describe mask
+	 * pixels. Use it where layer geometry is used together with get_pixel_source().
+	 *
+	 * @param {object} [layer] active layer by default
+	 * @returns {object}
+	 */
+	get_pixel_layer(layer) {
+		layer = layer === undefined ? config.layer : layer;
+		if (layer == null || layer._pixel_frame === true || !this.has_mask_frame(layer) || layer.mask == null
+			|| typeof layer.mask == 'string') {
+			return layer;
+		}
+		var frame = this.get_mask_frame(layer);
+		frame._pixel_frame = true;
+		frame._transform_preview = null;
+		var in_frame = (key) => Object.prototype.hasOwnProperty.call(frame, key);
+		//other properties are read and written on layer itself
+		return new Proxy(layer, {
+			get: (target, key) => in_frame(key) ? frame[key] : target[key],
+			has: (target, key) => in_frame(key) || key in target,
+			ownKeys: (target) => [...new Set([...Reflect.ownKeys(target), ...Object.keys(frame)])],
+			getOwnPropertyDescriptor: (target, key) => in_frame(key)
+				? { value: frame[key], writable: true, enumerable: true, configurable: true }
+				: Reflect.getOwnPropertyDescriptor(target, key),
+		});
 	}
 
 	/**
@@ -1889,7 +2079,8 @@ class Base_layers_class {
 	 * @returns {Update_layer_image_action|null}
 	 */
 	get_mask_transform_action(layer, width, height, draw) {
-		if (!this.can_have_mask(layer) || layer.mask == null) {
+		if (!this.can_have_mask(layer) || layer.mask == null || this.has_mask_frame(layer)) {
+			//mask with own position: see get_mask_frame_transform_actions()
 			return null;
 		}
 		var mask = transform_mask(layer.mask, width, height, draw);
@@ -2003,6 +2194,7 @@ class Base_layers_class {
 	 */
 	get_screen_mask(ctx, layer, preview) {
 		var matrix = ctx.getTransform();
+		layer = this.get_pixel_layer(layer);
 		var transform_preview = this.get_transform_preview(layer);
 		if (transform_preview != null) {
 			//mask of adjustment layer, free transform is not applied yet
@@ -2071,6 +2263,74 @@ class Base_layers_class {
 		a_ctx.putImageData(image_data, 0, 0);
 		result.canvas = a;
 		return result;
+	}
+
+	/**
+	 * Draws layer with own mask position (see has_mask_frame()) through its mask: content is drawn on temporary
+	 * canvas of visible mask area, in resolution of ctx canvas.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates, with opacity, composition and filter of layer
+	 * @param {object} layer
+	 * @param {function} draw function(ctx) draws layer content, without mask
+	 */
+	render_masked(ctx, layer, draw) {
+		var mask = this.get_screen_mask(ctx, layer, this.get_mask_preview(layer));
+		if (mask == null) {
+			return;
+		}
+		var canvas = this.get_mask_temp_canvas(3, mask.width, mask.height);
+		var temp_ctx = canvas.getContext('2d');
+		temp_ctx.save();
+		temp_ctx.setTransform(new DOMMatrix().translateSelf(-mask.x, -mask.y).multiplySelf(ctx.getTransform()));
+		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+		try {
+			draw(temp_ctx);
+		}
+		finally {
+			temp_ctx.restore();
+		}
+		temp_ctx.globalCompositeOperation = 'destination-in';
+		temp_ctx.drawImage(mask.canvas, 0, 0, mask.width, mask.height, 0, 0, mask.width, mask.height);
+		temp_ctx.globalCompositeOperation = 'source-over';
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(canvas, 0, 0, mask.width, mask.height, mask.x, mask.y, mask.width, mask.height);
+		ctx.restore();
+	}
+
+	/**
+	 * Multiplies pixels of canvas by mask of layer, if it has active mask. Canvas must contain only this layer
+	 * (e.g. rendered group).
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 */
+	apply_screen_mask(ctx, layer) {
+		if (!this.has_active_mask(layer)) {
+			return;
+		}
+		var mask = this.get_screen_mask(ctx, layer, this.get_mask_preview(layer));
+		var width = ctx.canvas.width;
+		var height = ctx.canvas.height;
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.globalAlpha = 1;
+		ctx.filter = 'none';
+		if (mask == null) {
+			ctx.clearRect(0, 0, width, height);
+		}
+		else {
+			//outside of mask: hidden
+			ctx.clearRect(0, 0, width, mask.y);
+			ctx.clearRect(0, mask.y + mask.height, width, height - mask.y - mask.height);
+			ctx.clearRect(0, mask.y, mask.x, mask.height);
+			ctx.clearRect(mask.x + mask.width, mask.y, width - mask.x - mask.width, mask.height);
+			ctx.globalCompositeOperation = 'destination-in';
+			ctx.drawImage(mask.canvas, 0, 0, mask.width, mask.height, mask.x, mask.y, mask.width, mask.height);
+		}
+		ctx.restore();
 	}
 
 	/**
@@ -2282,6 +2542,43 @@ class Base_layers_class {
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Returns selected layers (see get_selected_layers()) without layers that are inside of other selected groups, in
+	 * order they are shown: top first. Use it for actions on all selected layers.
+	 *
+	 * @returns {object[]}
+	 */
+	get_selected_top_layers() {
+		var selected = this.get_selected_layers();
+		return this.get_sorted_layers().filter((layer) => selected.includes(layer)
+			&& !get_ancestors(config.layers, layer).some((group) => selected.includes(group)));
+	}
+
+	/**
+	 * Returns positions for layers that are moved together to one place: between same neighbours as position, same
+	 * sequence.
+	 *
+	 * @param {object[]} layers top first
+	 * @param {{parent_id: int, order: number}} position e.g. from get_position_beside()
+	 * @returns {{parent_id: int, order: number}[]}
+	 */
+	get_positions_for(layers, position) {
+		var parent_id = position.parent_id || 0;
+		var others = config.layers.filter((layer) => (layer.parent_id || 0) == parent_id && !layers.includes(layer));
+		var upper = Math.min(...others.filter((layer) => layer.order > position.order).map((layer) => layer.order));
+		var lower = Math.max(...others.filter((layer) => layer.order < position.order).map((layer) => layer.order));
+		if (!Number.isFinite(upper)) {
+			upper = Math.max(position.order, lower) + 1;
+		}
+		if (!Number.isFinite(lower)) {
+			lower = Math.min(position.order, upper) - 1;
+		}
+		return layers.map((layer, index) => ({
+			parent_id: parent_id,
+			order: upper - (upper - lower) * (index + 1) / (layers.length + 1),
+		}));
 	}
 
 	/**

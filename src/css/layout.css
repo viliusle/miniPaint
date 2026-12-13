@@ -957,6 +957,12 @@ canvas{
 .layers_list .item.is_group.shorter .layer_name{
 	width: calc(100% - 82px);
 }
+.layers_list .item.is_group.has_mask .layer_name{
+	width: calc(100% - 84px);
+}
+.layers_list .item.is_group.shorter.has_mask .layer_name{
+	width: calc(100% - 103px);
+}
 .layers_list .item.hidden_by_group{
 	opacity: 0.5;
 }

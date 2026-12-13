@@ -38,6 +38,10 @@ class Layer_duplicate_class {
 	 * @param {boolean} same_place copy is not moved
 	 */
 	duplicate(same_place) {
+		var selected = this.Base_layers.get_selected_top_layers();
+		if (selected.length > 1) {
+			return this.duplicate_layers(selected);
+		}
 		if (this.Base_layers.is_group(config.layer)) {
 			return this.duplicate_group(config.layer);
 		}
@@ -57,6 +61,43 @@ class Layer_duplicate_class {
 				new app.Actions.Insert_layer_action(params)
 			])
 		);
+	}
+
+	/**
+	 * duplicates several layers (groups with their layers): each copy is above its layer, copies stay selected
+	 *
+	 * @param {object[]} layers top first
+	 */
+	duplicate_layers(layers) {
+		var next_id = this.Base_layers.auto_increment;
+		var actions = [];
+		var copies = [];
+		for (var layer of layers) {
+			var items = [layer, ...this.Base_layers.get_group_layers(layer)];
+			//new ids, in same sequence as layers are added
+			var ids = new Map(items.map((item) => [item.id, next_id++]));
+			var position = this.Base_layers.get_position_beside(layer, true);
+			for (var item of items) {
+				var params = this.copy_params(item);
+				params.id = ids.get(item.id);
+				if (item === layer) {
+					params.name = this.get_copy_name(params.name);
+					params.parent_id = position.parent_id;
+					params.order = position.order;
+				}
+				else {
+					params.parent_id = ids.get(item.parent_id);
+				}
+				actions.push(new app.Actions.Insert_layer_action(params, false));
+			}
+			copies.push(ids.get(layer.id));
+		}
+		actions.push(new app.Actions.Select_layer_action(copies[0], true));
+		return app.State.do_action(
+			new app.Actions.Bundle_action('duplicate_layer', 'Duplicate Layers', actions)
+		).then(() => {
+			this.Base_layers.set_extra_selection(copies);
+		});
 	}
 
 	/**

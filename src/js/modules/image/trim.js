@@ -160,6 +160,10 @@ class Image_trim_class {
 		//move every layer
 		for (let i = 0; i < config.layers.length; i++) {
 			let layer = config.layers[i];
+			let group_mask_action = this.Base_layers.get_group_mask_move_action(layer, -all_left, -all_top);
+			if (group_mask_action) {
+				actions.push(group_mask_action);
+			}
 			if (layer.x == null || layer.y == null || layer.type == null)
 				continue;
 			

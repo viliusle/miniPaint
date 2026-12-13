@@ -63,7 +63,7 @@ class Image_histogram_class {
 	 * returns all pixels of active layer (RGBA), only selected part if something is selected
 	 */
 	get_pixels() {
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 		if (app.Layers.has_pixels(layer)) {
 			return this.Image_adjust.get_small_pixels(app.Layers.get_pixel_source(layer),
 				layer.width_original, layer.height_original, { size: Infinity });

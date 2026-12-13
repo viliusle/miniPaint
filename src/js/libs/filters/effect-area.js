@@ -57,7 +57,7 @@ function copy_rect(source, rect, context_options) {
  * @returns {HTMLCanvasElement}
  */
 export function get_effect_canvas() {
-	var layer = config.layer;
+	var layer = app.Layers.get_pixel_layer();
 	var width = layer.width_original;
 	var height = layer.height_original;
 	var area = get_effect_area(layer, width, height) || { x: 0, y: 0, width: width, height: height };
@@ -77,6 +77,7 @@ export function get_effect_canvas() {
  * @returns {Promise}
  */
 export function save_effect_area(layer, source, result, result_rect, area, changed_rect, description) {
+	layer = app.Layers.get_pixel_layer(layer);
 	var width = layer.width_original;
 	var height = layer.height_original;
 	var canvas = result;
@@ -114,7 +115,7 @@ export function save_effect_area(layer, source, result, result_rect, area, chang
  * @returns {Promise|undefined} undefined if selection does not cover layer
  */
 export function apply_effect_to_layer(change, options) {
-	var layer = config.layer;
+	var layer = app.Layers.get_pixel_layer();
 	var size = { width: layer.width_original, height: layer.height_original };
 	var area = get_effect_area(layer, size.width, size.height);
 	if (area == null)

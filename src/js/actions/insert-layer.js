@@ -88,6 +88,8 @@ export class Insert_layer_action extends Base_action {
 			render_function: null,
 			mask: null,
 			mask_enabled: true,
+			mask_x: null,
+			mask_y: null,
 		};
 
 		// Build data

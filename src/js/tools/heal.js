@@ -148,7 +148,8 @@ class Heal_class extends Remove_class {
 	 * draws cross at source position, it moves together with mouse while painting
 	 */
 	render_source(ctx) {
-		if (this.source == null || this.source.layer_id != config.layer.id || config.layer.width_original == null
+		if (this.source == null || this.source.layer_id != config.layer.id
+			|| app.Layers.get_pixel_layer().width_original == null
 			|| !this.is_sampled()) {
 			return;
 		}

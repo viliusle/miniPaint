@@ -412,7 +412,8 @@ class Transform_class extends Base_tools_class {
 		canvas.height = bottom - top;
 		var ctx = canvas.getContext('2d', { willReadFrequently: true });
 		ctx.translate(-left, -top);
-		this.Base_layers.without_styles(() => this.Base_layers.draw_object(ctx, layer, false));
+		//without mask: it stays at its place
+		this.Base_layers.without_styles(() => this.Base_layers.draw_object_content(ctx, layer, false));
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 
 		//trim
@@ -816,6 +817,8 @@ class Transform_class extends Base_tools_class {
 					continue;
 				}
 				actions.push(new app.Actions.Update_layer_action(item.layer.id, {
+					//mask of vector layer has own position, image layer has mask of its pixels
+					...this.Base_layers.get_mask_frame_to_pixels_settings(item.layer, rect),
 					type: 'image',
 					link: transform_image(item.image, item_shape, rect),
 					data: null,

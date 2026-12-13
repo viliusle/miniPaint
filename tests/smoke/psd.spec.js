@@ -322,10 +322,13 @@ test('features that app does not have are replaced, with warning', async ({ page
 	expect(await page.evaluate(() => window.__color(32, 2))).toEqual([0, 255, 0, 255]);
 	expect(await page.evaluate(() => window.__color(5, 27))).toEqual([255, 255, 255, 255]);
 	expect(await page.evaluate(() => window.__layer('Posterize') == null)).toBe(true);
+	//group keeps its mask
+	expect(await page.evaluate(() => window.__layer('Masked group').mask != null)).toBe(true);
 	const text = (await alerts(page, 'warning')).join();
-	for (const part of ['masks of groups', 'blend modes', 'adjustment layers', 'text with other fonts']) {
+	for (const part of ['blend modes', 'adjustment layers', 'text with other fonts']) {
 		expect(text).toContain(part);
 	}
+	expect(text).not.toContain('masks of groups');
 	await finish(page, report);
 });
 

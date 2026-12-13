@@ -53,9 +53,14 @@ class Layer_group_class {
 	}
 
 	/**
-	 * Puts active layer into new group. Layers clipped to each other are moved together.
+	 * Puts active layer into new group. Layers clipped to each other are moved together. If several layers are
+	 * selected, all of them are put into new group, at place of top one.
 	 */
 	group() {
+		var selected = this.Base_layers.get_selected_top_layers();
+		if (selected.length > 1) {
+			return this.group_layers(selected);
+		}
 		var siblings = this.Base_layers.get_siblings(config.layer);
 		var first = siblings.indexOf(config.layer);
 		var last = first;
@@ -79,6 +84,29 @@ class Layer_group_class {
 					parent_id: group_id,
 					order: layer.order,
 				})),
+			])
+		);
+	}
+
+	/**
+	 * puts layers into new group, at place of first one
+	 *
+	 * @param {object[]} layers top first
+	 */
+	group_layers(layers) {
+		var insert_action = this.get_insert_action({
+			parent_id: this.Base_layers.get_parent(layers[0])?.id || 0,
+			order: layers[0].order,
+		});
+		var group_id = insert_action.settings.id;
+		return app.State.do_action(
+			new app.Actions.Bundle_action('group_layer', 'Group Layers', [
+				insert_action,
+				...layers.map((layer, index) => new app.Actions.Move_layer_action(layer.id, {
+					parent_id: group_id,
+					order: layers.length - index,
+				})),
+				new app.Actions.Select_layer_action(group_id, true),
 			])
 		);
 	}

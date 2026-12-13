@@ -3,7 +3,7 @@
  * file, only images and masks are canvases instead of data URLs.
  *
  * What miniPaint does not have is replaced with the nearest thing that looks the same (or similar), and user gets
- * warning about it: smart objects and shapes are opened as pixels, masks of groups are added to layers of the group.
+ * warning about it: smart objects and shapes are opened as pixels.
  */
 
 import { create_canvas } from './../layer-image.js';
@@ -99,16 +99,12 @@ class Psd_converter_class {
 					...NO_POSITION,
 				});
 				var group = this.add_layer(settings, parent_id);
-				var masks = group_masks;
-				if (psd_layer.mask && !psd_layer.mask.disabled) {
-					masks = masks.concat(psd_layer);
-					this.warn('masks of groups (added to their layers)');
-				}
+				this.add_frame_mask(group, psd_layer, 0, 0);
 				if (psd_layer.artboard) {
 					this.warn('artboards (opened as groups)');
 					this.add_artboard_background(psd_layer.artboard, group.id);
 				}
-				await this.add_layers(psd_layer.children, group.id, masks);
+				await this.add_layers(psd_layer.children, group.id, group_masks);
 			}
 			else if (psd_layer.adjustment) {
 				this.add_adjustment(psd_layer, settings, parent_id, group_masks);
@@ -196,11 +192,11 @@ class Psd_converter_class {
 		var fill = psd_layer.vectorFill;
 
 		if (psd_layer.text && image) {
-			var has_mask = psd_layer.mask || group_masks.length > 0;
-			var text = has_mask ? null : await this.get_text(psd_layer);
+			var text = group_masks.length > 0 ? null : await this.get_text(psd_layer);
 			if (text) {
 				var filters = settings.filters;
-				this.add_layer(Object.assign(settings, text, { filters: filters }), parent_id);
+				var text_layer = this.add_layer(Object.assign(settings, text, { filters: filters }), parent_id);
+				this.add_frame_mask(text_layer, psd_layer, text_layer.x, text_layer.y);
 				return;
 			}
 			this.warn('text with other fonts or settings (opened as images)');
@@ -248,6 +244,35 @@ class Psd_converter_class {
 			console.warn(error);
 			return null;
 		}
+	}
+
+	/**
+	 * Adds mask with own position (group, text layer): it covers document and stored part of mask, outside of it
+	 * layer is hidden.
+	 *
+	 * @param {object} layer
+	 * @param {object} psd_layer
+	 * @param {number} origin_x position that mask_x, mask_y are relative to
+	 * @param {number} origin_y
+	 */
+	add_frame_mask(layer, psd_layer, origin_x, origin_y) {
+		var settings = psd_layer.mask;
+		var image = this.images.get(psd_layer.id + 'mask');
+		if (!settings || (settings.defaultColor == 255 && !image)) {
+			//no mask, or everything is visible
+			return;
+		}
+		var left = Math.min(0, image ? settings.left : 0);
+		var top = Math.min(0, image ? settings.top : 0);
+		var right = Math.max(this.psd.width, image ? settings.left + image.width : 0);
+		var bottom = Math.max(this.psd.height, image ? settings.top + image.height : 0);
+		var mask = this.draw_mask(psd_layer, left, top, right - left, bottom - top);
+		Object.assign(layer, {
+			mask_x: left - (origin_x || 0),
+			mask_y: top - (origin_y || 0),
+			mask_enabled: !settings.disabled,
+		});
+		this.data.push({ id: layer.id, data: null, mask: mask });
 	}
 
 	/**

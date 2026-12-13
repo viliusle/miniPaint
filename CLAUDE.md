@@ -14,9 +14,10 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **Modules/tools** are auto-loaded from `modules/` and `tools/` (`export default` class). Menu: `config-menu.js` targets `"path.method"`. Toolbar: `config.TOOLS`. Layer object documented in `core/base-layers.js`; each layer is drawn by its tool's `render(ctx, layer)`.
 - **Undo:** every undoable change goes through `app.State.do_action(...)` (`actions/`, `Bundle_action`), each with a readable name (History panel).
 - **Immutable:** `layer.link`, `layer.mask`, `layer.data` of adjustment layers, `layer.styles`, brush stroke arrays. Assign new objects; change pixels only with `Update_layer_image_action`. If a non-active layer's look changes another way, call `app.Layers.invalidate_render_cache()`; new image-look properties go into `render_filtered()` key and `get_layer_signature()`.
-- **Pixels to edit:** `app.Layers.get_pixel_source(layer)` (mask edit aware), check `has_pixels()`, never assume `layer.link`. Geometry changes: `{ target: 'link' }` + `get_mask_transform_action()`, and add `app.Selection.get_transform_action()` / `get_layer_transform_action()` to the bundle.
+- **Pixels to edit:** `app.Layers.get_pixel_source(layer)` (mask edit aware), check `has_pixels()`, never assume `layer.link`. Geometry of those pixels: `app.Layers.get_pixel_layer()` (masks of text/vector/group have own position). Geometry changes: `{ target: 'link' }` + `get_mask_transform_action()`, and add `app.Selection.get_transform_action()` / `get_layer_transform_action()` to the bundle.
 - **Selection** (`libs/selection-mask.js`): change only via `Set_selection_mask_action` / `app.Selection`. Applied centrally by `Update_layer_image_action` (`{ selection: false }` to opt out).
 - **Effects** (`modules/effects/abstract/`): method named as file returns `this.start()`; never read the whole layer, use `apply_filter_to_layer()` / `apply_pixel_effect_to_layer()` / `apply_effect_to_layer()` with `margin`/`place`. Add to `EFFECTS` in `tests/smoke/effect-area.spec.js`.
+- **Several selected layers:** `get_selected_top_layers()` (Ctrl/Shift+click in panel); actions on "the layer" should handle all of them.
 - **Groups:** never sort by `order`; use `get_sorted_layers()`, `get_siblings()`, `Move_layer_action`. Group geometry is `null`. Use `get_composition()`, `is_layer_visible()`.
 - **Styles:** wrap in `app.Layers.without_styles()` when rendered output becomes the layer's own pixels.
 - **Brushes** extend `Base_brush_class` (`stroke_start/move/end`); no own mouse/touch listeners; don't mix `config.mouse` with stroke points.
@@ -26,7 +27,7 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **Document file:** code replacing the document bundles `Set_document_file_action`; files open via `File_open_class.open_files()`; read `DataTransfer` before the first `await`. PSD: new layer properties go into `libs/psd/`, or `warn()` with a fixed string.
 - **AI** (`libs/ai/`): local only, use `run_with_progress()`, re-check layer afterwards.
 - **Panels** may float: don't select through `.sidebar_right`; call `update_canvas()` on size changes.
-- **Translations:** English text is the key (`languages/*.json`); `//no-translate BEGIN/END`; `npm run i18n:extract`.
+- **Translations:** English text is the key (`languages/*.json`); `//no-translate BEGIN/END`; To update translations, run: `npm run i18n:extract`.
 
 ## Conventions
 

@@ -56,7 +56,7 @@ class Fill_class extends Base_tools_class {
 	 * @param {object} point {x, y} document coordinates
 	 */
 	async fill(point) {
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 
 		if (this.busy) {
 			return;
@@ -65,7 +65,7 @@ class Fill_class extends Base_tools_class {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
-		if (layer.is_vector == true) {
+		if (layer.is_vector == true && !app.Layers.is_mask_edit(layer)) {
 			alertify.error('Layer is vector, convert it to raster to apply this tool.');
 			return;
 		}

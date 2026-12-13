@@ -22,7 +22,7 @@ class Image_autoAdjust_class {
 			return;
 		}
 
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 		var pixels = this.Image_adjust.get_small_pixels(app.Layers.get_pixel_source(layer),
 			layer.width_original, layer.height_original);
 		var data = get_auto_levels(count_histogram(pixels));

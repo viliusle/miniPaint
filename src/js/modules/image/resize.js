@@ -150,9 +150,15 @@ class Image_resize_class {
 		var width = Math.max(1, Math.round(layer.width * xratio));
 		var height = Math.max(1, Math.round(layer.height * yratio));
 
+		//mask of text, vector or group layer has own position
+		var mask_matrix = resize_all ? new DOMMatrix().scaleSelf(xratio, yratio)
+			: new DOMMatrix().translateSelf(layer.x, layer.y).scaleSelf(xratio, yratio).translateSelf(-layer.x, -layer.y);
+		var mask_action = this.Base_layers.get_mask_frame_transform_action(layer, mask_matrix, { x: new_x, y: new_y });
+		var with_mask = (actions) => mask_action ? actions.concat(mask_action) : actions;
+
 		if (this.Base_layers.is_group(layer) && params.layers == 'All') {
 			//its layers are resized
-			return [];
+			return with_mask([]);
 		}
 
 		//adjustment layer: only position and size of its mask
@@ -182,7 +188,7 @@ class Image_resize_class {
 			}
 
 			// Return actions
-			return [
+			return with_mask([
 				new app.Actions.Update_layer_action(layer.id, {
 					x: new_x, 
 					y: new_y,
@@ -190,20 +196,20 @@ class Image_resize_class {
 					width: layer.width * xratio,
 					height: layer.height * yratio
 				})
-			];
+			]);
 		}
 		
 		//is vector
 		else if (layer.is_vector == true && layer.width != null && layer.height != null) {
 			// Return actions
-			return [
+			return with_mask([
 				new app.Actions.Update_layer_action(layer.id, {
 					x: new_x, 
 					y: new_y,
 					width: layer.width * xratio,
 					height: layer.height * yratio
 				})
-			];
+			]);
 		}
 		
 		//only images supported at this point

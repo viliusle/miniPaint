@@ -173,14 +173,20 @@ class Select_tool_class extends Base_tools_class {
 		}
 		else {
 			this.moving = true;
+			var selected_before = this.Base_layers.get_selected_layers();
 			await this.auto_select_object(e);
+			if (selected_before.length > 1 && selected_before.includes(config.layer)
+				&& this.Base_layers.get_selected_layers().length == 1) {
+				//click on one of selected layers: all of them are moved
+				this.Base_layers.set_extra_selection(selected_before.map((layer) => layer.id));
+			}
 			this.Base_selection.find_settings().keep_ratio = config.layer.type === 'image';
 			this.saved = false;
 			if (config.layer.x === null && this.Base_layers.is_adjustment(config.layer)) {
 				//adjustment layer without mask has no position
 				this.moving = false;
 			}
-			if (this.Base_layers.is_group(config.layer)) {
+			if (this.is_multi_move()) {
 				this.start_group_move();
 			}
 		}
@@ -529,7 +535,7 @@ class Select_tool_class extends Base_tools_class {
 			//adjustment layer without mask has no position
 			return;
 		}
-		if (!this.keyboard_move_start_position && !this.Base_layers.is_group(config.layer)) {
+		if (!this.keyboard_move_start_position && !this.is_multi_move()) {
 			this.keyboard_move_start_position = {
 				x: config.layer.x,
 				y: config.layer.y
@@ -541,7 +547,7 @@ class Select_tool_class extends Base_tools_class {
 		if (event.shiftKey == true)
 			power = 1;
 
-		if (this.Base_layers.is_group(config.layer)) {
+		if (this.is_multi_move()) {
 			if (!this.group_positions) {
 				this.start_group_move();
 			}
@@ -555,13 +561,38 @@ class Select_tool_class extends Base_tools_class {
 	}
 
 	/**
-	 * Starts moving of active group: all layers inside of it are moved, until finish_group_move() saves the result.
+	 * true if more than one layer is moved: group, or several selected layers
+	 */
+	is_multi_move() {
+		return this.Base_layers.is_group(config.layer) || this.Base_layers.get_selected_layers().length > 1;
+	}
+
+	/**
+	 * Starts moving of active group or selected layers: all layers inside of them are moved (also masks of groups),
+	 * until finish_group_move() saves the result.
 	 */
 	start_group_move() {
 		this.group_offset = { x: 0, y: 0 };
-		this.group_positions = this.Base_layers.get_group_layers(config.layer)
-			.filter((layer) => layer.x != null && layer.y != null)
-			.map((layer) => ({ layer: layer, x: layer.x, y: layer.y }));
+		var layers = [];
+		for (var selected of this.Base_layers.get_selected_layers()) {
+			for (var layer of [selected, ...this.Base_layers.get_group_layers(selected)]) {
+				if (!layers.includes(layer)) {
+					layers.push(layer);
+				}
+			}
+		}
+		this.group_positions = [];
+		for (var layer of layers) {
+			if (this.Base_layers.is_group(layer)) {
+				if (layer.mask != null) {
+					//mask of group has own position
+					this.group_positions.push({ layer: layer, group_mask: true, x: layer.mask_x || 0, y: layer.mask_y || 0 });
+				}
+			}
+			else if (layer.x != null && layer.y != null) {
+				this.group_positions.push({ layer: layer, x: layer.x, y: layer.y });
+			}
+		}
 	}
 
 	/**
@@ -571,8 +602,8 @@ class Select_tool_class extends Base_tools_class {
 	move_group(x, y) {
 		this.group_offset = { x: x, y: y };
 		for (var item of this.group_positions) {
-			item.layer.x = item.x + x;
-			item.layer.y = item.y + y;
+			item.layer[item.group_mask ? 'mask_x' : 'x'] = item.x + x;
+			item.layer[item.group_mask ? 'mask_y' : 'y'] = item.y + y;
 		}
 		config.need_render = true;
 	}
@@ -580,10 +611,14 @@ class Select_tool_class extends Base_tools_class {
 	finish_group_move() {
 		var offset = this.group_offset;
 		this.move_group(0, 0);
-		var actions = this.group_positions.map((item) => new app.Actions.Update_layer_action(item.layer.id, {
-			x: item.x + offset.x,
-			y: item.y + offset.y,
-		}));
+		var actions = this.group_positions.map((item) => new app.Actions.Update_layer_action(item.layer.id,
+			item.group_mask ? {
+				mask_x: item.x + offset.x,
+				mask_y: item.y + offset.y,
+			} : {
+				x: item.x + offset.x,
+				y: item.y + offset.y,
+			}));
 		this.group_positions = null;
 		if (actions.length > 0 && (offset.x != 0 || offset.y != 0)) {
 			app.State.do_action(

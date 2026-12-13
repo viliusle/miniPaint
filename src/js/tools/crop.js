@@ -230,11 +230,16 @@ class Crop_class extends Base_tools_class {
 				continue;
 			}
 			if (this.Base_layers.is_group(link)) {
-				//its layers are cropped
+				//its layers are cropped, mask stays at same place
+				let group_mask_action = this.Base_layers.get_group_mask_move_action(link,
+					-parseInt(selection.x), -parseInt(selection.y));
+				if (group_mask_action) {
+					actions.push(group_mask_action);
+				}
 				continue;
 			}
 
-			if (this.Base_layers.can_have_mask(link)) {
+			if (link.type == 'image' || this.Base_layers.is_adjustment(link)) {
 				//also remove unvisible data
 				let left = 0;
 				if (x < 0)

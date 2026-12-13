@@ -410,7 +410,8 @@ async function run_canvas_filter(ctx, source, part, name, args, range) {
 export async function apply_filter_to_layer(name, args, layer_id, description) {
 	if (layer_id == null)
 		layer_id = config.layer.id;
-	var layer = app.Layers.get_layer(layer_id);
+	//geometry of pixels: of mask, if it has own position
+	var layer = app.Layers.get_pixel_layer(app.Layers.get_layer(layer_id));
 	//pixels, or gray view of layer mask if mask is edited
 	var link = app.Layers.get_pixel_source(layer);
 	var width = layer.width_original;

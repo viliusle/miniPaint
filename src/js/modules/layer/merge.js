@@ -9,7 +9,14 @@ class Layer_merge_class {
 		this.Base_layers = new Base_layers_class();
 	}
 
+	/**
+	 * merges active layer with layer below, or all selected layers into one
+	 */
 	merge() {
+		var selected = this.Base_layers.get_selected_top_layers();
+		if (selected.length > 1) {
+			return this.merge_layers(selected);
+		}
 		//layer below, in the same group
 		var siblings = this.Base_layers.get_siblings(config.layer);
 		var previous_layer = siblings[siblings.indexOf(config.layer) + 1];
@@ -60,6 +67,43 @@ class Layer_merge_class {
 		//free canvas data
 		canvas.width = 1;
 		canvas.height = 1;
+	}
+
+	/**
+	 * merges layers into one image layer, at place of top one. Layers are blended like in document, but without
+	 * layers that are not selected.
+	 *
+	 * @param {object[]} layers top first
+	 */
+	merge_layers(layers) {
+		if (layers.every((layer) => this.Base_layers.is_adjustment(layer))) {
+			alertify.error('Can not merge only adjustment layers.');
+			return false;
+		}
+		var canvas = document.createElement('canvas');
+		canvas.width = config.WIDTH;
+		canvas.height = config.HEIGHT;
+		var ctx = canvas.getContext('2d');
+		var all = this.Base_layers.get_sorted_layers().filter((layer) => layers.includes(layer)
+			|| layers.some((group) => this.Base_layers.get_group_layers(group).includes(layer)));
+		ctx.save();
+		this.Base_layers.render_objects(ctx, null, all, () => ctx.save());
+		ctx.restore();
+
+		var top = layers[0];
+		var actions = [
+			new app.Actions.Insert_layer_action({
+				type: 'image',
+				name: top.name + ' + merged',
+				parent_id: top.parent_id || 0,
+				order: top.order,
+				data: canvas,
+			}, false),
+			...layers.map((layer) => new app.Actions.Delete_layer_action(layer.id)),
+		];
+		return app.State.do_action(
+			new app.Actions.Bundle_action('merge_layers', 'Merge Layers', actions)
+		);
 	}
 
 }

@@ -476,6 +476,7 @@ class Base_selection_mask_class {
 	 *     shape is mask in layer pixels. null if point is outside of layer.
 	 */
 	get_similar_layer_pixels(layer, point, options) {
+		layer = get_pixel_layer(layer);
 		var width = layer.width_original;
 		var height = layer.height_original;
 		var pixel = this.get_layer_matrix(layer).invertSelf().transformPoint(new DOMPoint(point.x, point.y));
@@ -625,6 +626,7 @@ class Base_selection_mask_class {
 	 * @returns {DOMMatrix}
 	 */
 	get_layer_matrix(layer) {
+		layer = get_pixel_layer(layer);
 		var width_original = layer.width_original || layer.width;
 		var height_original = layer.height_original || layer.height;
 		var matrix = new DOMMatrix();
@@ -651,7 +653,7 @@ class Base_selection_mask_class {
 		if (this.mask == null) {
 			return null;
 		}
-		layer = layer || config.layer;
+		layer = get_pixel_layer(layer || config.layer);
 		var canvas = document.createElement('canvas');
 		canvas.width = layer.width_original || layer.width;
 		canvas.height = layer.height_original || layer.height;
@@ -671,6 +673,7 @@ class Base_selection_mask_class {
 	 * @returns {Update_layer_image_action}
 	 */
 	get_clear_action(layer, target) {
+		layer = get_pixel_layer(layer);
 		var canvas = document.createElement('canvas');
 		canvas.width = layer.width_original;
 		canvas.height = layer.height_original;
@@ -703,6 +706,7 @@ class Base_selection_mask_class {
 		if (mask == null) {
 			return null;
 		}
+		layer = get_pixel_layer(layer);
 		width = width || layer.width_original || layer.width;
 		height = height || layer.height_original || layer.height;
 		var matrix = this.get_layer_matrix(layer);
@@ -1033,3 +1037,11 @@ class Base_selection_mask_class {
 }
 
 export default Base_selection_mask_class;
+
+/**
+ * layer with geometry of its pixels: mask of text, vector or group layer has own position, see
+ * Base_layers_class.get_pixel_layer()
+ */
+function get_pixel_layer(layer) {
+	return app.Layers && app.Layers.get_pixel_layer ? app.Layers.get_pixel_layer(layer) : layer;
+}

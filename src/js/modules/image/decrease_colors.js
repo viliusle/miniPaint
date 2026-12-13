@@ -64,6 +64,7 @@ class Image_decreaseColors_class {
 	 * returns function that returns palette for dialog parameters. Last one is remembered.
 	 */
 	create_palette_getter(layer) {
+		layer = app.Layers.get_pixel_layer(layer);
 		//without smoothing: it would add colors that image does not have
 		var pixels = this.Image_adjust.get_small_pixels(app.Layers.get_pixel_source(layer),
 			layer.width_original, layer.height_original, { size: SAMPLE_SIZE, smoothing: false });

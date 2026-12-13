@@ -1217,8 +1217,8 @@ class File_save_class {
 		//image data
 		export_data.data = [];
 		for (var i in config.layers) {
-			if (this.Base_layers.is_adjustment(config.layers[i]) && config.layers[i].mask != null) {
-				//only mask
+			if (config.layers[i].type != 'image' && config.layers[i].mask != null) {
+				//only mask: adjustment, text, vector or group layer
 				export_data.data.push({
 					id: config.layers[i].id,
 					data: null,

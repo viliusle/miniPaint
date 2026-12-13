@@ -67,7 +67,8 @@ export class Update_layer_image_action extends Base_action {
 		if (!layer) {
 			throw new Error('Aborted - layer with specified id doesn\'t exist');
 		}
-		if (layer.type != 'image' && !app.Layers.is_mask_edit(layer)) {
+		var is_mask = this.target == 'mask' || this.target == 'gray';
+		if (layer.type != 'image' && !app.Layers.is_mask_edit(layer) && !(is_mask && layer.mask != null)) {
 			alertify.error('Error: layer must be image.');
 			throw new Error('Aborted - layer is not an image');
 		}

@@ -38,7 +38,7 @@ class Remove_class extends Base_brush_class {
 		this.started = true;
 
 		//mask in layer pixel coordinates, painted in document coordinates
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 		this.mask_layer = layer;
 		this.mask_canvas = document.createElement('canvas');
 		this.mask_canvas.width = layer.width_original;

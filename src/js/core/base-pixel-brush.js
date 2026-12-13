@@ -39,7 +39,7 @@ class Base_pixel_brush_class extends Base_brush_class {
 			return false;
 		}
 
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 		var params = input.params;
 		var width = layer.width_original;
 		var height = layer.height_original;

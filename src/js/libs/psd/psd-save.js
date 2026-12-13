@@ -73,6 +73,11 @@ class Psd_builder_class {
 			if (filters.length == 0) {
 				result.opened = !layer.params.collapsed;
 				result.children = this.get_layers(layer);
+				if (layer.mask != null) {
+					result.image_id = ++this.image_count;
+					//outside of mask group is hidden
+					result.mask = this.get_mask(app.Layers.get_pixel_layer(layer), result.image_id, 0);
+				}
 				return result;
 			}
 		}
@@ -112,8 +117,10 @@ class Psd_builder_class {
 			});
 			this.writer.add_image(result.image_id, 'layer', rendered.image);
 		}
-		if (is_image && layer.mask != null && !use_mask) {
-			result.mask = this.get_mask(layer, result.image_id, null);
+		if (layer.mask != null && !use_mask) {
+			//mask of other layers has own position, outside of it layer is hidden
+			result.mask = is_image ? this.get_mask(layer, result.image_id, null)
+				: this.get_mask(app.Layers.get_pixel_layer(layer), result.image_id, 0);
 		}
 		if (layer.type == 'text' && filters.length == 0) {
 			var text = text_to_psd(layer);

@@ -926,7 +926,8 @@ class File_open_class {
 					}
 				}
 			}
-			else if (value.type == 'adjustment') {
+			else {
+				//mask of adjustment, text, vector or group layer
 				var image_data = (json.data || []).find((item) => item.id == value.id);
 				value.mask = image_data ? image_data.mask : null;
 			}

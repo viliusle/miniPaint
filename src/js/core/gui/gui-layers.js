@@ -131,7 +131,15 @@ class GUI_layers_class {
 				);
 			}
 			else if (target.id == 'delete') {
-				//delete layer
+				//delete layer, or all selected layers if it is one of them
+				var selected = _this.Base_layers.get_selected_top_layers();
+				if (selected.length > 1 && selected.some((layer) => layer.id == target.dataset.id)) {
+					app.State.do_action(
+						new app.Actions.Bundle_action('delete_layers', 'Delete Layers',
+							selected.map((layer) => new app.Actions.Delete_layer_action(layer.id)))
+					);
+					return;
+				}
 				app.State.do_action(
 					new app.Actions.Delete_layer_action(target.dataset.id)
 				);
@@ -199,7 +207,7 @@ class GUI_layers_class {
 	}
 
 	/**
-	 * selects other layers together with active one (used by free transform)
+	 * selects other layers together with active one: free transform, move tool, delete, duplicate, group, merge
 	 *
 	 * @param {int} id clicked layer
 	 * @param {boolean} range all layers between active and clicked one in the list
@@ -274,17 +282,43 @@ class GUI_layers_class {
 			}
 			var { id, position } = drag;
 			finish();
-			if (position != null) {
-				app.State.do_action(
-					new app.Actions.Move_layer_action(id, position)
-				);
+			if (position == null) {
+				return;
 			}
+			var layers = this.get_dragged_layers(id);
+			if (layers.length > 1) {
+				//all selected layers, same sequence
+				var positions = this.Base_layers.get_positions_for(layers, position);
+				app.State.do_action(
+					new app.Actions.Bundle_action('move_layers', 'Move Layers', layers.map((layer, index) =>
+						new app.Actions.Move_layer_action(layer.id, positions[index])))
+				);
+				return;
+			}
+			app.State.do_action(
+				new app.Actions.Move_layer_action(id, position)
+			);
 		});
 		document.addEventListener('pointercancel', () => {
 			if (drag != null) {
 				finish();
 			}
 		});
+	}
+
+	/**
+	 * returns layers that are moved by dragging layer in the list: all selected layers if it is one of them
+	 *
+	 * @param {int} layer_id
+	 * @returns {object[]} top first
+	 */
+	get_dragged_layers(layer_id) {
+		var selected = this.Base_layers.get_selected_top_layers();
+		if (selected.length > 1 && selected.some((layer) => layer.id == layer_id)) {
+			return selected;
+		}
+		var layer = config.layers.find((value) => value.id == layer_id);
+		return layer ? [layer] : [];
 	}
 
 	/**
@@ -299,8 +333,9 @@ class GUI_layers_class {
 		var item = element ? element.closest('#layers .item') : null;
 		var layer = config.layers.find((value) => value.id == layer_id);
 		var target = item ? config.layers.find((value) => value.id == item.dataset.id) : null;
-		if (layer == null || target == null || layer === target
-			|| this.Base_layers.get_group_layers(layer).includes(target)) {
+		var dragged = this.get_dragged_layers(layer_id);
+		if (layer == null || target == null || dragged.some((value) => value === target
+			|| this.Base_layers.get_group_layers(value).includes(target))) {
 			return null;
 		}
 		var rect = item.getBoundingClientRect();
@@ -310,7 +345,7 @@ class GUI_layers_class {
 			return { item: item, place: 'inside', position: this.Base_layers.get_position_inside(target, true) };
 		}
 		var above = y < 0.5;
-		var siblings = this.Base_layers.get_siblings(target).filter((value) => value !== layer);
+		var siblings = this.Base_layers.get_siblings(target).filter((value) => !dragged.includes(value));
 		return {
 			item: item,
 			place: above ? 'above' : 'below',

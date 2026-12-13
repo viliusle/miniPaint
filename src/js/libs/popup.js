@@ -310,7 +310,7 @@ class Dialog_class {
 	 * @returns {HTMLCanvasElement} with dataset.x, dataset.y offset in document
 	 */
 	get_preview_source() {
-		var layer = config.layer;
+		var layer = this.Base_layers.get_pixel_layer();
 		if (!this.Base_layers.is_mask_edit(layer)) {
 			return this.Base_layers.convert_layer_to_canvas();
 		}

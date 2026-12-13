@@ -40,7 +40,7 @@ class Base_stamp_brush_class extends Base_brush_class {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return false;
 		}
-		var layer = config.layer;
+		var layer = app.Layers.get_pixel_layer();
 		var params = input.params;
 		var width = layer.width_original;
 		var height = layer.height_original;
