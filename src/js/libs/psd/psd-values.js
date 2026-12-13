@@ -7,7 +7,7 @@
  */
 
 import { PASS_THROUGH } from './../layer-groups.js';
-import { CHANNELS, get_default_data } from './../adjustments.js';
+import { CHANNELS, HUE_RANGES, get_default_data } from './../adjustments.js';
 
 //PSD blend mode => composition. Modes without exact match are replaced with similar one.
 const BLEND_MODES = {
@@ -133,6 +133,11 @@ export function color_to_psd(color) {
 
 //adjustment layers
 
+//hue limits of color ranges in Photoshop: start of fall-off, start and end of range, end of fall-off. Same ranges are
+//in libs/adjustments.js.
+const PSD_HUE_RANGES = [[315, 345, 15, 45], [15, 45, 75, 105], [75, 105, 135, 165], [135, 165, 195, 225],
+	[195, 225, 255, 285], [255, 285, 315, 345]];
+
 /**
  * @param {object} adjustment
  * @param {function} warn
@@ -193,11 +198,17 @@ export function adjustment_from_psd(adjustment, warn) {
 				lightness: values.lightness,
 			});
 		}
-		if (['reds', 'yellows', 'greens', 'cyans', 'blues', 'magentas'].some((name) => {
+		var custom = false;
+		HUE_RANGES.forEach((name, i) => {
 			var range = adjustment[name];
-			return range && (range.hue || range.saturation || range.lightness);
-		})) {
-			warn('color ranges of Hue / Saturation');
+			if (!range || !(range.hue || range.saturation || range.lightness)) {
+				return;
+			}
+			data[name] = { hue: range.hue || 0, saturation: range.saturation || 0, lightness: range.lightness || 0 };
+			custom = custom || ['a', 'b', 'c', 'd'].some((key, k) => range[key] !== PSD_HUE_RANGES[i][k]);
+		});
+		if (custom) {
+			warn('changed hue limits of color ranges in Hue / Saturation');
 		}
 		return Object.assign(data, adjustment.master);
 	}
@@ -272,7 +283,14 @@ export function adjustment_to_psd(data) {
 	if (data.kind == 'hue_saturation') {
 		var values = { hue: data.hue || 0, saturation: data.saturation || 0, lightness: data.lightness || 0 };
 		if (data.colorize !== true) {
-			return { type: 'hue/saturation', colorize: false, master: values };
+			var result = { type: 'hue/saturation', colorize: false, master: values };
+			HUE_RANGES.forEach((name, i) => {
+				var range = data[name] || {};
+				var [a, b, c, d] = PSD_HUE_RANGES[i];
+				result[name] = { a: a, b: b, c: c, d: d, hue: range.hue || 0, saturation: range.saturation || 0,
+					lightness: range.lightness || 0 };
+			});
+			return result;
 		}
 		return {
 			type: 'hue/saturation',

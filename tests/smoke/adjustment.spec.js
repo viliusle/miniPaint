@@ -14,7 +14,8 @@ const SAMPLES = {
 	levels: { rgb: { in_black: 20, gamma: 1.5, in_white: 220, out_black: 10, out_white: 240 },
 		blue: { in_black: 0, gamma: 0.6, in_white: 255, out_black: 0, out_white: 200 } },
 	curves: { rgb: [[0, 0], [64, 30], [190, 220], [255, 255]], red: [[0, 40], [255, 200]] },
-	hue_saturation: { hue: 70, saturation: 40, lightness: 10 },
+	hue_saturation: { hue: 70, saturation: 40, lightness: 10, reds: { hue: -30, saturation: 60, lightness: -20 },
+		blues: { hue: 40, saturation: -50, lightness: 30 } },
 	exposure: { exposure: 0.8, offset: 0.02, gamma: 1.2 },
 	color_balance: { shadows_red: 60, midtones_green: -40, highlights_blue: 80, preserve_luminosity: true },
 };
@@ -27,7 +28,7 @@ function load_reference() {
 		fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'js', 'libs', file), 'utf8')).join('\n');
 	code = code.replace(/^import .*$/gm, '');
 	code = code.replace(/^export /gm, '');
-	return new Function(code + '\nreturn { get_default_data, compile_adjustment, apply_adjustment, curve_function, count_histogram, BLEND_MODES };')();
+	return new Function(code + '\nreturn { get_default_data, compile_adjustment, apply_adjustment, curve_function, count_histogram, BLEND_MODES, HUE_RANGES };')();
 }
 const reference = load_reference();
 
@@ -125,6 +126,18 @@ test('math: defaults change nothing, known values', () => {
 	expect(pixel(get_data('hue_saturation', { hue: 120 }), [255, 0, 0])).toEqual([0, 255, 0]);
 	expect(pixel(get_data('hue_saturation', { saturation: -100 }), [200, 100, 0])).toEqual([100, 100, 100]);
 	expect(pixel(get_data('hue_saturation', { lightness: 100 }), [200, 100, 0])).toEqual([255, 255, 255]);
+	//color ranges: only colors of that hue change, neighbours partly, grays not at all
+	var reds = get_data('hue_saturation', { reds: { hue: 120, saturation: 0, lightness: -100 } });
+	expect(pixel(reds, [255, 0, 0])).toEqual([0, 0, 0]);
+	expect(pixel(get_data('hue_saturation', { reds: { hue: 120, saturation: 0, lightness: 0 } }), [255, 0, 0])).toEqual([0, 255, 0]);
+	expect(pixel(reds, [0, 0, 255])).toEqual([0, 0, 255]);
+	expect(pixel(reds, [128, 128, 128])).toEqual([128, 128, 128]);
+	//orange (30 degrees) is half red, half yellow
+	expect(pixel(get_data('hue_saturation', { reds: { hue: 0, saturation: -100, lightness: 0 } }), [255, 128, 0])).toEqual([192, 128, 63]);
+	//old data without ranges, colorize ignores ranges
+	expect(pixel({ kind: 'hue_saturation', hue: 120, saturation: 0, lightness: 0, colorize: false }, [255, 0, 0])).toEqual([0, 255, 0]);
+	expect(reference.compile_adjustment(get_data('hue_saturation', { colorize: true, reds: { hue: 50, saturation: 0, lightness: 0 } })).hsl.ranges).toBe(null);
+
 	//1 stop doubles linear light: 0.5 sRGB -> linear 0.214 -> 0.428 -> 0.686 sRGB
 	expect(pixel(get_data('exposure', { exposure: 1 }), [128, 128, 128])).toEqual([176, 176, 176]);
 
@@ -236,6 +249,135 @@ test('levels dialog: live preview, channels, one history step, edit, cancel', as
 	expect(cancelled.history).toBe(state.history);
 
 	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+/**
+ * clicks canvas at document position (zoom is 100%)
+ */
+async function click_canvas(page, x, y) {
+	const box = await page.locator('#canvas_minipaint').boundingBox();
+	await page.mouse.click(box.x + x + 0.5, box.y + y + 0.5);
+	await page.waitForTimeout(100);
+}
+
+async function get_document_color(page, x, y) {
+	return page.evaluate(({ x, y }) => {
+		var canvas = document.createElement('canvas');
+		canvas.width = window.AppConfig.WIDTH;
+		canvas.height = window.AppConfig.HEIGHT;
+		var ctx = canvas.getContext('2d');
+		window.Layers.convert_layers_to_canvas(ctx, null, false);
+		return Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3);
+	}, { x, y });
+}
+
+test('levels dialog: auto, eyedroppers, preview', async ({ page }) => {
+	const report = await setup(page);
+	//less contrast, so auto has something to do
+	await insert(page, get_data('levels', { rgb: { in_black: 0, gamma: 1, in_white: 255, out_black: 60, out_white: 200 } }));
+	const before_pixels = await get_pixels(page);
+	await run_target(page, 'layer/adjustment.levels');
+	const data = () => page.evaluate(() => window.AppConfig.layer.data);
+	const start = await h.wait_idle(page);
+
+	await page.locator('#adjustment_auto').click();
+	let result = await data();
+	expect(result.rgb, 'auto changes channels, not RGB').toEqual(reference.get_default_data('levels').rgb);
+	expect(['red', 'green', 'blue'].some((name) => result[name].in_black > 0 || result[name].in_white < 255)).toBe(true);
+	await page.locator('#adjustment_reset').click();
+
+	//black point: color of gradient becomes black, tool does not get the click
+	const dark = await get_document_color(page, 10, 280);
+	await page.locator('.adjustment_pick[data-pick="black"]').click();
+	await click_canvas(page, 10, 280);
+	result = await data();
+	expect([result.red.in_black, result.green.in_black, result.blue.in_black]).toEqual(dark);
+	const after_pick = await get_document_color(page, 10, 280);
+	expect(Math.max(...after_pick)).toBeLessThanOrEqual(1);
+	const state = await h.wait_idle(page);
+	expect(state.history).toBe(start.history);
+	expect(state.document.layers.length).toBe(start.document.layers.length);
+
+	//gray point: color becomes neutral
+	await page.locator('#adjustment_reset').click();
+	await page.locator('.adjustment_pick[data-pick="gray"]').click();
+	await expect(page.locator('.adjustment_pick[data-pick="black"]')).not.toHaveClass(/active/);
+	await click_canvas(page, 200, 150);
+	const gray = await get_document_color(page, 200, 150);
+	expect(Math.max(...gray) - Math.min(...gray), 'neutral: ' + gray).toBeLessThanOrEqual(3);
+
+	//white point, then turned off: clicks go to tool again
+	await page.locator('.adjustment_pick[data-pick="white"]').click();
+	await click_canvas(page, 390, 290);
+	result = await data();
+	expect(result.blue.in_white).toBeLessThan(255);
+	await page.locator('.adjustment_pick[data-pick="white"]').click();
+	expect(await page.evaluate(() => document.body.classList.contains('picking_color'))).toBe(false);
+
+	//preview off shows colors without adjustment, values stay
+	await page.locator('#pop_data_preview').uncheck();
+	await h.wait_idle(page);
+	expect(max_difference(before_pixels, await get_pixels(page))).toBe(0);
+	await page.locator('#pop_data_preview').check();
+	await h.wait_idle(page);
+	expect(max_difference(before_pixels, await get_pixels(page))).toBeGreaterThan(20);
+	await page.locator('#pop_data_preview').uncheck();
+	const after = await confirm(page);
+	expect(JSON.parse(after.document.layers[3].data).blue.in_white).toBe(result.blue.in_white);
+	expect(max_difference(before_pixels, await get_pixels(page)), 'Ok applies values').toBeGreaterThan(20);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('hue / saturation dialog: color ranges, pick range, colorize', async ({ page }) => {
+	const report = await setup(page);
+	const set = (name, value) => page.evaluate(({ name, value }) => {
+		var input = document.querySelector('#pop_data_' + name);
+		input.value = value;
+		input.dispatchEvent(new Event('input'));
+		input.dispatchEvent(new Event('change'));
+	}, { name, value });
+	await run_target(page, 'layer/adjustment.hue_saturation');
+	const data = () => page.evaluate(() => window.AppConfig.layer.data);
+	const bar = () => page.locator('#adjustment_hue_bar').evaluate((element) => element.toDataURL());
+
+	await set('hue', 20);
+	const first_bar = await bar();
+	await page.selectOption('#pop_data_range', 'Blues');
+	expect(await page.inputValue('#pop_data_hue'), 'values of blues').toBe('0');
+	expect(await bar(), 'other range is marked').not.toBe(first_bar);
+	await set('saturation', -80);
+	let result = await data();
+	expect(result.hue).toBe(20);
+	expect(result.blues).toEqual({ hue: 0, saturation: -80, lightness: 0 });
+	await page.selectOption('#pop_data_range', 'Master');
+	expect(await page.inputValue('#pop_data_saturation')).toBe('0');
+
+	//click on blue end of gradient selects blues, on white nothing changes
+	await page.selectOption('#pop_data_range', 'Reds');
+	await page.locator('.adjustment_pick[data-pick="range"]').click();
+	await click_canvas(page, 395, 295);
+	expect(await page.inputValue('#pop_data_range')).toBe('Blues');
+	expect(await page.inputValue('#pop_data_saturation')).toBe('-80');
+	await click_canvas(page, 45, 45);
+	expect(await page.inputValue('#pop_data_range')).toBe('Blues');
+	await page.locator('.adjustment_pick[data-pick="range"]').click();
+
+	//colorize: master only
+	await page.locator('#pop_data_colorize').check();
+	expect(await page.inputValue('#pop_data_range')).toBe('Master');
+	expect(await page.locator('#pop_data_range').isDisabled()).toBe(true);
+	await page.locator('#pop_data_colorize').uncheck();
+	expect(await page.locator('#pop_data_range').isDisabled()).toBe(false);
+
+	const after = await confirm(page);
+	result = JSON.parse(after.document.layers[2].data);
+	expect(result.colorize).toBe(false);
+	expect(result.blues.saturation).toBe(-80);
+	expect(result.hue).toBe(20);
+	expect(report.errors).toEqual([]);
+	//message about white (gray) color is not error
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });
 

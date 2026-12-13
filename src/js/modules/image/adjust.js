@@ -79,6 +79,7 @@ class Image_adjust_class {
 		this.Layer_adjustment.open_dialog({
 			data: get_default_data(kind),
 			get_pixels: () => this.get_small_pixels(source, canvas.width, canvas.height),
+			pick_color: (x, y) => is_valid() ? this.get_color(layer, source, x, y) : null,
 			on_preview: function (new_data) {
 				//big image can be slower than mouse events: only last change of each frame is drawn
 				var is_waiting = data != null;
@@ -115,6 +116,37 @@ class Image_adjust_class {
 			on_cancel: restore,
 			on_abort: restore,
 		});
+	}
+
+	/**
+	 * returns color of layer pixels (before changes) at this place of document
+	 *
+	 * @param {object} layer
+	 * @param {CanvasImageSource} source pixels of layer, or its mask
+	 * @param {number} x
+	 * @param {number} y
+	 * @returns {int[]|null} [r, g, b], null if transparent
+	 */
+	get_color(layer, source, x, y) {
+		var canvas = document.createElement('canvas');
+		canvas.width = 1;
+		canvas.height = 1;
+		var ctx = canvas.getContext('2d');
+		ctx.translate(-Math.floor(x), -Math.floor(y));
+		//same as layer, without its effects
+		this.Base_layers.render_object(ctx, Object.assign({}, layer, {
+			type: 'image', //can be mask of adjustment layer
+			visible: true,
+			opacity: 100,
+			composition: 'source-over',
+			link: source,
+			link_canvas: null,
+			mask: null,
+			filters: [],
+			styles: null,
+		}));
+		var pixel = ctx.getImageData(0, 0, 1, 1).data;
+		return pixel[3] == 0 ? null : [pixel[0], pixel[1], pixel[2]];
 	}
 
 	/**

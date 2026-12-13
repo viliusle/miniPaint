@@ -5,7 +5,9 @@
  * layer.data = {kind, ...values}, immutable: every change assigns new object. Values by kind:
  * - levels: {rgb, red, green, blue}, each {in_black, gamma, in_white, out_black, out_white}
  * - curves: {rgb, red, green, blue}, each array of points [input, output], 0-255
- * - hue_saturation: {hue, saturation, lightness, colorize}
+ * - hue_saturation: {hue, saturation, lightness, colorize, reds, yellows, greens, cyans, blues, magentas}, each range
+ *   {hue, saturation, lightness} changes only colors of that hue. Ranges are not used with colorize. Old data can
+ *   be without ranges.
  * - exposure: {exposure, offset, gamma}
  * - color_balance: {shadows_red, shadows_green, shadows_blue, midtones_*, highlights_*, preserve_luminosity}
  *
@@ -17,6 +19,10 @@
 import { rgb_to_hsl, hsl_to_rgb } from './hsl.js';
 
 export const CHANNELS = ['rgb', 'red', 'green', 'blue'];
+
+//color ranges of hue_saturation, centers at 0, 60, ... 300 degrees. Each range changes hues within 15 degrees of its
+//center fully, then less until 45 degrees: neighbour ranges overlap, weights of all ranges add up to 1.
+export const HUE_RANGES = ['reds', 'yellows', 'greens', 'cyans', 'blues', 'magentas'];
 
 //blend modes of adjusted colors over original colors. Other compositions work as normal.
 export const BLEND_MODES = ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge',
@@ -43,6 +49,9 @@ export function get_default_data(kind) {
 	}
 	else if (kind == 'hue_saturation') {
 		Object.assign(data, { hue: 0, saturation: 0, lightness: 0, colorize: false });
+		for (let range of HUE_RANGES) {
+			data[range] = { hue: 0, saturation: 0, lightness: 0 };
+		}
 	}
 	else if (kind == 'exposure') {
 		Object.assign(data, { exposure: 0, offset: 0, gamma: 1 });
@@ -180,11 +189,44 @@ function color_balance_function(data, channel) {
 }
 
 /**
+ * values of hue_saturation sliders: hue 0-1 (full circle), saturation and lightness -1 - 1
+ */
+function hsl_values(values) {
+	values = values || {};
+	return {
+		hue: number(values.hue, 0) / 360,
+		saturation: clamp(number(values.saturation, 0) / 100, -1, 1),
+		lightness: clamp(number(values.lightness, 0) / 100, -1, 1),
+	};
+}
+
+/**
+ * saturation slider -1 - 1 -> multiplier, up to 3 times more saturation
+ */
+function saturation_multiplier(value) {
+	return value < 0 ? 1 + value : 1 + value * 2;
+}
+
+/**
+ * how much color range changes color of this hue
+ *
+ * @param {number} hue 0-1, any number
+ * @param {int} index of range in HUE_RANGES
+ * @returns {number} 0-1
+ */
+export function hue_range_weight(hue, index) {
+	var shifted = hue - index / 6 + 0.5;
+	var distance = Math.abs(shifted - Math.floor(shifted) - 0.5); //0 - 0.5
+	return clamp((0.125 - distance) * 12);
+}
+
+/**
  * turns adjustment data into program for shader and apply_adjustment()
  *
  * @param {object} data layer.data
  * @returns {{lut: Uint8Array, hsl: object|null, preserve_luminosity: boolean}|null} null if nothing changes.
- *     lut: 256 RGBA values (alpha not used)
+ *     lut: 256 RGBA values (alpha not used). hsl: {colorize, hue, saturation, lightness, ranges}, ranges is null or
+ *     Float32Array of [hue, saturation multiplier, lightness] for each of HUE_RANGES
  */
 export function compile_adjustment(data) {
 	if (data == null) {
@@ -210,16 +252,25 @@ export function compile_adjustment(data) {
 		preserve_luminosity = data.preserve_luminosity === true;
 	}
 	else if (data.kind == 'hue_saturation') {
-		var saturation = clamp(number(data.saturation, 0) / 100, -1, 1);
-		var lightness = clamp(number(data.lightness, 0) / 100, -1, 1);
-		var hue = number(data.hue, 0) / 360;
+		var { hue, saturation, lightness } = hsl_values(data);
 		if (data.colorize === true) {
 			//slider in the middle is 50% saturation
-			hsl = { colorize: true, hue: hue - Math.floor(hue), saturation: (saturation + 1) / 2, lightness: lightness };
+			hsl = { colorize: true, hue: hue - Math.floor(hue), saturation: (saturation + 1) / 2, lightness: lightness,
+				ranges: null };
 		}
-		else if (hue != 0 || saturation != 0 || lightness != 0) {
-			//up to 3 times more saturation
-			hsl = { colorize: false, hue: hue, saturation: saturation < 0 ? 1 + saturation : 1 + saturation * 2, lightness: lightness };
+		else {
+			//[hue, saturation multiplier, lightness] of each range
+			var ranges = new Float32Array(HUE_RANGES.length * 3);
+			var has_ranges = false;
+			HUE_RANGES.forEach((name, i) => {
+				var values = hsl_values(data[name]);
+				ranges.set([values.hue, saturation_multiplier(values.saturation), values.lightness], i * 3);
+				has_ranges = has_ranges || values.hue != 0 || values.saturation != 0 || values.lightness != 0;
+			});
+			if (hue != 0 || saturation != 0 || lightness != 0 || has_ranges) {
+				hsl = { colorize: false, hue: hue, saturation: saturation_multiplier(saturation), lightness: lightness,
+					ranges: has_ranges ? ranges : null };
+			}
 		}
 	}
 
@@ -350,13 +401,37 @@ function apply_hsl(c, hsl) {
 	}
 	else {
 		var values = rgb_to_hsl(c[0], c[1], c[2]);
-		r = hsl_to_rgb(values[0] + hsl.hue, clamp(values[1] * hsl.saturation), values[2]);
+		//changes of color ranges, mixed by weight of this hue
+		var hue = 0;
+		var saturation = 1;
+		var lightness = 0;
+		if (hsl.ranges != null) {
+			for (var i = 0; i < 6; i++) {
+				var weight = hue_range_weight(values[0], i);
+				hue += weight * hsl.ranges[i * 3];
+				saturation += weight * (hsl.ranges[i * 3 + 1] - 1);
+				lightness += weight * hsl.ranges[i * 3 + 2];
+			}
+			//grays have no hue
+			lightness *= values[1];
+		}
+		r = hsl_to_rgb(values[0] + hue + hsl.hue, clamp(values[1] * saturation * hsl.saturation), values[2]);
+		r = change_lightness(r, lightness);
 	}
-	//lightness: mix with white or black
-	if (hsl.lightness > 0) {
-		return r.map((v) => v + (1 - v) * hsl.lightness);
+	return change_lightness(r, hsl.lightness);
+}
+
+/**
+ * mixes color with white or black
+ *
+ * @param {number[]} c
+ * @param {number} lightness -1 - 1
+ */
+function change_lightness(c, lightness) {
+	if (lightness > 0) {
+		return c.map((v) => v + (1 - v) * lightness);
 	}
-	return r.map((v) => v * (1 + hsl.lightness));
+	return c.map((v) => v * (1 + lightness));
 }
 
 function blend_channel(mode, b, s) {

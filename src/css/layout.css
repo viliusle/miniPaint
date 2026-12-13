@@ -912,6 +912,18 @@ canvas{
 	cursor: crosshair;
 	touch-action: none;
 }
+#popups .adjustment_hue_bar{
+	display: block;
+	margin: 0 auto;
+	border: 1px solid var(--border-color);
+}
+#popups .adjustment_pick.active{
+	outline: 2px solid #419147;
+	outline-color: var(--background-color-active);
+}
+body.picking_color #canvas_minipaint{
+	cursor: crosshair !important;
+}
 #popups .adjustment_info{
 	text-align: center;
 	min-height: 1.5em;

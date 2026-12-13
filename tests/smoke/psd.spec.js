@@ -221,11 +221,19 @@ test('adjustment values survive save and open', async ({ page }) => {
 	await new_document(page);
 	await page.evaluate(async () => {
 		var tone = (value) => ({ in_black: value, gamma: 1.3, in_white: 250 - value, out_black: 5, out_white: 245 });
+		var hue_saturation = () => {
+			var data = { kind: 'hue_saturation' };
+			for (var name of ['reds', 'yellows', 'greens', 'cyans', 'blues', 'magentas']) {
+				data[name] = { hue: 0, saturation: 0, lightness: 0 };
+			}
+			return data;
+		};
 		var list = [
 			{ kind: 'levels', rgb: tone(10), red: tone(20), green: tone(30), blue: tone(40) },
 			{ kind: 'curves', rgb: [[0, 10], [100, 140], [255, 250]], red: [[0, 0], [255, 255]], green: [[20, 0], [255, 200]], blue: [[0, 0], [255, 255]] },
-			{ kind: 'hue_saturation', hue: -40, saturation: 30, lightness: -10, colorize: false },
-			{ kind: 'hue_saturation', hue: -60, saturation: 20, lightness: 5, colorize: true },
+			Object.assign(hue_saturation(), { hue: -40, saturation: 30, lightness: -10, colorize: false,
+				reds: { hue: 15, saturation: -20, lightness: 10 }, cyans: { hue: -90, saturation: 40, lightness: -30 } }),
+			Object.assign(hue_saturation(), { hue: -60, saturation: 20, lightness: 5, colorize: true }),
 			{ kind: 'exposure', exposure: 0.75, offset: 0.02, gamma: 1.2 },
 			{ kind: 'color_balance', shadows_red: 10, shadows_green: -20, shadows_blue: 30, midtones_red: -40, midtones_green: 50,
 				midtones_blue: -60, highlights_red: 70, highlights_green: -80, highlights_blue: 90, preserve_luminosity: false },

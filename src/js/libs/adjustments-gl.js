@@ -28,6 +28,8 @@ uniform float opacity;
 uniform int mode;
 uniform int hsl_mode; //0 - none, 1 - change, 2 - colorize
 uniform vec3 hsl;
+uniform bool use_ranges;
+uniform vec3 ranges[6]; //hue, saturation multiplier, lightness of color ranges
 uniform bool preserve_luminosity;
 
 float luminosity(vec3 c) {
@@ -55,6 +57,13 @@ vec3 set_saturation(vec3 c, float s) {
 	float n = min3(c);
 	float d = max3(c) - n;
 	return d > 0.0 ? (c - n) * s / d : vec3(0.0);
+}
+float hue_range_weight(float hue, int index) {
+	float distance = abs(fract(hue - float(index) / 6.0 + 0.5) - 0.5);
+	return clamp((0.125 - distance) * 12.0, 0.0, 1.0);
+}
+vec3 change_lightness(vec3 c, float lightness) {
+	return lightness > 0.0 ? c + (1.0 - c) * lightness : c * (1.0 + lightness);
 }
 vec3 rgb_to_hsl(vec3 c) {
 	float x = max3(c);
@@ -124,9 +133,18 @@ void main() {
 		}
 		else {
 			vec3 values = rgb_to_hsl(color);
-			color = hsl_to_rgb(values.x + hsl.x, clamp(values.y * hsl.y, 0.0, 1.0), values.z);
+			//hue, saturation multiplier, lightness of color ranges, mixed by weight of this hue
+			vec3 range = vec3(0.0, 1.0, 0.0);
+			if (use_ranges) {
+				for (int i = 0; i < 6; i++) {
+					range += hue_range_weight(values.x, i) * (ranges[i] - vec3(0.0, 1.0, 0.0));
+				}
+				range.z *= values.y; //grays have no hue
+			}
+			color = hsl_to_rgb(values.x + range.x + hsl.x, clamp(values.y * range.y * hsl.y, 0.0, 1.0), values.z);
+			color = change_lightness(color, range.z);
 		}
-		color = hsl.z > 0.0 ? color + (1.0 - color) * hsl.z : color * (1.0 + hsl.z);
+		color = change_lightness(color, hsl.z);
 	}
 	if (preserve_luminosity) {
 		color = set_luminosity(color, luminosity(old));
@@ -176,7 +194,8 @@ class Renderer {
 		gl.useProgram(program);
 
 		this.uniforms = {};
-		for (var name of ['image', 'lut', 'mask', 'use_mask', 'opacity', 'mode', 'hsl_mode', 'hsl', 'preserve_luminosity']) {
+		for (var name of ['image', 'lut', 'mask', 'use_mask', 'opacity', 'mode', 'hsl_mode', 'hsl', 'use_ranges', 'ranges',
+			'preserve_luminosity']) {
 			this.uniforms[name] = gl.getUniformLocation(program, name);
 		}
 		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -213,6 +232,10 @@ class Renderer {
 		gl.uniform1i(uniforms.hsl_mode, hsl == null ? 0 : (hsl.colorize ? 2 : 1));
 		if (hsl != null) {
 			gl.uniform3f(uniforms.hsl, hsl.hue, hsl.saturation, hsl.lightness);
+			gl.uniform1i(uniforms.use_ranges, hsl.ranges != null ? 1 : 0);
+			if (hsl.ranges != null) {
+				gl.uniform3fv(uniforms.ranges, hsl.ranges);
+			}
 		}
 		gl.uniform1i(uniforms.preserve_luminosity, program.preserve_luminosity ? 1 : 0);
 		gl.uniform1f(uniforms.opacity, options.opacity);
