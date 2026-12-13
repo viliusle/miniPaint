@@ -96,7 +96,6 @@
     "Center": "가운데",
     "Center x:": "가운데 X:",
     "Center y:": "가운데 Y:",
-    "Center:": "센터:",
     "Change Composition": "구성 변경",
     "Change Layer Details": "레이어 세부 정보 변경",
     "Change Opacity": "불투명도 변경",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "커닝 :",
-    "Key-Points": "키 포인트",
     "Keyboard Shortcuts": "키보드 단축키",
     "Keyword:": "키워드:",
     "Lanczos": "Lanczos",
@@ -869,8 +867,8 @@
     "Zoom Out": "축소",
     "Zoom in": "확대",
     "Zoom out": "축소",
-    "Zoom:": "확대/축소:",
     "Altitude": "",
+    "Center:": "센터:",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": "확대/축소:"
 }

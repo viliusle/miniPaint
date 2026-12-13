@@ -96,7 +96,6 @@
     "Center": "Midden",
     "Center x:": "Middelpunt x:",
     "Center y:": "Middelpunt y:",
-    "Center:": "Midden:",
     "Change Composition": "Compositie wijzigen",
     "Change Layer Details": "Laagdetails wijzigen",
     "Change Opacity": "Wijzig de dekking",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "Kerning:",
-    "Key-Points": "Belangrijke Punten",
     "Keyboard Shortcuts": "Sneltoetsen",
     "Keyword:": "Sleutelwoord:",
     "Lanczos": "Lanczos",
@@ -869,8 +867,8 @@
     "Zoom Out": "Uitzoomen",
     "Zoom in": "Inzoomen",
     "Zoom out": "Uitzoomen",
-    "Zoom:": "Zoom:",
     "Altitude": "",
+    "Center:": "Midden:",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": "Zoom:"
 }

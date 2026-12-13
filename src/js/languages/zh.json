@@ -96,7 +96,6 @@
     "Center": "中心",
     "Center x:": "中心x：",
     "Center y:": "中心y：",
-    "Center:": "中心：",
     "Change Composition": "更改合成",
     "Change Layer Details": "更改图层详情",
     "Change Opacity": "更改不透明度",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "字距：",
-    "Key-Points": "关键点",
     "Keyboard Shortcuts": "键盘快捷键",
     "Keyword:": "关键字：",
     "Lanczos": "Lanczos",
@@ -869,8 +867,8 @@
     "Zoom Out": "缩小",
     "Zoom in": "放大",
     "Zoom out": "缩小",
-    "Zoom:": "缩放：",
     "Altitude": "",
+    "Center:": "中心：",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": "缩放："
 }

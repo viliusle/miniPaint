@@ -96,7 +96,6 @@
     "Center": "مركز",
     "Center x:": "المركز x:",
     "Center y:": "مركز ص:",
-    "Center:": "مركز:",
     "Change Composition": "تغيير التكوين",
     "Change Layer Details": "تغيير تفاصيل الطبقة",
     "Change Opacity": "تغيير التعتيم",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "تقنين الأحرف:",
-    "Key-Points": "النقاط الرئيسية",
     "Keyboard Shortcuts": "اختصارات لوحة المفاتيح",
     "Keyword:": "الكلمة الرئيسية:",
     "Lanczos": "لانكوز",
@@ -869,8 +867,8 @@
     "Zoom Out": "تصغير",
     "Zoom in": "تكبير",
     "Zoom out": "تصغير",
-    "Zoom:": "تكبير:",
     "Altitude": "",
+    "Center:": "مركز:",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": "تكبير:"
 }

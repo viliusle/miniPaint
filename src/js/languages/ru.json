@@ -96,7 +96,6 @@
     "Center": "Центр",
     "Center x:": "Центр x:",
     "Center y:": "Центр y:",
-    "Center:": "Центр:",
     "Change Composition": "Изменить состав",
     "Change Layer Details": "Изменить сведения о слое",
     "Change Opacity": "Изменить непрозрачность",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "Интервал:",
-    "Key-Points": "Ключевые точки",
     "Keyboard Shortcuts": "Горячие клавиши",
     "Keyword:": "Ключевое слово:",
     "Lanczos": "Lanczos",
@@ -869,8 +867,8 @@
     "Zoom Out": "Отдалить",
     "Zoom in": "Приблизить",
     "Zoom out": "Отдалить",
-    "Zoom:": "Приблизить:",
     "Altitude": "",
+    "Center:": "Центр:",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": "Приблизить:"
 }

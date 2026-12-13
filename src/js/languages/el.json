@@ -96,7 +96,6 @@
     "Center": "Κέντρο",
     "Center x:": "Κέντρο Χ",
     "Center y:": "Κέντρο Υ",
-    "Center:": "Κέντρο",
     "Change Composition": "Αλλαγή Σύνθεσης",
     "Change Layer Details": "Λεπτομέρειες αλλαγής επιπέδου",
     "Change Opacity": "Αλλαγή αδιαφάνειας",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "Διάστημα χαρακτήρων",
-    "Key-Points": "Σημεία - κλειδί",
     "Keyboard Shortcuts": "Συντομεύσεις πληκτρολογίου",
     "Keyword:": "Λέξη - κλειδί",
     "Lanczos": "Ζώνη Γλώσσας",
@@ -869,8 +867,8 @@
     "Zoom Out": "Σμίκρυνση",
     "Zoom in": "Μεγένθυση",
     "Zoom out": "Σμίκρυνση",
-    "Zoom:": "Εστίαση (Ζούμ)",
     "Altitude": "",
+    "Center:": "Κέντρο",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": "Εστίαση (Ζούμ)"
 }

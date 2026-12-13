@@ -96,7 +96,6 @@
     "Center": "Centre",
     "Center x:": "Centre x:",
     "Center y:": "Centre y:",
-    "Center:": "Centre:",
     "Change Composition": "",
     "Change Layer Details": "",
     "Change Opacity": "",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "",
-    "Key-Points": "",
     "Keyboard Shortcuts": "",
     "Keyword:": "",
     "Lanczos": "",
@@ -869,8 +867,8 @@
     "Zoom Out": "",
     "Zoom in": "",
     "Zoom out": "",
-    "Zoom:": "",
     "Altitude": "",
+    "Center:": "Centre:",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": ""
 }

@@ -96,7 +96,6 @@
     "Center": "Centras",
     "Center x:": "Centras x:",
     "Center y:": "Centras y:",
-    "Center:": "Centras:",
     "Change Composition": "Keisti kompoziciją",
     "Change Layer Details": "Keisti išsamią informaciją",
     "Change Opacity": "Pakeiskite neskaidrumą",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "Kerningas:",
-    "Key-Points": "Pagrindiniai klausimai",
     "Keyboard Shortcuts": "Klaviatūros nuorodos",
     "Keyword:": "Raktinis žodis:",
     "Lanczos": "Lanczos",
@@ -869,8 +867,8 @@
     "Zoom Out": "Nutolinti",
     "Zoom in": "Priartinti",
     "Zoom out": "Nutolinti",
-    "Zoom:": "Priartinimas:",
     "Altitude": "",
+    "Center:": "Centras:",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -890,5 +888,6 @@
     "Spread": "",
     "Start color": "",
     "Style": "",
-    "Zoom blur": "Padidinti blur"
+    "Zoom blur": "Padidinti blur",
+    "Zoom:": "Priartinimas:"
 }

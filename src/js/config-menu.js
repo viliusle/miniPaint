@@ -869,10 +869,6 @@ const menuDefinition = [
 				target: 'tools/sprites.sprites'
 			},
 			{
-				name: 'Key-Points',
-				target: 'tools/keypoints.keypoints'
-			},
-			{
 				name: 'Content Fill',
 				ellipsis: true,
 				target: 'tools/content_fill.content_fill'

@@ -96,7 +96,6 @@
     "Center": "センター",
     "Center x:": "センターx：",
     "Center y:": "センターy：",
-    "Center:": "センター：",
     "Change Composition": "構成を変更する",
     "Change Layer Details": "レイヤーの詳細を変更する",
     "Change Opacity": "不透明度を変更する",
@@ -401,7 +400,6 @@
     "Keep transparency:": "",
     "Kerning": "",
     "Kerning:": "字詰め：",
-    "Key-Points": "キーポイント",
     "Keyboard Shortcuts": "キーボードショートカット",
     "Keyword:": "キーワード：",
     "Lanczos": "ランチョス",
@@ -869,8 +867,8 @@
     "Zoom Out": "ズームアウトする",
     "Zoom in": "ズームイン",
     "Zoom out": "ズームアウトする",
-    "Zoom:": "ズーム：",
     "Altitude": "",
+    "Center:": "センター：",
     "Choke": "",
     "Color": "",
     "Depth": "",
@@ -889,5 +887,6 @@
     "Soften": "",
     "Spread": "",
     "Start color": "",
-    "Style": ""
+    "Style": "",
+    "Zoom:": "ズーム："
 }
