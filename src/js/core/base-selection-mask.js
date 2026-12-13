@@ -46,6 +46,7 @@ class Base_selection_mask_class {
 		this.ants_pattern = null;
 		this.drawn_empty = true;
 		this.move = null; //{x, y, dx, dy, started}: outline being dragged, not applied yet
+		this.hidden = false; //see set_hidden()
 	}
 
 	/**
@@ -84,6 +85,18 @@ class Base_selection_mask_class {
 	set_mask(mask) {
 		this.mask = mask;
 		config.need_render = true;
+	}
+
+	/**
+	 * hides outline (marching ants), e.g. while selected pixels are transformed and outline is not at their place
+	 *
+	 * @param {boolean} hidden
+	 */
+	set_hidden(hidden) {
+		if (this.hidden != hidden) {
+			this.hidden = hidden;
+			this.draw(true);
+		}
 	}
 
 	/**
@@ -977,7 +990,7 @@ class Base_selection_mask_class {
 			this.ants_offset = (this.ants_offset + 1) % ANTS_PERIOD;
 		}
 
-		var visible = this.view_matrix != null && (this.mask != null || this.preview != null);
+		var visible = this.view_matrix != null && (this.mask != null || this.preview != null) && !this.hidden;
 		if (!visible && this.drawn_empty) {
 			return;
 		}

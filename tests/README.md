@@ -41,7 +41,9 @@ Spec files:
   Also Image > Levels / Curves on pixels of a layer, and their live histogram.
 - **retouch.spec.js** - healing brush, dodge / burn, smudge: pixel math, rotated and resized layers, automatic and sampled source.
 - **transform.spec.js** - free transform: geometry, WebGL result against CPU reference, all modes with mouse and keyboard,
-  preview equals result, layer mask and style, pending changes are applied by other tools, layers, menu items and shortcuts.
+  preview equals result, layer mask and style, pending changes are applied by other tools, layers, menu items and shortcuts,
+  groups and layers selected with Ctrl + click, selected pixels (selection follows), vector layers kept editable or converted
+  after question (shape, text, line, brush), mask of adjustment layer, number fields, snapping.
 - **group.spec.js** - layer groups: rendering against plain canvas reference (pass through, opacity, composition, clipping,
   adjustment layers, filters, nested), render cache, group / ungroup / move / duplicate / delete / merge, drag and drop in
   layers panel, JSON, and menu commands run with a group as active layer.

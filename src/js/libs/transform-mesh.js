@@ -5,7 +5,9 @@
  * - quad: 4 corners [x, y] in document, clockwise from top left corner of image
  * - warp: null, or 16 control points [u, v] of bicubic Bezier surface, 4 rows of 4. They are in "unit space": whole image
  *   is square 0-1, so points of not warped image are 0, 1/3, 2/3, 1.
- * Point of image is moved by warp first, then perspective transformation puts unit square on quad.
+ * - source: optional, only when one shape transforms several images (layers, selected pixels): affine matrix
+ *   [a, b, c, d, e, f] (like DOMMatrix) from unit space of this image to unit space of the shape. Use get_item_shape().
+ * Point of image is moved by source matrix and warp first, then perspective transformation puts unit square on quad.
  *
  * create_mesh() divides result into triangles. They are drawn by WebGL (transform-gl.js), or by draw_mesh() here (fallback
  * and reference), so sampling in these 2 files must match.
@@ -121,6 +123,131 @@ export function drag_warp_surface(warp, u, v, dx, dy) {
 }
 
 /**
+ * @returns {number[]} position of image point in unit space of shape quad: after source matrix and warp
+ */
+export function get_shape_point(shape, u, v) {
+	var m = shape.source;
+	if (m != null) {
+		[u, v] = [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]];
+	}
+	return get_warped_point(shape.warp, u, v);
+}
+
+/**
+ * Returns shape of one image that is transformed together with others: shape of all of them, and position of this image
+ * in it. Without warp, result is simple quad (perspective of a part is also perspective).
+ *
+ * @param {{quad: number[][], warp: number[][]|null}} shape
+ * @param {number[]|null} source affine matrix [a, b, c, d, e, f]: unit space of image -> unit space of shape
+ * @returns {{quad: number[][], warp: number[][]|null, source: number[]|undefined}}
+ */
+export function get_item_shape(shape, source) {
+	if (source == null || is_identity(source)) {
+		return { quad: shape.quad, warp: shape.warp };
+	}
+	if (shape.warp == null) {
+		var matrix = get_quad_matrix(shape.quad);
+		var item = { quad: shape.quad, warp: null, source: source };
+		return { quad: [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => apply_matrix(matrix, get_shape_point(item, u, v))), warp: null };
+	}
+	return { quad: shape.quad, warp: shape.warp, source: source };
+}
+
+function is_identity(m) {
+	return [1, 0, 0, 1, 0, 0].every((value, i) => Math.abs(m[i] - value) < 1e-9);
+}
+
+/**
+ * returns matrix of document positions: where each point goes when original quad becomes new one (no warp)
+ *
+ * @param {number[][]} original quad
+ * @param {number[][]} quad
+ * @returns {number[]} 3 x 3, by rows, normalized (last value 1)
+ */
+export function get_document_matrix(original, quad) {
+	var m = multiply_matrix(get_quad_matrix(quad), invert_matrix(get_quad_matrix(original)));
+	return m.map((value) => value / m[8]);
+}
+
+export function multiply_matrix(a, b) {
+	var result = [];
+	for (var row = 0; row < 3; row++) {
+		for (var column = 0; column < 3; column++) {
+			result.push(a[row * 3] * b[column] + a[row * 3 + 1] * b[3 + column] + a[row * 3 + 2] * b[6 + column]);
+		}
+	}
+	return result;
+}
+
+/**
+ * true if matrix (normalized) has no perspective
+ */
+export function is_affine_matrix(m) {
+	return Math.abs(m[6]) < 1e-9 && Math.abs(m[7]) < 1e-9;
+}
+
+/**
+ * Returns position, size and rotation of quad, as in fields of free transform: average sides of quad are its width and
+ * height, (x, y) is top left corner before rotation around center.
+ *
+ * @param {number[][]} quad
+ * @returns {{x: number, y: number, width: number, height: number, angle: number, center: number[], a: number[], b: number[]}}
+ *     a, b: directions of top and left sides
+ */
+export function get_quad_frame(quad) {
+	var [p0, p1, p2, p3] = quad;
+	var a = [(p1[0] - p0[0] + p2[0] - p3[0]) / 2, (p1[1] - p0[1] + p2[1] - p3[1]) / 2];
+	var b = [(p3[0] - p0[0] + p2[0] - p1[0]) / 2, (p3[1] - p0[1] + p2[1] - p1[1]) / 2];
+	var center = [0, 1].map((i) => (p0[i] + p1[i] + p2[i] + p3[i]) / 4);
+	var width = Math.hypot(a[0], a[1]);
+	var height = Math.hypot(b[0], b[1]);
+	var angle = Math.atan2(a[1], a[0]) * 180 / Math.PI;
+	return {
+		x: center[0] - width / 2,
+		y: center[1] - height / 2,
+		width: width,
+		height: height,
+		angle: angle,
+		center: center,
+		a: a,
+		b: b,
+	};
+}
+
+/**
+ * returns quad with other position, size or rotation (fields of get_quad_frame()), shape of quad is kept
+ *
+ * @param {number[][]} quad
+ * @param {object} values some of x, y, width, height, angle
+ * @returns {number[][]}
+ */
+export function set_quad_frame(quad, values) {
+	var frame = get_quad_frame(quad);
+	var target = Object.assign({}, frame, values);
+	var { a, b } = frame;
+	var determinant = a[0] * b[1] - a[1] * b[0];
+	if (Math.abs(determinant) < 1e-9 || !(target.width > 0) || !(target.height > 0)) {
+		return quad;
+	}
+	var scale_a = target.width / frame.width;
+	var scale_b = target.height / frame.height;
+	var turn = (target.angle - frame.angle) * Math.PI / 180;
+	var cos = Math.cos(turn);
+	var sin = Math.sin(turn);
+	var center = [target.x + target.width / 2, target.y + target.height / 2];
+	return quad.map(([x, y]) => {
+		x -= frame.center[0];
+		y -= frame.center[1];
+		//as parts of a and b
+		var part_a = (x * b[1] - y * b[0]) / determinant * scale_a;
+		var part_b = (y * a[0] - x * a[1]) / determinant * scale_b;
+		var dx = part_a * a[0] + part_b * b[0];
+		var dy = part_a * a[1] + part_b * b[1];
+		return [center[0] + dx * cos - dy * sin, center[1] + dx * sin + dy * cos];
+	});
+}
+
+/**
  * true if all corners turn to the same side: perspective of such quad is possible
  */
 export function is_convex(quad) {
@@ -192,7 +319,8 @@ export function create_mesh(shape, margin = 0) {
 	var matrix = get_quad_matrix(shape.quad);
 	var cells = shape.warp != null ? WARP_CELLS : 1;
 	//margin as part of image
-	var [p0, p1, p2, p3] = shape.quad;
+	var [p0, p1, p2, p3] = shape.source == null ? shape.quad
+		: [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => apply_matrix(matrix, get_shape_point(shape, u, v)));
 	var distance = (a, b) => Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]));
 	var margin_u = Math.min(0.25, margin / Math.min(distance(p0, p1), distance(p2, p3)));
 	var margin_v = Math.min(0.25, margin / Math.min(distance(p0, p3), distance(p1, p2)));
@@ -211,7 +339,7 @@ export function create_mesh(shape, margin = 0) {
 	var k = 0;
 	for (var v of vs) {
 		for (var u of us) {
-			var [x, y] = get_warped_point(shape.warp, u, v);
+			var [x, y] = get_shape_point(shape, u, v);
 			var w = matrix[6] * x + matrix[7] * y + 1;
 			if (!(w > 0.001)) {
 				return null;

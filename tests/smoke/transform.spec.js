@@ -1,6 +1,7 @@
 /*
  * Free transform: geometry, WebGL result against CPU reference (libs/transform-mesh.js), handles on canvas, keyboard, applying
- * and canceling, layer mask, styles.
+ * and canceling, layer mask, styles, groups and several selected layers, selected pixels, vector layers, adjustment layer
+ * masks, number fields, snapping.
  */
 const fs = require('fs');
 const path = require('path');
@@ -351,12 +352,250 @@ test('changes are applied when other tool, layer or menu item is used', async ({
 	expect(report.errors).toEqual([]);
 });
 
-test('layer that is not image', async ({ page }) => {
+test('empty group: nothing to transform', async ({ page }) => {
 	const report = await setup(page);
 	await page.evaluate(() => window.Layers.insert({ name: 'Group', type: 'group', x: null, y: null, width: null, height: null, rotate: null }));
 	await h.wait_idle(page);
 	expect(await get_shape(page)).toBe(null);
 	await drag(page, [100, 100], [150, 150]);
-	expect((await h.get_alert_errors(page)).join()).toContain('must contain an image');
+	expect((await h.get_alert_errors(page)).join()).toContain('Nothing to transform');
 	expect(report.errors).toEqual([]);
+});
+
+const get_layers = (page) => page.evaluate(() => window.AppConfig.layers.filter((layer) => layer.type != 'group')
+	.map(({ name, type, x, y, width, height, rotate }) => ({ name, type, x, y, width, height, rotate })));
+
+test('group, and layers selected with Ctrl + click', async ({ page }) => {
+	const report = await setup(page);
+	//group with both test layers, it is active
+	await page.evaluate(async () => {
+		await window.Layers.insert({ name: 'Group', type: 'group', x: null, y: null, width: null, height: null, rotate: null });
+		var group = window.AppConfig.layer;
+		for (var layer of window.AppConfig.layers) {
+			if (layer !== group) layer.parent_id = group.id;
+		}
+		window.Layers.Base_gui.GUI_layers.render_layers();
+	});
+	var before = await h.wait_idle(page);
+	expect((await get_shape(page)).quad).toEqual([[0, 0], [400, 0], [400, 300], [0, 300]]);
+	await page.keyboard.press('Shift+ArrowRight');
+	//rotate by 90 degrees around center
+	await set_shape(page, { quad: [[360, 0], [360, 400], [60, 400], [60, 0]], warp: null });
+	var after = await apply(page);
+	expect(await get_layers(page)).toEqual([
+		{ name: 'Smoke background', type: 'image', x: 10, y: 50, width: 400, height: 300, rotate: 90 },
+		{ name: 'Smoke top', type: 'image', x: 170, y: 80, width: 160, height: 120, rotate: 90 },
+	]);
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+
+	//new document: top layer, then background with Ctrl + click
+	await page.evaluate(() => window.State.undo_action());
+	await h.wait_idle(page);
+	await page.evaluate(async () => {
+		for (var layer of window.AppConfig.layers) layer.parent_id = 0;
+		await window.Layers.select(window.AppConfig.layers.find((layer) => layer.name == 'Smoke top').id);
+	});
+	await h.wait_idle(page);
+	const background = await page.evaluate(() => window.AppConfig.layers.find((layer) => layer.name == 'Smoke background').id);
+	await page.locator('#layers .item[data-id="' + background + '"] .layer_name').click({ modifiers: ['Control'] });
+	expect(await page.locator('#layers .item.selected').count()).toBe(1);
+	expect((await get_shape(page)).quad).toEqual([[0, 0], [400, 0], [400, 300], [0, 300]]);
+
+	before = await h.wait_idle(page);
+	await set_shape(page, { quad: [[20, 10], [380, 40], [360, 290], [0, 280]], warp: null });
+	await page.waitForTimeout(300);
+	const preview = await read(page, 'screen');
+	after = await apply(page);
+	await page.evaluate(() => window.Layers.render());
+	await page.waitForTimeout(300);
+	expect(compare(preview.data, (await read(page, 'screen')).data).bad).toBeLessThan(0.01);
+	const layers = await get_layers(page);
+	expect(layers[0]).toEqual({ name: 'Smoke background', type: 'image', x: 0, y: 10, width: 380, height: 280, rotate: 0 });
+	expect(layers[1].x).toBeGreaterThan(50);
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+	//plain click selects only one layer
+	await page.locator('#layers .item[data-id="' + background + '"] .layer_name').click();
+	expect(await page.locator('#layers .item.selected').count()).toBe(0);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('selected pixels are moved, selection follows them', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(() => window.Selection.select_rect(80, 60, 40, 30));
+	const source = await read(page, 'link');
+	const before = await h.wait_idle(page);
+	expect((await get_shape(page)).quad).toEqual([[80, 60], [120, 60], [120, 90], [80, 90]]);
+	await page.keyboard.press('Shift+ArrowRight');
+	await page.waitForTimeout(100);
+	expect(await page.evaluate(() => window.Selection.hidden), 'outline is hidden').toBe(true);
+	const after = await apply(page);
+
+	expect(await get_layer(page)).toEqual({ x: 60, y: 50, width: 160, height: 120, rotate: 0, width_original: 160, height_original: 120 });
+	const result = await read(page, 'link');
+	const alpha = (image, x, y) => image.data[(y * image.width + x) * 4 + 3];
+	const pixel = (image, x, y) => Array.from(image.data.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4));
+	//layer pixels: selection was at 20 - 60, 10 - 40
+	expect(alpha(result, 25, 25), 'empty place').toBe(0);
+	expect(pixel(result, 65, 25), 'moved').toEqual(pixel(source, 55, 25));
+	expect(pixel(result, 5, 5), 'not selected').toEqual(pixel(source, 5, 5));
+	expect(pixel(result, 100, 100), 'not selected').toEqual(pixel(source, 100, 100));
+	expect(await page.evaluate(() => window.Selection.get_bounds())).toEqual({ x: 90, y: 60, width: 40, height: 30 });
+	expect(await page.evaluate(() => window.Selection.hidden)).toBe(false);
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+
+	//outside of layer: layer gets bigger
+	await page.evaluate(() => window.Selection.select_rect(60, 50, 40, 40));
+	await h.wait_idle(page);
+	await drag(page, [80, 70], [30, 40]);
+	await apply(page);
+	expect(await get_layer(page)).toEqual({ x: 10, y: 20, width: 210, height: 150, rotate: 0, width_original: 210, height_original: 150 });
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('vector layers stay editable, or are converted after question', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(async () => {
+		await window.Layers.insert({ name: 'Shape', type: 'rectangle', render_function: ['rectangle', 'render'], is_vector: true,
+			x: 20, y: 20, width: 60, height: 40,
+			params: { border_size: 0, border: false, fill: true, border_color: '#000000', fill_color: '#00ff00', radius: 0 } });
+	});
+	var before = await h.wait_idle(page);
+	expect((await get_shape(page)).quad).toEqual([[20, 20], [80, 20], [80, 60], [20, 60]]);
+	//number field
+	await page.locator('#action_attributes #angle input').fill('90');
+	expect_near((await get_shape(page)).quad, [[70, 10], [70, 70], [30, 70], [30, 10]]);
+	await page.locator('#action_attributes #apply').click();
+	var after = await h.wait_idle(page);
+	const shape = (await get_layers(page)).find((layer) => layer.name == 'Shape');
+	expect(shape).toEqual({ name: 'Shape', type: 'rectangle', x: 20, y: 20, width: 60, height: 40, rotate: 90 });
+	await h.check_undo_redo(page, before, after);
+
+	//perspective: question, cancel
+	before = await h.wait_idle(page);
+	await set_shape(page, { quad: [[30, 10], [70, 20], [70, 60], [30, 70]], warp: null });
+	await page.keyboard.press('Enter');
+	await page.locator('#popups .popup [data-id="popup_close"]').click();
+	expect((await h.wait_idle(page)).document).toEqual(before.document);
+	//ok
+	await set_shape(page, { quad: [[30, 10], [70, 20], [70, 60], [30, 70]], warp: null });
+	await page.keyboard.press('Enter');
+	await page.locator('#popups .popup [data-id="popup_ok"]').click();
+	after = await h.wait_idle(page);
+	expect((await get_layers(page)).find((layer) => layer.name == 'Shape').type).toBe('image');
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+
+	//text: same scale in both directions
+	await page.evaluate(async () => {
+		await window.Layers.insert({ name: 'Text', type: 'text', render_function: ['text', 'render'], is_vector: true,
+			x: 100, y: 100, width: 200, height: 80, rotate: 0,
+			params: { boundary: 'box', kerning: 'metrics', text_direction: 'ltr', wrap_direction: 'ttb', halign: 'left', valign: 'top', wrap: 'word' },
+			data: [[{ text: 'Hello', meta: { family: 'Arial', size: 30, stroke_size: 2 } }]] });
+	});
+	before = await h.wait_idle(page);
+	await set_shape(page, { quad: [[100, 100], [200, 100], [200, 140], [100, 140]], warp: null });
+	after = await apply(page);
+	const text = await page.evaluate(() => {
+		var { type, width, height, data } = window.AppConfig.layer;
+		return { type, width, height, meta: data[0][0].meta };
+	});
+	expect(text).toEqual({ type: 'text', width: 100, height: 40, meta: { family: 'Arial', size: 15, stroke_size: 1 } });
+	await h.check_undo_redo(page, before, after);
+
+	//line: also perspective
+	await page.evaluate(async () => {
+		await window.Layers.insert({ name: 'Line', type: 'line', render_function: ['line', 'render'], is_vector: true,
+			x: 50, y: 200, width: 200, height: 50, rotate: null, params: { size: 4, type: 'Simple' } });
+	});
+	before = await h.wait_idle(page);
+	var quad = (await get_shape(page)).quad;
+	await set_shape(page, { quad: [quad[0], [quad[1][0] + 30, quad[1][1]], quad[2], [quad[3][0] - 20, quad[3][1] + 10]], warp: null });
+	after = await apply(page);
+	const line = await page.evaluate(() => window.AppConfig.layer.type);
+	expect(line).toBe('line');
+	await h.check_undo_redo(page, before, after);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('number fields and snapping', async ({ page }) => {
+	const report = await setup(page);
+	await page.locator('#action_attributes #width input').fill('80');
+	expect_near((await get_shape(page)).quad, [[60, 50], [140, 50], [140, 170], [60, 170]]);
+	await page.locator('#action_attributes #x input').fill('100');
+	expect_near((await get_shape(page)).quad, [[100, 50], [180, 50], [180, 170], [100, 170]]);
+	//one step for each field
+	await page.keyboard.press('Escape');
+	await page.locator('#canvas_minipaint').hover();
+	await page.keyboard.press('Control+z');
+	expect_near((await get_shape(page)).quad, [[60, 50], [140, 50], [140, 170], [60, 170]]);
+	await page.keyboard.press('Escape');
+
+	//left edge 1 pixel from document edge
+	await drag(page, [100, 100], [41, 100]);
+	expect((await get_shape(page)).quad[0]).toEqual([0, 50]);
+	expect(await page.locator('#action_attributes #x input').inputValue()).toBe('0');
+	await page.keyboard.press('Escape');
+	await page.evaluate(() => window.AppConfig.SNAP = false);
+	await drag(page, [100, 100], [41, 100]);
+	expect((await get_shape(page)).quad[0]).toEqual([1, 50]);
+	expect(report.errors).toEqual([]);
+});
+
+test('brush strokes and mask of adjustment layer', async ({ page }) => {
+	const report = await setup(page);
+	//exposure inside of selection: mask of document size
+	await page.evaluate(() => window.Selection.select_rect(100, 80, 120, 90));
+	await h.wait_idle(page);
+	await page.evaluate(() => window.Layers.Base_gui.GUI_menu.emit('select_target', 'layer/adjustment.exposure', { target: 'layer/adjustment.exposure' }));
+	await h.confirm_popups(page);
+	await page.evaluate(async () => {
+		await window.Selection.apply(null);
+		var adjustment = window.AppConfig.layer;
+		adjustment.name = 'Adjustment';
+		await window.Layers.insert({ type: 'brush', name: 'Strokes', render_function: ['brush', 'render'], is_vector: true,
+			x: 20, y: 20, width: 100, height: 50, data: [[[0, 0, 6], [100, 0, 6], [100, 50, 6]]],
+			params: { size: 6, pressure: false } });
+		window.Layers.set_extra_selection([adjustment.id]);
+	});
+	var before = await h.wait_idle(page);
+	expect(await page.evaluate(() => window.Layers.get_selected_layers().map((layer) => layer.name))).toEqual(['Strokes', 'Adjustment']);
+
+	//move: properties only
+	await page.keyboard.press('Shift+ArrowRight');
+	var after = await apply(page);
+	const moved = await page.evaluate(() => window.AppConfig.layers.filter((layer) => layer.name != 'Smoke top' && layer.name != 'Smoke background')
+		.map(({ name, type, x, y }) => ({ name, type, x, y })));
+	expect(moved).toEqual([{ name: 'Adjustment', type: 'adjustment', x: 10, y: 0 }, { name: 'Strokes', type: 'brush', x: 30, y: 20 }]);
+	await h.check_undo_redo(page, before, after);
+
+	//rotate by 90 degrees and scale 2x: strokes stay vector
+	before = await h.wait_idle(page);
+	await page.locator('#action_attributes #angle input').fill('90');
+	await page.locator('#action_attributes #apply').click();
+	after = await h.wait_idle(page);
+	const strokes = await page.evaluate(() => window.AppConfig.layers.find((layer) => layer.name == 'Strokes'));
+	expect(strokes.type).toBe('brush');
+	expect(await page.evaluate(() => window.AppConfig.layers.find((layer) => layer.name == 'Adjustment').rotate)).toBe(90);
+	await h.check_undo_redo(page, before, after);
+
+	//perspective: preview of adjustment mask equals result
+	await page.evaluate(() => window.Layers.set_extra_selection([window.AppConfig.layers.find((layer) => layer.name == 'Adjustment').id]));
+	var quad = (await get_shape(page)).quad;
+	await set_shape(page, { quad: [quad[0], [quad[1][0] + 40, quad[1][1] - 20], quad[2], quad[3]], warp: null });
+	await page.waitForTimeout(300);
+	const preview = await read(page, 'screen');
+	await page.keyboard.press('Enter');
+	await page.locator('#popups .popup [data-id="popup_ok"]').click();
+	await h.wait_idle(page);
+	await page.evaluate(() => window.Layers.render());
+	await page.waitForTimeout(300);
+	expect(compare(preview.data, (await read(page, 'screen')).data).bad).toBeLessThan(0.01);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
 });

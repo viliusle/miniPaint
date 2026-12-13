@@ -614,6 +614,12 @@ config.TOOLS = [
 				value: 'Free',
 				values: ['Free', 'Distort', 'Perspective', 'Warp'],
 			},
+			//position, size and rotation of transformed box
+			x: { value: 0, min: -99999, max: 99999, step: 1 },
+			y: { value: 0, min: -99999, max: 99999, step: 1 },
+			width: { value: 1, min: 1, max: 99999, step: 1 },
+			height: { value: 1, min: 1, max: 99999, step: 1 },
+			angle: { value: 0, min: -360, max: 360, step: 0.1 },
 			apply: true,
 			reset: true,
 		},

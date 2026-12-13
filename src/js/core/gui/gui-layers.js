@@ -137,7 +137,14 @@ class GUI_layers_class {
 				);
 			}
 			else if (target.id == 'layer_name') {
-				//select layer
+				//select layer. Ctrl + click: add or remove other selected layer, Shift + click: select layers between
+				if ((event.ctrlKey || event.metaKey || event.shiftKey) && config.layer != null) {
+					_this.select_more(parseInt(target.dataset.id), event.shiftKey);
+					return;
+				}
+				if (_this.Base_layers.get_selected_layers().length > 1) {
+					_this.Base_layers.set_extra_selection([]);
+				}
 				if (target.dataset.id == config.layer.id) {
 					if (_this.Base_layers.is_mask_edit(config.layer)) {
 						//click on layer name: edit pixels instead of mask
@@ -189,6 +196,32 @@ class GUI_layers_class {
 		});
 
 		this.set_drag_events();
+	}
+
+	/**
+	 * selects other layers together with active one (used by free transform)
+	 *
+	 * @param {int} id clicked layer
+	 * @param {boolean} range all layers between active and clicked one in the list
+	 */
+	select_more(id, range) {
+		var selected = this.Base_layers.get_selected_layers().map((layer) => layer.id);
+		if (range) {
+			var ids = Array.from(document.querySelectorAll('#layers .item')).map((item) => parseInt(item.dataset.id));
+			var from = ids.indexOf(config.layer.id);
+			var to = ids.indexOf(id);
+			if (from == -1 || to == -1) {
+				return;
+			}
+			selected = ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+		}
+		else if (selected.includes(id)) {
+			selected = selected.filter((item) => item != id);
+		}
+		else {
+			selected.push(id);
+		}
+		this.Base_layers.set_extra_selection(selected);
 	}
 
 	/**
@@ -296,6 +329,7 @@ class GUI_layers_class {
 		var html = '';
 		
 		if (config.layer) {
+			var selected = this.Base_layers.get_selected_layers();
 			for (var i in layers) {
 				var value = layers[i];
 				var is_group = this.Base_layers.is_group(value);
@@ -315,6 +349,9 @@ class GUI_layers_class {
 				}
 				if (value.id == config.layer.id){
 					class_extra += ' active';
+				}
+				else if (selected.includes(value)) {
+					class_extra += ' selected';
 				}
 				var has_mask = this.Base_layers.can_have_mask(value) && value.mask != null;
 				var mask_edit = has_mask && this.Base_layers.is_mask_edit(value);

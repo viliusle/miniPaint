@@ -49,8 +49,8 @@ var instance = null;
  * - filters (array)
  * - render_function (function)
  * - styles (object) - stroke, outer glow, color overlay, immutable, see libs/layer-styles.js
- * - _transform_preview (object) - {canvas, x, y, width, height} shown on screen instead of image while it is transformed, see
- *   tools/transform.js
+ * - _transform_preview (object) - {canvas, x, y, width, height} shown on screen instead of layer (mask of adjustment layer)
+ *   while it is transformed, see tools/transform.js
  * - mask (canvas), mask_enabled (bool) - layer mask of image or adjustment layer, see libs/layer-mask.js
  *
  * Layer of type "adjustment" has no pixels, it changes colors of layers below it, see libs/adjustments.js.
@@ -91,6 +91,8 @@ class Base_layers_class {
 
 		//layer masks: id of layer whose mask is edited instead of pixels, see is_mask_edit()
 		this.mask_edit_layer_id = null;
+		//other selected layers, see get_selected_layers()
+		this.extra_selection = null;
 		this.rendering_mask_draft = null;
 		this.mask_temp = null;
 		this.mask_temp_canvases = [];
@@ -1481,15 +1483,16 @@ class Base_layers_class {
 	 * draws content of layer (not group or adjustment layer), without its filters and styles
 	 */
 	draw_object(ctx, object, is_preview) {
+		var transform_preview = this.get_transform_preview(object);
+		if (transform_preview != null) {
+			//free transform is not applied yet, also for vector layers
+			ctx.drawImage(transform_preview.canvas, transform_preview.x, transform_preview.y,
+				transform_preview.width, transform_preview.height);
+			return;
+		}
 		//example with canvas object - other types should overwrite this method
 		if (object.type == "image") {
 			//image - default behavior
-			var transform_preview = this.get_transform_preview(object);
-			if (transform_preview != null) {
-				ctx.drawImage(transform_preview.canvas, transform_preview.x, transform_preview.y,
-					transform_preview.width, transform_preview.height);
-				return;
-			}
 			var mask_preview = this.get_mask_preview(object);
 			if (mask_preview != null) {
 				//layer mask is being painted: rendered in screen resolution
@@ -2000,6 +2003,17 @@ class Base_layers_class {
 	 */
 	get_screen_mask(ctx, layer, preview) {
 		var matrix = ctx.getTransform();
+		var transform_preview = this.get_transform_preview(layer);
+		if (transform_preview != null) {
+			//mask of adjustment layer, free transform is not applied yet
+			preview = null;
+			layer = Object.assign({}, layer, transform_preview, {
+				rotate: 0,
+				mask: transform_preview.canvas,
+				width_original: transform_preview.canvas.width,
+				height_original: transform_preview.canvas.height,
+			});
+		}
 		var pixels_matrix = matrix.multiply(this.Selection.get_layer_matrix(layer));
 		var w = layer.width_original || layer.width;
 		var h = layer.height_original || layer.height;
@@ -2245,6 +2259,42 @@ class Base_layers_class {
 	 */
 	async select(id) {
 		return app.State.do_action(new app.Actions.Select_layer_action(id));
+	}
+
+	/**
+	 * Returns selected layers: active layer first, then other layers that are selected in layers panel together with it
+	 * (Ctrl or Shift + click). Only some tools use other layers (free transform).
+	 *
+	 * @returns {object[]}
+	 */
+	get_selected_layers() {
+		if (config.layer == null) {
+			return [];
+		}
+		var result = [config.layer];
+		var extra = this.extra_selection;
+		if (extra != null && extra.active_id === config.layer.id) {
+			for (var id of extra.ids) {
+				var layer = this.get_layer(id);
+				if (layer != null && !result.includes(layer)) {
+					result.push(layer);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * sets other layers that are selected together with active layer. Not part of history; selection of other active
+	 * layer clears them.
+	 *
+	 * @param {int[]} ids
+	 */
+	set_extra_selection(ids) {
+		ids = ids.map((id) => parseInt(id)).filter((id) => config.layer != null && id !== config.layer.id);
+		this.extra_selection = ids.length > 0 ? { active_id: config.layer.id, ids: ids } : null;
+		this.Base_gui.GUI_layers.render_layers();
+		config.need_render = true;
 	}
 
 	/**
