@@ -32,3 +32,27 @@ test('language from URL is applied on load', async ({ page }) => {
 	await page.goto('/?lang=lt');
 	await expect(page.locator('#main_menu a').filter({ hasText: /^(Image|Vaizdas)$/ }).first()).toHaveText('Vaizdas');
 });
+
+test('right-to-left language sets page direction', async ({ page }) => {
+	const report = await h.open_app(page);
+	const html = page.locator('html');
+
+	const select_language = (code) => page.evaluate((code) => {
+		window.Layers.Base_gui.GUI_menu.emit('select_target', 'tools/translate.translate', {
+			target: 'tools/translate.translate',
+			parameter: code,
+		});
+	}, code);
+
+	await select_language('ar');
+	await expect(html).toHaveAttribute('dir', 'rtl');
+	await expect(html).toHaveAttribute('lang', 'ar');
+	//spatial layout stays left-to-right: tools on the left
+	const box = await page.locator('#tools_container').boundingBox();
+	expect(box.x).toBeLessThan(100);
+
+	await select_language('en');
+	await expect(html).toHaveAttribute('dir', 'ltr');
+
+	expect(report.errors).toEqual([]);
+});

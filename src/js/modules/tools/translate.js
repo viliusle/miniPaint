@@ -6,6 +6,8 @@ import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.j
 
 var instance = null;
 
+const RTL_LANGUAGES = ['ar', 'he', 'fa', 'ur'];
+
 /**
  * Translations. Language files are not part of main bundle: each one is a separate chunk, loaded on first use.
  */
@@ -48,6 +50,9 @@ class Tools_translate_class {
 		}
 
 		config.LANG = lang_code;
+		if (element == undefined) {
+			this.set_direction(lang_code);
+		}
 
 		if (lang_code != 'en' && this.loaded_languages[lang_code] !== true) {
 			//dictionary not loaded yet - load it, then translate (only if language was not changed meanwhile)
@@ -66,6 +71,18 @@ class Tools_translate_class {
 		if (element == undefined && app.GUI != null) {
 			app.GUI.GUI_tools.update_titles();
 		}
+	}
+
+	/**
+	 * Right-to-left languages flip text direction of menus, panels and popups (see "RTL" in layout.css).
+	 * Spatial layout (toolbar, canvas, panel positions) stays left-to-right.
+	 *
+	 * @param {string} lang_code
+	 */
+	set_direction(lang_code) {
+		var root = document.documentElement;
+		root.dir = RTL_LANGUAGES.includes(lang_code) ? 'rtl' : 'ltr';
+		root.lang = lang_code;
 	}
 
 	/**

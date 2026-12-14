@@ -209,3 +209,25 @@
 		padding-right: 50px;
 	}
 }
+/* RTL: dropdown items mirror, menu bar and dropdown positions stay left-to-right */
+html[dir="rtl"] .main_menu > ul.menu_dropdown {
+	direction: rtl;
+}
+html[dir="rtl"] .main_menu > ul.menu_dropdown > li > a[aria-haspopup="true"]::after {
+	content: "<";
+	right: auto;
+	left: 9px;
+}
+html[dir="rtl"] .main_menu > ul.menu_dropdown > li > a[aria-haspopup="true"] > .name {
+	margin-right: 0;
+	margin-left: 8px;
+}
+html[dir="rtl"] .main_menu > ul.menu_dropdown > li > a > .shortcut {
+	padding-left: 0;
+	padding-right: 15px;
+	direction: ltr;
+}
+html[dir="rtl"] .main_menu > ul.menu_dropdown > li > a[target="_blank"]::after {
+	margin-left: 0;
+	margin-right: 5px;
+}

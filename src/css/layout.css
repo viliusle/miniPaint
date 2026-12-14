@@ -1140,3 +1140,31 @@ body.drop_active::after{
 .history_list .item.undone{
 	opacity: 0.5;
 }
+
+/* RTL (html[dir=rtl], set by tools/translate.js): text flows right-to-left,
+   spatial layout (toolbar, canvas, panel positions, sliders) stays left-to-right. */
+html[dir="rtl"] .wrapper,
+html[dir="rtl"] .floating_panels{
+	direction: ltr;
+}
+html[dir="rtl"] .submenu .attributes,
+html[dir="rtl"] .sidebar_right .block,
+html[dir="rtl"] .floating_panels .block{
+	direction: rtl;
+}
+html[dir="rtl"] .middle_area,
+html[dir="rtl"] canvas,
+html[dir="rtl"] input[type="number"],
+html[dir="rtl"] input[type="range"],
+html[dir="rtl"] input[type="color"]{
+	direction: ltr;
+}
+html[dir="rtl"] #toggle_info span:not(.label){
+	/* "1024 x 768" must not be reordered by surrounding Arabic text */
+	unicode-bidi: isolate;
+	direction: ltr;
+}
+html[dir="rtl"] .block h2.toggle:before{
+	right: auto;
+	left: 10px;
+}
