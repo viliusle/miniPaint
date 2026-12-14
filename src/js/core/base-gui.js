@@ -40,11 +40,12 @@ class Base_gui_class {
 		//last used menu id
 		this.last_menu = '';
 
-		//grid dimensions config
-		this.grid_size = [50, 50];
-
-		//if grid is visible
-		this.grid = false;
+		//grid, saved in settings, see load_grid_settings()
+		this.grid = false; //visible
+		this.grid_size = [50, 50]; //cell size in pixels
+		this.grid_subdivisions = 5; //every n-th line is main line, 0 - no main lines
+		this.grid_color = '#888888';
+		this.grid_snap = true;
 
 		this.canvas_offset = {x: 0, y: 0};
 
@@ -135,6 +136,41 @@ class Base_gui_class {
 		else{
 			config.guides_enabled = Boolean(guides_cookie);
 		}
+
+		this.load_grid_settings();
+	}
+
+	load_grid_settings() {
+		var settings = this.Tools_settings;
+		//numbers are read with Number(): setting value 1 is returned as true
+		var size = Math.round(Number(settings.get_setting('grid_size')));
+		var subdivisions = Math.round(Number(settings.get_setting('grid_subdivisions')));
+		var color = settings.get_setting('grid_color');
+
+		this.grid = settings.get_setting('grid') == true;
+		this.grid_size = Number.isFinite(size) && size >= 2 ? [size, size] : [50, 50];
+		this.grid_subdivisions = Number.isFinite(subdivisions) && subdivisions >= 0 ? subdivisions : 5;
+		this.grid_color = /^#[0-9a-f]{6}$/i.test(color) ? color : '#888888';
+		this.grid_snap = settings.get_setting('grid_snap') == true;
+	}
+
+	/**
+	 * document positions of grid lines inside document (without edges), used for snapping
+	 *
+	 * @param {boolean} vertical true - x positions of vertical lines, false - y positions of horizontal lines
+	 * @returns {number[]} empty if grid is hidden or snapping to grid is disabled
+	 */
+	get_grid_snap_positions(vertical) {
+		var positions = [];
+		if (this.grid != true || this.grid_snap != true) {
+			return positions;
+		}
+		var gap = vertical ? this.grid_size[0] : this.grid_size[1];
+		var size = vertical ? config.WIDTH : config.HEIGHT;
+		for (var i = gap; i < size; i += gap) {
+			positions.push(i);
+		}
+		return positions;
 	}
 
 	render_main_gui() {
@@ -326,98 +362,132 @@ class Base_gui_class {
 		target.style.backgroundSize = (gap * 2) + 'px auto';
 	}
 
-	draw_grid(ctx) {
-		if (this.grid == false)
-			return;
-
-		var gap_x = this.grid_size[0];
-		var gap_y = this.grid_size[1];
-
-		var width = config.WIDTH;
-		var height = config.HEIGHT;
-
-		//size
-		if (gap_x != undefined && gap_y != undefined)
-			this.grid_size = [gap_x, gap_y];
-		else {
-			gap_x = this.grid_size[0];
-			gap_y = this.grid_size[1];
+	/**
+	 * screen area of document on canvas, clipped to canvas. ctx must have document (zoom) transform.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx
+	 * @returns {object|null} keys: matrix, left, top, right, bottom; null if document is not visible
+	 */
+	get_screen_document_area(ctx) {
+		var matrix = ctx.getTransform();
+		var area = {
+			matrix: matrix,
+			left: Math.max(0, matrix.e),
+			top: Math.max(0, matrix.f),
+			right: Math.min(ctx.canvas.width, matrix.e + config.WIDTH * matrix.a),
+			bottom: Math.min(ctx.canvas.height, matrix.f + config.HEIGHT * matrix.d),
+		};
+		if (area.right <= area.left || area.bottom <= area.top) {
+			return null;
 		}
-		gap_x = parseInt(gap_x);
-		gap_y = parseInt(gap_y);
-		ctx.lineWidth = 1;
-		ctx.beginPath();
-		if (gap_x < 2)
-			gap_x = 2;
-		if (gap_y < 2)
-			gap_y = 2;
-		for (var i = gap_x; i < width; i = i + gap_x) {
-			if (gap_x == 0)
-				break;
-			if (i % (gap_x * 5) == 0) {
-				//main lines
-				ctx.strokeStyle = '#222222';
-			}
-			else {
-				//small lines
-				ctx.strokeStyle = '#bbbbbb';
-			}
-			ctx.beginPath();
-			ctx.moveTo(0.5 + i, 0);
-			ctx.lineTo(0.5 + i, height);
-			ctx.stroke();
-		}
-		for (var i = gap_y; i < height; i = i + gap_y) {
-			if (gap_y == 0)
-				break;
-			if (i % (gap_y * 5) == 0) {
-				//main lines
-				ctx.strokeStyle = '#222222';
-			}
-			else {
-				//small lines
-				ctx.strokeStyle = '#bbbbbb';
-			}
-			ctx.beginPath();
-			ctx.moveTo(0, 0.5 + i);
-			ctx.lineTo(width, 0.5 + i);
-			ctx.stroke();
-		}
+		return area;
 	}
 
+	/**
+	 * draws grid lines in screen pixels: 1px wide on any zoom, only visible part.
+	 * Minor lines are hidden when they would be too dense.
+	 */
+	draw_grid(ctx) {
+		if (this.grid != true) {
+			return;
+		}
+		var area = this.get_screen_document_area(ctx);
+		if (area == null) {
+			return;
+		}
+		var MIN_GAP = 4; //screen pixels between lines
+		var m = area.matrix;
+		var subdivisions = this.grid_subdivisions;
+		var paths = { main: new Path2D(), minor: new Path2D() };
+
+		var add_lines = (vertical) => {
+			var gap = vertical ? this.grid_size[0] : this.grid_size[1];
+			var scale = vertical ? m.a : m.d;
+			var offset = vertical ? m.e : m.f;
+			var size = vertical ? config.WIDTH : config.HEIGHT;
+			var show_minor = gap * scale >= MIN_GAP;
+			var show_main = subdivisions > 0 && gap * subdivisions * scale >= MIN_GAP;
+			if (show_minor == false && show_main == false) {
+				return;
+			}
+			//only lines inside visible area
+			var screen_start = vertical ? area.left : area.top;
+			var screen_end = vertical ? area.right : area.bottom;
+			var first = Math.max(1, Math.floor((screen_start - offset) / scale / gap));
+			var last = Math.ceil((screen_end - offset) / scale / gap);
+			for (var i = first; i <= last; i++) {
+				var position = i * gap;
+				if (position >= size) {
+					break;
+				}
+				var main = subdivisions > 0 && i % subdivisions == 0;
+				if (main ? !show_main : !show_minor) {
+					continue;
+				}
+				//first screen pixel of document pixel, centered for crisp 1px line
+				var screen = Math.floor(position * scale + offset) + 0.5;
+				var path = main ? paths.main : paths.minor;
+				if (vertical) {
+					path.moveTo(screen, area.top);
+					path.lineTo(screen, area.bottom);
+				}
+				else {
+					path.moveTo(area.left, screen);
+					path.lineTo(area.right, screen);
+				}
+			}
+		};
+		add_lines(true);
+		add_lines(false);
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.lineWidth = 1;
+		ctx.strokeStyle = this.grid_color;
+		ctx.globalAlpha = 0.5;
+		ctx.stroke(paths.minor);
+		ctx.globalAlpha = 1;
+		ctx.stroke(paths.main);
+		ctx.restore();
+	}
+
+	/**
+	 * draws guides in screen pixels: same width on any zoom.
+	 */
 	draw_guides(ctx){
 		if(config.guides_enabled == false){
 			return;
 		}
-		var thick_guides = this.Tools_settings.get_setting('thick_guides');
-
-		for(var i in config.guides) {
-			var guide = config.guides[i];
-
+		var area = this.get_screen_document_area(ctx);
+		if (area == null) {
+			return;
+		}
+		var m = area.matrix;
+		var path = new Path2D();
+		for (var guide of config.guides) {
 			if (guide.x === 0 || guide.y === 0) {
 				continue;
 			}
-
-			//set styles
-			ctx.strokeStyle = '#00b8b8';
-			if(thick_guides == false)
-				ctx.lineWidth = 1;
-			else
-				ctx.lineWidth = 3;
-
-			ctx.beginPath();
 			if (guide.y === null) {
 				//vertical
-				ctx.moveTo(guide.x, 0);
-				ctx.lineTo(guide.x, config.HEIGHT);
+				var screen = Math.floor(guide.x * m.a + m.e) + 0.5;
+				path.moveTo(screen, area.top);
+				path.lineTo(screen, area.bottom);
 			}
 			if (guide.x === null) {
 				//horizontal
-				ctx.moveTo(0, guide.y);
-				ctx.lineTo(config.WIDTH, guide.y);
+				var screen = Math.floor(guide.y * m.d + m.f) + 0.5;
+				path.moveTo(area.left, screen);
+				path.lineTo(area.right, screen);
 			}
-			ctx.stroke();
 		}
+
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.strokeStyle = '#00b8b8';
+		ctx.lineWidth = this.Tools_settings.get_setting('thick_guides') == true ? 3 : 1;
+		ctx.stroke(path);
+		ctx.restore();
 	}
 	
 	/**

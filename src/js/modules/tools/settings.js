@@ -137,6 +137,11 @@ class Tools_settings_class {
 			'thick_guides': false,
 			'enable_autoresize': config.enable_autoresize_by_default,
 			'large_tool_icons': false,
+			'grid': false,
+			'grid_size': 50,
+			'grid_subdivisions': 5,
+			'grid_color': '#888888',
+			'grid_snap': true,
 		};
 
 		var value = this.Helper.getCookie(key);

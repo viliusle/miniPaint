@@ -14,7 +14,7 @@ var instance = null;
  * - drag from top ruler creates horizontal guide, from left ruler vertical one,
  * - with Select object tool, guide on canvas can be moved,
  * - guide dropped outside of document (or on ruler) is deleted.
- * Snaps to document edges and center, and edges and centers of layers (Shift: no snap).
+ * Snaps to document edges and center, grid, and edges and centers of layers (Shift: no snap).
  */
 class View_guides_class {
 
@@ -379,6 +379,7 @@ class View_guides_class {
 
 	snap(value, vertical) {
 		var targets = vertical ? [config.WIDTH / 2, config.WIDTH] : [config.HEIGHT / 2, config.HEIGHT];
+		targets.push(...this.Base_gui.get_grid_snap_positions(vertical));
 		for (var layer of config.layers) {
 			if (layer.visible == false || layer.x === null || layer.y === null
 				|| layer.width === null || layer.height === null) {

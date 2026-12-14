@@ -1157,7 +1157,7 @@ class Transform_class extends Base_tools_class {
 		return (warp || get_default_warp()).map((point) => apply_matrix(matrix, point));
 	}
 
-	//snapping to document edges and center, guides and other layers
+	//snapping to document edges and center, guides, grid and other layers
 
 	get_snap_targets() {
 		var targets = { x: [0, config.WIDTH / 2, config.WIDTH], y: [0, config.HEIGHT / 2, config.HEIGHT] };
@@ -1171,6 +1171,8 @@ class Transform_class extends Base_tools_class {
 				}
 			}
 		}
+		targets.x.push(...this.Base_gui.get_grid_snap_positions(true));
+		targets.y.push(...this.Base_gui.get_grid_snap_positions(false));
 		var transformed = this.session.items.map((item) => item.layer);
 		for (var layer of config.layers) {
 			if (transformed.includes(layer) || is_group(layer) || !this.Base_layers.is_layer_visible(layer)

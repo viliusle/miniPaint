@@ -394,6 +394,8 @@ class Base_tools_class {
 					snap_positions.y.push(guide.y);
 			}
 		}
+		snap_positions.x.push(...this.Base_gui.get_grid_snap_positions(true));
+		snap_positions.y.push(...this.Base_gui.get_grid_snap_positions(false));
 		for(var i in config.layers){
 			if(exclude_id != null && exclude_id == config.layers[i].id){
 				continue;

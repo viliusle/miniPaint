@@ -225,7 +225,17 @@ const menuDefinition = [
 			},
 			{
 				name: 'Grid',
-				target: 'view/grid.grid'
+				children: [
+					{
+						name: 'Show / Hide',
+						target: 'view/grid.grid'
+					},
+					{
+						name: 'Settings',
+						ellipsis: true,
+						target: 'view/grid.settings'
+					}
+				]
 			},
 			{
 				name: 'Guides',

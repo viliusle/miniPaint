@@ -4,7 +4,7 @@ miniPaint: browser-only image editor, plain ES modules + jQuery, webpack. All cl
 
 ## Commands
 
-`npm run server` (dev) · `npm run build` · `npm test` (Playwright: every menu item and tool, JS errors + exact undo/redo) · `npm run lint` · `npm run bench`
+`npm run server` (dev) · `npm run build` · `npm test` (Playwright: every menu item and tool, JS errors + exact undo/redo; ~30 min) · `npm run test:changed` (only tests related to changes, `-- --dry` to see them) · `npm run lint` · `npm run bench`
 
 Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only with a reason. Commit `dist/` only in releases (`version x.y.z`), and then all of it.
 

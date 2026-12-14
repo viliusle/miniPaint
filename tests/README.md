@@ -11,6 +11,19 @@ To use a server that is already running on this port (e.g. `npx webpack serve --
 Each worker (its own Chrome) needs up to 1 GB of memory, so their count (1 - 4) is chosen by memory that is free at start.
 If a run is stopped because of low memory, use `npm test -- --workers=1`.
 
+## Tests of changed files: `npm run test:changed`
+
+`tests/changed.js` selects tests related to uncommitted changes and new files (rules are at the top of the file):
+menu tests of changed modules, `tool: name` tests of changed tools, spec files that use them, specs named like the
+changed file, specs that mention a changed lib. Everything runs in one Playwright call, so there is one build.
+Changes in core, test setup, webpack or `config.js`, or a lib used by core, run the full suite.
+It is a guess: run `npm test` before a release.
+
+- `npm run test:changed -- --dry` - only print selected tests and why,
+- `npm run test:changed -- --no-full` - never fall back to the full suite,
+- `npm run test:changed -- --base master` - compare with another git ref,
+- other arguments go to Playwright, e.g. `--list`, `--workers=1`.
+
 Spec files:
 
 - **menu.spec.js** - every item with `target` in `src/js/config-menu.js`: opens app with 2 test image layers,
