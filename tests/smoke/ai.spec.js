@@ -1,8 +1,9 @@
 /*
- * AI features: Image > Remove Background, Select > Subject, Image > AI Upscale.
+ * AI features: Image > Remove Background, Select > Subject, Image > AI Upscale, Remove tool.
  *
- * Background model is replaced with a tiny one, made here, that returns brightness of image: white = subject. So nothing
- * is downloaded from internet, and exact result is known. Upscale model is part of the app, the real one is used.
+ * Background model is replaced with a tiny one, made here, that returns brightness of image: white = subject. Inpaint
+ * model too: it makes filled area black. So nothing is downloaded from internet, and exact result is known. Upscale model
+ * is part of the app, the real one is used.
  */
 const crypto = require('crypto');
 const { test, expect } = require('@playwright/test');
@@ -12,11 +13,13 @@ const h = require('./helpers.js');
 test.describe.configure({ mode: 'default' });
 
 const MODEL_URL = 'https://models.test/background.onnx';
+const INPAINT_URL = 'https://models.test/inpaint.onnx';
 
 /**
- * creates ONNX file: output = average of channels + 0.5. Protobuf is written by hand, fields are from onnx.proto
+ * creates ONNX files. Protobuf is written by hand, fields are from onnx.proto.
+ * background: output = average of channels + 0.5. inpaint: result = min(image, mask), mask is 0 in filled area.
  */
-function make_model() {
+function make_models() {
 	const varint = (value) => {
 		const bytes = [];
 		do {
@@ -35,8 +38,9 @@ function make_model() {
 		data.writeFloatLE(value);
 		return data;
 	};
-	const value_info = (field, name, channels) => bytes(field, bytes(1, name), bytes(2, bytes(1,
-		number(1, 1),
+	//type: 1 = float, 2 = uint8
+	const value_info = (field, name, channels, type = 1) => bytes(field, bytes(1, name), bytes(2, bytes(1,
+		number(1, type),
 		bytes(2, ...[1, channels].map((size) => bytes(1, number(1, size))), ...['h', 'w'].map((name) => bytes(1, bytes(2, name))))
 	)));
 	const graph = bytes(7,
@@ -49,10 +53,24 @@ function make_model() {
 		value_info(11, 'input', 3),
 		value_info(12, 'output', 1)
 	);
-	return Buffer.concat([number(1, 8), graph, bytes(8, number(2, 13))]);
+	const inpaint_graph = bytes(7,
+		bytes(1, bytes(1, 'image'), bytes(1, 'mask'), bytes(2, 'result'), bytes(4, 'Min')),
+		bytes(2, 'test'),
+		value_info(11, 'image', 3, 2),
+		value_info(11, 'mask', 1, 2),
+		value_info(12, 'result', 3, 2)
+	);
+	const file = (content) => Buffer.concat([number(1, 8), content, bytes(8, number(2, 13))]);
+	return { background: file(graph), inpaint: file(inpaint_graph) };
 }
 
-const model = make_model();
+const { background: model, inpaint: inpaint_model } = make_models();
+const model_settings = (url, content) => ({
+	url: url,
+	size: content.length,
+	sha256: crypto.createHash('sha256').update(content).digest('hex'),
+	host: 'models.test',
+});
 
 /**
  * opens app, with test model instead of real one
@@ -65,6 +83,10 @@ const model = make_model();
 async function setup(page, options = {}) {
 	const state = { downloads: 0, external: [] };
 	await page.route((url) => url.hostname != 'localhost' && /^http/.test(url.protocol), async (route) => {
+		if (route.request().url() == INPAINT_URL) {
+			state.downloads++;
+			return route.fulfill({ body: inpaint_model, headers: { 'access-control-allow-origin': '*' } });
+		}
 		if (route.request().url() != MODEL_URL) {
 			state.external.push(route.request().url());
 			return route.abort();
@@ -83,7 +105,7 @@ async function setup(page, options = {}) {
 	}
 	state.errors = (await h.open_app(page)).errors;
 	await page.evaluate((changes) => {
-		window.AppConfig.ai_models = { background: changes };
+		window.AppConfig.ai_models = changes;
 		window.__canvas = function (width, height, draw) {
 			var canvas = document.createElement('canvas');
 			canvas.width = width;
@@ -106,10 +128,8 @@ async function setup(page, options = {}) {
 			}),
 		}, settings));
 	}, {
-		url: MODEL_URL,
-		size: model.length,
-		sha256: crypto.createHash('sha256').update(model).digest('hex'),
-		host: 'models.test',
+		background: model_settings(MODEL_URL, model),
+		inpaint: model_settings(INPAINT_URL, inpaint_model),
 	});
 	return state;
 }
@@ -434,3 +454,116 @@ for (const [name, worker_code] of Object.entries(NO_GPU)) {
 		expect(app.errors).toEqual([]);
 	});
 }
+
+//Remove tool
+
+/**
+ * adds opaque layer with gray noise, 300 x 200 in document
+ *
+ * @param {int} scale pixels of layer in one document pixel
+ */
+async function add_noise_layer(page, scale) {
+	await page.evaluate(async (scale) => {
+		var width = 300 * scale, height = 200 * scale;
+		var data = window.__canvas(width, height, (ctx) => {
+			var image = ctx.createImageData(width, height);
+			for (var i = 0; i < image.data.length; i += 4) {
+				var value = 100 + Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 100;
+				image.data.set([value, value, value, 255], i);
+			}
+			ctx.putImageData(image, 0, 0);
+		});
+		await window.Layers.insert({ name: 'Noise', type: 'image', data: data, x: 0, y: 0, width: 300, height: 200 });
+		await window.Layers.Base_gui.GUI_tools.activate_tool('remove');
+		window.AppConfig.TOOL.attributes.size = 30;
+		window.__old_link = window.AppConfig.layer.link;
+	}, scale);
+	return h.wait_idle(page);
+}
+
+/** paints line in document coordinates, confirms download if asked */
+async function remove_stroke(page, from, to, { confirm = true } = {}) {
+	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
+	const at = ([x, y]) => [box.x + x * zoom, box.y + y * zoom];
+	await page.mouse.move(...at(from));
+	await page.mouse.down();
+	await page.mouse.move(...at(to), { steps: 10 });
+	await page.mouse.up();
+	await page.waitForFunction(() => window.AppConfig.background_tasks > 0 || document.querySelector('#popups .popup')
+		|| window.Layers.Base_gui.GUI_tools.tools_modules.remove.object.busy === false);
+	const ok = page.locator('#popups .popup [data-id="popup_' + (confirm ? 'ok' : 'cancel') + '"]');
+	const asked = await ok.count() > 0;
+	if (asked) {
+		await expect(page.locator('#popups .popup')).toContainText('models.test');
+		await ok.click();
+	}
+	return { asked, state: await h.wait_idle(page, 50000) };
+}
+
+/** pixels of active layer: [value of red channel at points], or count of changed pixels outside of rect */
+const read_remove_result = (page, points, rect) => page.evaluate(({ points, rect }) => {
+	var layer = window.AppConfig.layer;
+	var width = layer.width_original, height = layer.height_original;
+	var now = window.__read(layer.link, 0, 0, width, height);
+	var old = window.__read(window.__old_link, 0, 0, width, height);
+	var outside = 0;
+	for (var y = 0; y < height; y++) {
+		for (var x = 0; x < width; x++) {
+			var i = (y * width + x) * 4;
+			var inside = x >= rect[0] && y >= rect[1] && x < rect[2] && y < rect[3];
+			if (!inside && [0, 1, 2, 3].some((c) => now[i + c] != old[i + c])) outside++;
+		}
+	}
+	return { values: points.map(([x, y]) => now[(y * width + x) * 4]), outside: outside };
+}, { points, rect });
+
+test('remove tool AI: asks before download, fills painted area, undo', async ({ page }) => {
+	const app = await setup(page);
+	const before = await add_noise_layer(page, 1);
+
+	//cancel: nothing is downloaded or changed
+	const canceled = await remove_stroke(page, [100, 100], [150, 100], { confirm: false });
+	expect(canceled.asked).toBe(true);
+	expect(app.downloads).toBe(0);
+	expect(canceled.state.history).toBe(before.history);
+
+	const { asked, state: after } = await remove_stroke(page, [100, 100], [150, 100]);
+	expect(asked).toBe(true);
+	expect(after.history).toBe(before.history + 1);
+	//filled by model with black, only around the stroke (radius 15, 1 pixel more)
+	const result = await read_remove_result(page, [[100, 100], [125, 100], [150, 110], [125, 114]], [84, 84, 167, 117]);
+	expect(result.values).toEqual([0, 0, 0, 0]);
+	expect(result.outside).toBe(0);
+	await h.check_undo_redo(page, before, after);
+
+	//model is in cache now, Classic method does not use it
+	expect((await remove_stroke(page, [100, 50], [150, 50])).asked).toBe(false);
+	expect(await page.evaluate(() => window.__read(window.AppConfig.layer.link, 125, 50)[0])).toBe(0);
+	await page.evaluate(() => { window.AppConfig.TOOL.attributes.method.value = 'Classic'; });
+	await remove_stroke(page, [100, 150], [150, 150]);
+	expect(await page.evaluate(() => window.__read(window.AppConfig.layer.link, 125, 150)[0])).toBeGreaterThanOrEqual(90);
+	expect(app.downloads).toBe(1);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+	expect(app.external).toEqual([]);
+	expect(app.errors).toEqual([]);
+});
+
+test('remove tool AI: content of lower resolution is refined with details of image', async ({ page }) => {
+	const app = await setup(page);
+	//big layer: area around the stroke is bigger than model size
+	const before = await add_noise_layer(page, 3);
+	const { state: after } = await remove_stroke(page, [50, 100], [250, 100]);
+	expect(after.history).toBe(before.history + 1);
+	//black from model is replaced with noise of image
+	const result = await read_remove_result(page, [[150, 300], [450, 300], [600, 300], [750, 330]], [0, 0, 900, 600]);
+	for (const value of result.values) {
+		expect(value).toBeGreaterThanOrEqual(90);
+	}
+	const changed = await page.evaluate(() => window.__read(window.AppConfig.layer.link, 450, 300)[0]
+		!= window.__read(window.__old_link, 450, 300)[0]);
+	expect(changed).toBe(true);
+	await h.check_undo_redo(page, before, after);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+	expect(app.errors).toEqual([]);
+});

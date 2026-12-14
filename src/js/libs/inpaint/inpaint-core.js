@@ -7,13 +7,15 @@
  * - Barnes, Shechtman, Finkelstein, Goldman: PatchMatch (2009), fast nearest neighbour field search.
  *
  * Works on a pyramid: the hole is first filled at a coarse scale, where it is small, and the result
- * is refined level by level up to full resolution.
+ * is refined level by level up to full resolution. Hole can also start from a given guess (e.g. made by AI in lower
+ * resolution), then only finer levels are made, with details from the image.
  *
  * No DOM access, so it can run inside a Web Worker.
  */
 
 var PATCH_RADIUS = 3; //7x7 patches
 var MIN_LEVEL_SIZE = 24; //smallest side of the coarsest level, in pixels
+var GUESS_ITERATIONS = 2; //on level of guess: few, so its structure stays
 
 /**
  * @param {Uint8ClampedArray} rgba image data, width * height * 4
@@ -21,9 +23,11 @@ var MIN_LEVEL_SIZE = 24; //smallest side of the coarsest level, in pixels
  * @param {int} width
  * @param {int} height
  * @param {function} [on_progress] called with value 0..1
+ * @param {{data: Uint8ClampedArray, scale: number}} [guess] filled image of same size, scale: resolution of its
+ *     content (0.5 = half)
  * @returns {Uint8ClampedArray} new image data, known pixels are unchanged
  */
-export function inpaint(rgba, mask, width, height, on_progress) {
+export function inpaint(rgba, mask, width, height, on_progress, guess) {
 	var r = PATCH_RADIUS;
 	var progress = on_progress || function () {};
 
@@ -65,29 +69,38 @@ export function inpaint(rgba, mask, width, height, on_progress) {
 		levels.push(next);
 	}
 
+	//first level: smooth fill of coarsest level, or guess on level of its resolution
+	var start = levels.length - 1;
+	if (guess) {
+		start = Math.min(start, Math.max(0, Math.round(Math.log2(1 / guess.scale))));
+		set_hole(levels[start], guess.data, width, height, start);
+	}
+	else {
+		diffuse_fill(levels[start]);
+	}
+	levels[start].nnf = random_nnf(levels[start]);
+	var get_iterations = function (l) {
+		return guess && l == start ? GUESS_ITERATIONS : em_iterations(l, levels.length);
+	};
+
 	//estimate total work for progress reporting
 	var total_work = 0;
 	var done_work = 0;
-	for (var l = 0; l < levels.length; l++) {
-		total_work += levels[l].targets.length * em_iterations(l, levels.length);
+	for (var l = 0; l <= start; l++) {
+		total_work += levels[l].targets.length * get_iterations(l);
 	}
 
-	//coarsest level: smooth initial guess, random field
-	var coarsest = levels[levels.length - 1];
-	diffuse_fill(coarsest);
-	coarsest.nnf = random_nnf(coarsest);
-
-	for (var l = levels.length - 1; l >= 0; l--) {
+	for (var l = start; l >= 0; l--) {
 		var level = levels[l];
 
-		if (l < levels.length - 1) {
+		if (l < start) {
 			//init from coarser level
 			var coarse = levels[l + 1];
 			upsample_hole(coarse, level);
 			level.nnf = upsample_nnf(coarse, level);
 		}
 
-		var iterations = em_iterations(l, levels.length);
+		var iterations = get_iterations(l);
 		var distances = new Float32Array(level.width * level.height);
 		for (var it = 0; it < iterations; it++) {
 			compute_distances(level, distances, r);
@@ -104,7 +117,7 @@ export function inpaint(rgba, mask, width, height, on_progress) {
 		progress(total_work > 0 ? done_work / total_work : 1);
 
 		//free memory of finished coarser level
-		if (l < levels.length - 1) {
+		if (l < start) {
 			levels[l + 1].nnf = null;
 			levels[l + 1].image = null;
 		}
@@ -250,6 +263,41 @@ function downsample(level) {
 	}
 
 	return {width: nw, height: nh, image: image, mask: mask};
+}
+
+/**
+ * copies hole pixels of level from given image, reduced to size of level
+ *
+ * @param {object} level
+ * @param {Uint8ClampedArray} rgba full size image
+ * @param {int} width
+ * @param {int} height
+ * @param {int} index of level, 0 = full size
+ */
+function set_hole(level, rgba, width, height, index) {
+	var image = to_float(rgba);
+	for (var l = 0; l < index; l++) {
+		var nw = Math.floor(width / 2), nh = Math.floor(height / 2);
+		var half = new Float32Array(nw * nh * 4);
+		for (var y = 0; y < nh; y++) {
+			for (var x = 0; x < nw; x++) {
+				for (var c = 0; c < 4; c++) {
+					var i = (y * 2 * width + x * 2) * 4 + c;
+					half[(y * nw + x) * 4 + c] = (image[i] + image[i + 4] + image[i + width * 4] + image[i + width * 4 + 4]) / 4;
+				}
+			}
+		}
+		image = half;
+		width = nw;
+		height = nh;
+	}
+	for (var i = 0; i < width * height; i++) {
+		if (level.mask[i]) {
+			for (var c = 0; c < 4; c++) {
+				level.image[i * 4 + c] = image[i * 4 + c];
+			}
+		}
+	}
 }
 
 /**

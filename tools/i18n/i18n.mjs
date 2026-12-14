@@ -36,6 +36,7 @@ const SOURCES = [
 	'src/js/config-menu.js',
 	'src/js/main.js',
 	'src/js/libs/popup.js',
+	'src/js/libs/ai/ai.js',
 ];
 
 const DEFAULT_MODEL = 'claude-opus-5-5';

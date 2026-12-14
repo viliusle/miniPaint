@@ -248,7 +248,9 @@ for (const name of TOOLS) {
 	test('pen pressure changes size: ' + name, async ({ page }) => {
 		const report = await setup(page, TEXTURE);
 		await page.evaluate(() => window.AppConfig.COLOR = '#ff00ff');
-		const before = await activate(page, name, { size: 20, pressure: true, hardness: 100, smoothing: 0, strength: name == 'blur' ? 5 : 80 });
+		const values = { size: 20, pressure: true, hardness: 100, smoothing: 0, strength: name == 'blur' ? 5 : 80 };
+		if (name == 'remove') values.method = 'Classic'; //AI method is tested in ai.spec.js
+		const before = await activate(page, name, values);
 		if (name == 'clone') {
 			const at = await get_position(page);
 			await page.mouse.click(...at([100, 20]), { button: 'right' });

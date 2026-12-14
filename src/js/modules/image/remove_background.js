@@ -1,11 +1,10 @@
 import app from './../../app.js';
 import config from './../../config.js';
-import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import { create_canvas, get_source_size } from './../../libs/layer-image.js';
 import { create_mask, apply_mask } from './../../libs/layer-mask.js';
-import { get_model, get_subject_mask, needs_download, run_with_progress } from './../../libs/ai/ai.js';
+import { confirm_download, get_subject_mask, run_with_progress } from './../../libs/ai/ai.js';
 
 /**
  * Image > Remove Background and Select > Subject: main subject of active image layer is found with AI model, which runs
@@ -14,7 +13,6 @@ import { get_model, get_subject_mask, needs_download, run_with_progress } from '
 class Image_removeBackground_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
 		this.Base_layers = new Base_layers_class();
 	}
 
@@ -43,28 +41,9 @@ class Image_removeBackground_class {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
-		if (!await needs_download('background')) {
+		if (await confirm_download('background')) {
 			return callback(layer);
 		}
-
-		var model = get_model('background');
-		this.POP.show({
-			title: 'AI Model',
-			params: [
-				{
-					title: 'Download:',
-					html: '<span class="trn">This feature needs AI model, it will be downloaded only once.</span><br />'
-						+ Math.round(model.size / 1000 / 1000) + ' MB, ' + model.host,
-				},
-				{
-					title: 'Privacy:',
-					html: '<span class="trn">Your image stays on this computer, it is not sent anywhere.</span>',
-				},
-			],
-			on_finish: () => {
-				callback(layer);
-			},
-		});
 	}
 
 	/**

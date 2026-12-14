@@ -113,12 +113,12 @@ class Heal_class extends Remove_class {
 		return { x: x, y: y, width: right - x, height: bottom - y };
 	}
 
-	process(source_link, mask_canvas, on_progress) {
+	process(source_link, mask_canvas) {
 		var rect = this.get_painted_rect();
 		if (rect == null) {
 			return Promise.resolve(null);
 		}
-		return heal_canvas(source_link, mask_canvas, rect, this.offset, on_progress);
+		return this.with_progress((on_progress) => heal_canvas(source_link, mask_canvas, rect, this.offset, on_progress));
 	}
 
 	render_overlay(ctx) {

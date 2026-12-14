@@ -601,6 +601,10 @@ config.TOOLS = [
 		attributes: {
 			size: 40,
 			pressure: false,
+			method: {
+				value: 'AI',
+				values: ['AI', 'Classic'],
+			},
 		},
 	},
 	{

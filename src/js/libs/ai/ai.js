@@ -1,5 +1,5 @@
 /*
- * AI features: background removal and upscaling. Models run in a worker on this computer (ai-worker.js), images are
+ * AI features: background removal, upscaling and object removal. Models run in a worker on this computer (ai-worker.js), images are
  * never sent anywhere. Worker, its runtime and models are loaded on first use.
  */
 
@@ -7,7 +7,9 @@ import models from './models.js';
 import config from './../../config.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import Helper_class from './../helpers.js';
+import Dialog_class from './../popup.js';
 import { create_canvas, get_source_size } from './../layer-image.js';
+import { get_inpaint_area, make_inpaint_mask } from './ai-core.js';
 
 //worker with loaded model is kept for next use this long, then memory is freed
 const KEEP_WORKER_TIME = 2 * 60 * 1000;
@@ -54,6 +56,40 @@ export async function needs_download(name) {
 		//no cache on pages without https
 		return true;
 	}
+}
+
+/**
+ * asks user before the first download of model from other website
+ *
+ * @param {string} name
+ * @returns {Promise<boolean>} true if model can be used
+ */
+export async function confirm_download(name) {
+	if (!await needs_download(name)) {
+		return true;
+	}
+	var model = get_model(name);
+	var confirmed = false;
+	return new Promise(function (resolve) {
+		new Dialog_class().show({
+			title: 'AI Model',
+			params: [
+				{
+					title: 'Download:',
+					html: '<span class="trn">This feature needs AI model, it will be downloaded only once.</span><br />'
+						+ Math.round(model.size / 1000 / 1000) + ' MB, ' + model.host,
+				},
+				{
+					title: 'Privacy:',
+					html: '<span class="trn">Your image stays on this computer, it is not sent anywhere.</span>',
+				},
+			],
+			on_finish: () => {
+				confirmed = true;
+			},
+			on_close: () => resolve(confirmed),
+		});
+	});
 }
 
 function close_worker() {
@@ -192,6 +228,63 @@ export async function upscale_canvas(source, scale, options) {
 		on_tile: (tile) => canvas_ctx.putImageData(tile.image, tile.x, tile.y),
 	}));
 	return canvas;
+}
+
+/**
+ * fills painted area with content made by AI, see get_inpaint_area() for area that model sees
+ *
+ * @param {CanvasImageSource} source image, opaque in area of mask
+ * @param {HTMLCanvasElement} mask_canvas same size as image, pixels with alpha above 0 are filled
+ * @param {{x: int, y: int, width: int, height: int}} bounds area that contains whole mask, inside of image
+ * @param {object} [options] on_progress, signal, see run_task()
+ * @returns {Promise<{canvas: HTMLCanvasElement, scale: number}>} canvas: new image, scale: resolution of new content,
+ *     1 = same as image, 0.5 = half
+ */
+export async function inpaint_canvas_ai(source, mask_canvas, bounds, options) {
+	var model = get_model('inpaint');
+	var width = mask_canvas.width;
+	var height = mask_canvas.height;
+	var area = get_inpaint_area(bounds, width, height);
+	//model works in its own size anyway, smaller input is faster
+	var scale = Math.min(1, model.input_size / Math.max(area.width, area.height));
+	var small_width = Math.max(1, Math.round(area.width * scale));
+	var small_height = Math.max(1, Math.round(area.height * scale));
+	var read = function (image) {
+		var canvas = create_canvas(small_width, small_height);
+		var ctx = canvas.getContext('2d', { willReadFrequently: true });
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(image, area.x, area.y, area.width, area.height, 0, 0, small_width, small_height);
+		return ctx.getImageData(0, 0, small_width, small_height);
+	};
+	//smaller content is enlarged later, its soft edge must stay outside of painted area
+	var mask = make_inpaint_mask(read(mask_canvas).data, small_width, small_height, scale < 1 ? 2 : 1);
+
+	var result = await run_task({
+		type: 'inpaint',
+		model: model,
+		image: read(source),
+		mask: mask,
+	}, options || {});
+
+	//new content, only in mask
+	var content = create_canvas(small_width, small_height);
+	var content_ctx = content.getContext('2d');
+	content_ctx.putImageData(result.image, 0, 0);
+	var alpha = new ImageData(small_width, small_height);
+	for (var i = 0; i < mask.length; i++) {
+		alpha.data[i * 4 + 3] = 255 - mask[i];
+	}
+	var alpha_canvas = create_canvas(small_width, small_height);
+	alpha_canvas.getContext('2d').putImageData(alpha, 0, 0);
+	content_ctx.globalCompositeOperation = 'destination-in';
+	content_ctx.drawImage(alpha_canvas, 0, 0);
+
+	var canvas = create_canvas(width, height);
+	var ctx = canvas.getContext('2d');
+	ctx.drawImage(source, 0, 0);
+	ctx.imageSmoothingQuality = 'high';
+	ctx.drawImage(content, area.x, area.y, area.width, area.height);
+	return { canvas: canvas, scale: scale };
 }
 
 /**

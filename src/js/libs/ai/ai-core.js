@@ -1,6 +1,6 @@
 /*
  * Math of AI features without app state and DOM: image <-> tensor of model, splitting image into tiles.
- * Tensors are Float32Array, planar RGB (all red values, then green, then blue).
+ * Tensors are Float32Array, planar RGB (all red values, then green, then blue), inpainting model uses bytes.
  */
 
 //pixels with smaller alpha have no reliable color
@@ -257,4 +257,82 @@ export function write_alpha(target, target_width, target_height, left, top, data
 			target[(y * target_width + x) * 4 + 3] = sum;
 		}
 	}
+}
+
+/**
+ * Area of image that inpainting model gets: painted area with surroundings, inside of image.
+ *
+ * @param {{x: int, y: int, width: int, height: int}} bounds painted area
+ * @param {int} width image size
+ * @param {int} height
+ * @returns {{x: int, y: int, width: int, height: int}}
+ */
+export function get_inpaint_area(bounds, width, height) {
+	var margin = Math.max(32, Math.round(Math.max(bounds.width, bounds.height) / 2));
+	var x = Math.max(0, bounds.x - margin);
+	var y = Math.max(0, bounds.y - margin);
+	return {
+		x: x,
+		y: y,
+		width: Math.min(width, bounds.x + bounds.width + margin) - x,
+		height: Math.min(height, bounds.y + bounds.height + margin) - y,
+	};
+}
+
+/**
+ * converts painted area to mask of inpainting model: 0 = fill, 255 = known. Area is bigger, so edges of object are
+ * also filled.
+ *
+ * @param {Uint8ClampedArray} data RGBA, pixels with alpha above 0 are filled
+ * @param {int} width
+ * @param {int} height
+ * @param {int} grow pixels added around painted area
+ * @returns {Uint8Array}
+ */
+export function make_inpaint_mask(data, width, height, grow) {
+	var mask = new Uint8Array(width * height).fill(255);
+	for (var y = 0; y < height; y++) {
+		for (var x = 0; x < width; x++) {
+			if (data[(y * width + x) * 4 + 3] == 0) {
+				continue;
+			}
+			for (var yy = Math.max(0, y - grow); yy <= Math.min(height - 1, y + grow); yy++) {
+				for (var xx = Math.max(0, x - grow); xx <= Math.min(width - 1, x + grow); xx++) {
+					mask[yy * width + xx] = 0;
+				}
+			}
+		}
+	}
+	return mask;
+}
+
+/**
+ * @param {Uint8ClampedArray} data RGBA
+ * @returns {Uint8Array} planar RGB
+ */
+export function image_to_bytes(data) {
+	var count = data.length / 4;
+	var bytes = new Uint8Array(count * 3);
+	for (var i = 0; i < count; i++) {
+		bytes[i] = data[i * 4];
+		bytes[i + count] = data[i * 4 + 1];
+		bytes[i + count * 2] = data[i * 4 + 2];
+	}
+	return bytes;
+}
+
+/**
+ * @param {Uint8Array} bytes planar RGB
+ * @returns {Uint8ClampedArray} opaque RGBA
+ */
+export function bytes_to_image(bytes) {
+	var count = bytes.length / 3;
+	var data = new Uint8ClampedArray(count * 4);
+	for (var i = 0; i < count; i++) {
+		data[i * 4] = bytes[i];
+		data[i * 4 + 1] = bytes[i + count];
+		data[i * 4 + 2] = bytes[i + count * 2];
+		data[i * 4 + 3] = 255;
+	}
+	return data;
 }

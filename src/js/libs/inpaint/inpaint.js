@@ -52,7 +52,7 @@ function run_worker(message, on_progress) {
 	return new Promise(function (resolve, reject) {
 		var id = ++request_id;
 		requests[id] = {resolve: resolve, reject: reject, on_progress: on_progress};
-		var buffers = [message.data, message.mask, message.source].filter(Boolean).map((array) => array.buffer);
+		var buffers = [message.data, message.mask, message.source, message.guess].filter(Boolean).map((array) => array.buffer);
 		get_worker().postMessage(Object.assign({id: id}, message), buffers);
 	});
 }
@@ -66,7 +66,15 @@ function get_margin(bounds) {
 
 /**
  * returns bounding box of non transparent mask pixels, or null if mask is empty
+ *
+ * @param {HTMLCanvasElement} mask_canvas
+ * @returns {{x: int, y: int, width: int, height: int}|null}
  */
+export function get_canvas_mask_bounds(mask_canvas) {
+	var data = mask_canvas.getContext('2d').getImageData(0, 0, mask_canvas.width, mask_canvas.height).data;
+	return get_mask_bounds(data, mask_canvas.width, mask_canvas.height);
+}
+
 function get_mask_bounds(mask_data, width, height) {
 	var min_x = width, min_y = height, max_x = -1, max_y = -1;
 	for (var y = 0; y < height; y++) {
@@ -90,9 +98,11 @@ function get_mask_bounds(mask_data, width, height) {
  * @param {HTMLCanvasElement} source_canvas image
  * @param {HTMLCanvasElement} mask_canvas same size as image, any non transparent pixel will be filled
  * @param {function} [on_progress] called with value 0..1
+ * @param {{canvas: HTMLCanvasElement, scale: number}} [guess] filled image of same size, its content has lower
+ *     resolution (scale), see inpaint_canvas_ai() in libs/ai/ai.js
  * @returns {Promise<HTMLCanvasElement|null>} new canvas, or null if mask is empty
  */
-export function inpaint_canvas(source_canvas, mask_canvas, on_progress) {
+export function inpaint_canvas(source_canvas, mask_canvas, on_progress, guess) {
 	var width = source_canvas.width;
 	var height = source_canvas.height;
 	var mask_data = mask_canvas.getContext('2d').getImageData(0, 0, width, height).data;
@@ -120,6 +130,8 @@ export function inpaint_canvas(source_canvas, mask_canvas, on_progress) {
 		mask: mask,
 		width: crop_w,
 		height: crop_h,
+		guess: guess ? guess.canvas.getContext('2d').getImageData(crop_x, crop_y, crop_w, crop_h).data : null,
+		guess_scale: guess ? guess.scale : 1,
 	}, on_progress).then(function (data) {
 		var canvas = document.createElement('canvas');
 		canvas.width = width;

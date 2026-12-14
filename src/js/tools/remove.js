@@ -2,12 +2,18 @@ import app from './../app.js';
 import config from './../config.js';
 import Base_brush_class from './../core/base-brush.js';
 import {add_capsule} from './../libs/brush-engine.js';
-import {inpaint_canvas} from './../libs/inpaint/inpaint.js';
+import {inpaint_canvas, get_canvas_mask_bounds} from './../libs/inpaint/inpaint.js';
+import {confirm_download, inpaint_canvas_ai, run_with_progress} from './../libs/ai/ai.js';
+import {get_inpaint_area, has_transparency} from './../libs/ai/ai-core.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
+//AI content of lower resolution is refined with details from image
+const REFINE_SCALE = 0.7;
+
 /**
- * Remove tool: paint over an object, on release the painted area is filled with content
- * from its surroundings (PatchMatch inpainting, see libs/inpaint).
+ * Remove tool: paint over an object, on release the painted area is filled. Method AI: content is made by AI model
+ * (libs/ai), Classic: copied from its surroundings (PatchMatch inpainting, see libs/inpaint). Classic is also used for
+ * layer masks and transparent areas.
  */
 class Remove_class extends Base_brush_class {
 
@@ -97,15 +103,65 @@ class Remove_class extends Base_brush_class {
 	 *
 	 * @param {CanvasImageSource} source_link layer pixels, or gray view of layer mask
 	 * @param {HTMLCanvasElement} mask_canvas painted area
-	 * @param {function} on_progress
-	 * @returns {Promise<HTMLCanvasElement|null>}
+	 * @param {boolean} is_mask true if layer mask is edited
+	 * @returns {Promise<HTMLCanvasElement|null>} null if nothing is changed
 	 */
-	process(source_link, mask_canvas, on_progress) {
+	async process(source_link, mask_canvas, is_mask) {
 		var source = document.createElement('canvas');
 		source.width = mask_canvas.width;
 		source.height = mask_canvas.height;
-		source.getContext('2d').drawImage(source_link, 0, 0);
-		return inpaint_canvas(source, mask_canvas, on_progress);
+		var ctx = source.getContext('2d', { willReadFrequently: true });
+		ctx.drawImage(source_link, 0, 0);
+
+		var bounds = get_canvas_mask_bounds(mask_canvas);
+		if (bounds == null) {
+			return null;
+		}
+		var use_ai = this.getParams().method.value == 'AI' && !is_mask;
+		if (use_ai) {
+			//model knows only colors, so transparent areas are filled without it
+			var area = get_inpaint_area(bounds, source.width, source.height);
+			use_ai = !has_transparency(ctx.getImageData(area.x, area.y, area.width, area.height).data);
+		}
+		if (!use_ai) {
+			return this.with_progress((on_progress) => inpaint_canvas(source, mask_canvas, on_progress));
+		}
+
+		if (!await confirm_download('inpaint')) {
+			return null;
+		}
+		var guess = await run_with_progress('Removing object',
+			(options) => inpaint_canvas_ai(source, mask_canvas, bounds, options));
+		if (guess == null) {
+			//failed or canceled
+			return null;
+		}
+		if (guess.scale >= REFINE_SCALE) {
+			return guess.canvas;
+		}
+		return this.with_progress((on_progress) => inpaint_canvas(source, mask_canvas, on_progress, guess));
+	}
+
+	/**
+	 * runs task and shows its progress, errors are shown to user
+	 *
+	 * @param {function} task function(on_progress) returns Promise
+	 * @returns {Promise<*>} result of task, null if it failed
+	 */
+	async with_progress(task) {
+		var notification = alertify.message(this.progress_message + ' 0%', 0);
+		try {
+			return await task((value) => {
+				notification.setContent(this.progress_message + ' ' + Math.round(value * 100) + '%');
+			});
+		}
+		catch (error) {
+			alertify.error(error.message);
+			return null;
+		}
+		finally {
+			notification.dismiss();
+		}
 	}
 
 	async apply() {
@@ -113,21 +169,15 @@ class Remove_class extends Base_brush_class {
 		var mask_canvas = this.mask_canvas;
 		//pixels, or gray view of layer mask if mask is edited
 		var source_link = this.Base_layers.get_pixel_source(layer);
-		var target = this.Base_layers.is_mask_edit(layer) ? 'gray' : 'link';
+		var is_mask = this.Base_layers.is_mask_edit(layer);
+		var target = is_mask ? 'gray' : 'link';
 
 		this.busy = true;
-		var notification = alertify.message(this.progress_message + ' 0%', 0);
 		var result = null;
 		try {
-			result = await this.process(source_link, mask_canvas, (value) => {
-				notification.setContent(this.progress_message + ' ' + Math.round(value * 100) + '%');
-			});
-		}
-		catch (error) {
-			alertify.error(error.message);
+			result = await this.process(source_link, mask_canvas, is_mask);
 		}
 		finally {
-			notification.dismiss();
 			this.busy = false;
 			this.clear_mask();
 		}

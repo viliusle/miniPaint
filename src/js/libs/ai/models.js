@@ -18,6 +18,18 @@ export default {
 		input_size: 1024,
 	},
 
+	//MI-GAN 512 Places2 (https://github.com/Picsart-AI-Research/MI-GAN, MIT), ONNX with pre and post processing.
+	//Input: image uint8 RGB, mask uint8 (0 = fill, 255 = known), any size. Output: uint8 RGB of same size, known pixels
+	//are not changed. Model itself works on 512 x 512 area around the mask.
+	inpaint: {
+		url: 'https://huggingface.co/andraniksargsyan/migan/resolve/406830d0fa60666da0071c342ad2fbc8f30c5c64/migan.onnx',
+		size: 29546882,
+		sha256: '593eba0b7e04730f1b61c0a3cbca68d97d8d6a7ff5c6a44a7b9d7fcd880fc5ae',
+		host: 'huggingface.co',
+		output: 'result',
+		input_size: 512,
+	},
+
 	//Real-ESRGAN general x4v3 (https://github.com/xinntao/Real-ESRGAN, BSD-3-Clause, see models/LICENSE-realesr.txt),
 	//16 bit weights. Input: RGB 0-1 of any size. Output: 4 times bigger.
 	upscale: {

@@ -4,15 +4,18 @@
  *
  * Message in:  {type: 'matte', model, image: ImageData}  opaque image of model.input_size
  *              {type: 'upscale', model, image: ImageData, scale}
+ *              {type: 'inpaint', model, image: ImageData, mask: Uint8Array}  opaque image, mask: 0 = fill, 255 = known
  *              model is item of models.js with absolute url
  * Message out: {type: 'progress', stage: 'download'|'prepare'|'run', value: 0..1, cpu: boolean}
  *              {type: 'tile', x, y, image: ImageData}  part of enlarged image
- *              {type: 'done', image: ImageData, max}  matte: alpha is probability of subject. Upscale: no image
+ *              {type: 'done', image: ImageData, max}  matte: alpha is probability of subject. Upscale: no image.
+ *                                                     Inpaint: filled image
  *              {type: 'error', message}
  */
 import * as ort from 'onnxruntime-web/webgpu';
 import {
 	image_to_tensor, matte_to_image, plan_tiles, read_tile, write_tile, write_alpha, has_transparency, extend_colors,
+	image_to_bytes, bytes_to_image,
 } from './ai-core.js';
 
 const CACHE_NAME = 'miniPaint-ai-models';
@@ -31,6 +34,9 @@ self.onmessage = async function (event) {
 	try {
 		if (task.type == 'matte') {
 			await run_matte(task);
+		}
+		else if (task.type == 'inpaint') {
+			await run_inpaint(task);
 		}
 		else {
 			await run_upscale(task);
@@ -179,16 +185,13 @@ async function close_session() {
  * runs model
  *
  * @param {object} model
- * @param {Float32Array} tensor planar RGB
- * @param {int} width
- * @param {int} height
- * @returns {Promise<{data: Float32Array, width: int, height: int}>}
+ * @param {function} get_inputs function(input_names) returns {name: ort.Tensor}
+ * @returns {Promise<{data: TypedArray, width: int, height: int}>}
  */
-async function run_model(model, tensor, width, height) {
+async function run_session(model, get_inputs) {
 	await open_session(model);
 	try {
-		var input = new ort.Tensor('float32', tensor, [1, 3, height, width]);
-		var result = await session.object.run({ [session.object.inputNames[0]]: input }, [model.output]);
+		var result = await session.object.run(get_inputs(session.object.inputNames), [model.output]);
 		var output = result[model.output];
 		var data = await output.getData();
 		return { data: data, width: output.dims[3], height: output.dims[2] };
@@ -201,8 +204,21 @@ async function run_model(model, tensor, width, height) {
 		console.warn('AI model failed on GPU, using CPU.', error);
 		gpu_failed = true;
 		await close_session();
-		return run_model(model, tensor, width, height);
+		return run_session(model, get_inputs);
 	}
+}
+
+/**
+ * runs model with one input
+ *
+ * @param {object} model
+ * @param {Float32Array} tensor planar RGB
+ * @param {int} width
+ * @param {int} height
+ * @returns {Promise<{data: Float32Array, width: int, height: int}>}
+ */
+function run_model(model, tensor, width, height) {
+	return run_session(model, (names) => ({ [names[0]]: new ort.Tensor('float32', tensor, [1, 3, height, width]) }));
 }
 
 async function run_matte(task) {
@@ -216,6 +232,19 @@ async function run_matte(task) {
 		image: new ImageData(matte.data, output.width, output.height),
 		max: matte.max,
 	}, [matte.data.buffer]);
+}
+
+async function run_inpaint(task) {
+	var { image, mask } = task;
+	var bytes = image_to_bytes(image.data);
+	await open_session(task.model);
+	send_progress('run', 0);
+	var output = await run_session(task.model, () => ({
+		image: new ort.Tensor('uint8', bytes, [1, 3, image.height, image.width]),
+		mask: new ort.Tensor('uint8', mask, [1, 1, image.height, image.width]),
+	}));
+	var data = bytes_to_image(output.data);
+	self.postMessage({ type: 'done', image: new ImageData(data, output.width, output.height) }, [data.buffer]);
 }
 
 async function run_upscale(task) {
