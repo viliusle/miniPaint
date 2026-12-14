@@ -163,6 +163,7 @@ body .sp-preview{
 	height: 30px;
 	background: url('images/logo.svg?v=2') no-repeat center center;
 	background-size: auto 28px;
+	filter: var(--logo-filter, none);
 }
 .logo:hover:after{
 	left: 2px;

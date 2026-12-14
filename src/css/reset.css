@@ -126,6 +126,7 @@ body.theme-light{
 	--scrollbar-track-color: #f9f9fa;
 	--scrollbar-thumb-color: #919090;
 	--mobile-menu-toggle-filter: none;
+	--logo-filter: invert(0.85);
 }
 body.theme-green{
 	/* green */
