@@ -5,6 +5,7 @@ import Base_layers_class from './../core/base-layers.js';
 import Base_selection_class from './../core/base-selection.js';
 import Helper_class from './../libs/helpers.js';
 import Dialog_class from './../libs/popup.js';
+import Layer_align_class from './../modules/layer/align.js';
 
 class Select_tool_class extends Base_tools_class {
 
@@ -13,6 +14,7 @@ class Select_tool_class extends Base_tools_class {
 		this.Base_layers = new Base_layers_class();
 		this.POP = new Dialog_class();
 		this.Helper = new Helper_class();
+		this.Layer_align = new Layer_align_class();
 		this.ctx = ctx;
 		this.name = 'select';
 		this.saved = false;
@@ -32,10 +34,12 @@ class Select_tool_class extends Base_tools_class {
 			keep_ratio: true,
 			enable_rotation: true,
 			enable_move: true,
-			data_function: function () {
-				return config.layer;
-			},
+			data_function: () => this.get_box(),
 		};
+		this.move_box = null; //box of several layers at start of moving them
+		this.hover_layer = null; //layer under mouse that click would select, see update_hover()
+		this.hover_pending = false;
+		this.hit_canvas = null;
 		this.Base_selection = new Base_selection_class(ctx, sel_config, this.name);
 	}
 
@@ -123,6 +127,24 @@ class Select_tool_class extends Base_tools_class {
 		});
 	}
 
+	/**
+	 * buttons of align and distribute, like in Photoshop
+	 */
+	on_params_update(data) {
+		var match = /^(align|distribute)_(\w+)$/.exec(data.key);
+		if (match == null) {
+			return;
+		}
+		//button, not toggle
+		config.TOOL.attributes[data.key].value = false;
+		var button = document.getElementById(data.key);
+		if (button) {
+			button.setAttribute('aria-pressed', false);
+		}
+		var method = match[1] == 'align' ? match[2] : 'distribute_' + match[2];
+		return this.Layer_align[method]();
+	}
+
 	dragStart(event) {
 		var mouse = this.get_mouse_info(event);
 		if (config.TOOL.name != this.name)
@@ -138,6 +160,7 @@ class Select_tool_class extends Base_tools_class {
 		var mouse = this.get_mouse_info(event);
 		if (config.TOOL.name != this.name)
 			return;
+		this.update_hover();
 		if (mouse.click_valid == false) {
 			return;
 		}
@@ -164,13 +187,30 @@ class Select_tool_class extends Base_tools_class {
 		}
 
 		this.rotate_initial = config.layer.rotate;
+		this.set_hover(null);
 
+		if (this.Base_selection.mouse_lock != null && this.is_multi_move()) {
+			//handle of box around several layers: free transform, like in Photoshop
+			this.start_transform();
+			return;
+		}
 		if (this.Base_selection.mouse_lock != null) {
 			this.resizing = true;
 			this.Base_selection.find_settings().keep_ratio = config.layer.type === 'image';
 			if (config.layer.type === 'text' && config.layer.params && config.layer.params.boundary === 'dynamic') {
 				config.layer.params.boundary = 'box';
 			}
+		}
+		else if (e.ctrlKey || e.metaKey) {
+			//Ctrl + click: layer under mouse is added to selected layers, or removed from them
+			this.moving = false;
+			var layer = this.find_layer_at(mouse.x, mouse.y);
+			if (layer != null && (this.Base_layers.get_selected_layers().includes(layer)
+				|| !this.get_moved_layers().includes(layer))) {
+				//not layer of selected group
+				await this.Base_gui.GUI_layers.select_more(layer.id, false);
+			}
+			return;
 		}
 		else {
 			this.moving = true;
@@ -348,10 +388,139 @@ class Select_tool_class extends Base_tools_class {
 			}
 		}
 
+		this.render_hover();
+
 		if (mouse.is_drag == false)
 			return;
 
 		this.render_overlay_parent(ctx);
+	}
+
+	/**
+	 * returns box with handles: active layer, or box around all selected layers (also around layers of selected group)
+	 */
+	get_box() {
+		if (config.layer == null || !this.is_multi_move()) {
+			return config.layer;
+		}
+		var box = this.group_positions != null && this.move_box != null ? Object.assign({}, this.move_box, {
+			x: this.move_box.x + this.group_offset.x,
+			y: this.move_box.y + this.group_offset.y,
+		}) : this.get_transform_tool().get_layers_box();
+		if (box == null) {
+			return null;
+		}
+		return Object.assign({}, box, {
+			locked: this.get_moved_layers().some((layer) => this.Base_layers.is_locked(layer)),
+		});
+	}
+
+	get_transform_tool() {
+		return app.GUI.GUI_tools.tools_modules.transform.object;
+	}
+
+	/**
+	 * grabbed handle of box around several layers: free transform tool continues the drag, and activates this tool
+	 * again when changes are applied
+	 */
+	async start_transform() {
+		var drag_type = this.Base_selection.selected_object_drag_type;
+		//this tool does not change the box
+		this.Base_selection.mouse_lock = null;
+		//handle positions of free transform: corners from top left clockwise, then middles of top, right, bottom, left
+		var handles = [5, 9, 10, 6, 1, 8, 2, 4];
+		var hit = drag_type == 'rotate' ? { type: 'rotate', index: -1 }
+			: { type: 'handle', index: handles.indexOf(parseInt(drag_type)) };
+		if (hit.type == 'handle' && hit.index == -1) {
+			return;
+		}
+		await app.GUI.GUI_tools.activate_tool('transform');
+		if (config.TOOL.name == 'transform') {
+			this.get_transform_tool().start_drag(hit, this.name);
+		}
+	}
+
+	/**
+	 * finds layer under mouse once per frame: it gets outline, like in Photoshop
+	 */
+	update_hover() {
+		if (this.hover_pending) {
+			return;
+		}
+		this.hover_pending = true;
+		requestAnimationFrame(() => {
+			this.hover_pending = false;
+			var mouse = config.mouse;
+			var layer = null;
+			if (config.TOOL.name == this.name && config.layer != null && mouse.valid && !mouse.is_drag
+				&& this.Base_selection.mouse_lock == null && this.getParams().auto_select != false) {
+				layer = this.find_layer_at(mouse.x, mouse.y);
+			}
+			if (layer != null && this.get_moved_layers().includes(layer)) {
+				//already selected: has box
+				layer = null;
+			}
+			this.set_hover(layer);
+		});
+	}
+
+	set_hover(layer) {
+		if (this.hover_layer !== layer) {
+			this.hover_layer = layer;
+			config.need_render = true;
+		}
+	}
+
+	/**
+	 * returns top visible layer that has pixel at document position, same as auto select uses
+	 *
+	 * @param {number} x
+	 * @param {number} y
+	 * @returns {object|null}
+	 */
+	find_layer_at(x, y) {
+		if (this.hit_canvas == null) {
+			this.hit_canvas = document.createElement('canvas');
+			this.hit_canvas.width = 1;
+			this.hit_canvas.height = 1;
+		}
+		var ctx = this.hit_canvas.getContext('2d', { willReadFrequently: true });
+		for (var layer of this.Base_layers.get_sorted_layers()) {
+			if (this.Base_layers.is_group(layer) || !this.Base_layers.is_layer_visible(layer)) {
+				continue;
+			}
+			//only pixel under mouse is drawn
+			ctx.setTransform(1, 0, 0, 1, -Math.floor(x), -Math.floor(y));
+			ctx.clearRect(Math.floor(x), Math.floor(y), 1, 1);
+			ctx.globalAlpha = 1;
+			ctx.globalCompositeOperation = 'source-over';
+			this.Base_layers.render_object(ctx, layer);
+			if (ctx.getImageData(0, 0, 1, 1).data[3] > 0) {
+				return layer;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * outline of layer under mouse
+	 */
+	render_hover() {
+		var layer = this.hover_layer;
+		if (layer == null || !config.layers.includes(layer) || layer.x == null || !(layer.width > 0 && layer.height > 0)) {
+			return;
+		}
+		var ctx = this.Base_layers.ctx_overlay;
+		var matrix = app.Selection.get_box_matrix(layer);
+		var points = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => matrix.transformPoint(new DOMPoint(u, v)));
+		ctx.save();
+		ctx.beginPath();
+		points.forEach((point, index) => index == 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y));
+		ctx.closePath();
+		ctx.strokeStyle = '#1e88e5';
+		ctx.lineWidth = 2 / config.ZOOM;
+		ctx.stroke();
+		ctx.restore();
 	}
 
 	/**
@@ -577,9 +746,6 @@ class Select_tool_class extends Base_tools_class {
 	}
 
 	/**
-	 * true if more than one layer is moved: group, or several selected layers
-	 */
-	/**
 	 * returns layers that move tool moves: selected layers with layers inside of selected groups
 	 */
 	get_moved_layers() {
@@ -587,6 +753,9 @@ class Select_tool_class extends Base_tools_class {
 			.flatMap((layer) => [layer, ...this.Base_layers.get_group_layers(layer)]);
 	}
 
+	/**
+	 * true if more than one layer is moved: group, or several selected layers
+	 */
 	is_multi_move() {
 		return this.Base_layers.is_group(config.layer) || this.Base_layers.get_selected_layers().length > 1;
 	}
@@ -597,6 +766,8 @@ class Select_tool_class extends Base_tools_class {
 	 */
 	start_group_move() {
 		this.group_offset = { x: 0, y: 0 };
+		//box moves with layers, without new rasterizing
+		this.move_box = this.get_transform_tool().get_layers_box();
 		var layers = [];
 		for (var selected of this.Base_layers.get_selected_layers()) {
 			for (var layer of [selected, ...this.Base_layers.get_group_layers(selected)]) {

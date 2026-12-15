@@ -16,6 +16,7 @@ import Layer_adjustment_class from './../../modules/layer/adjustment.js';
 import Layer_group_class from './../../modules/layer/group.js';
 import Layer_style_class from './../../modules/layer/style.js';
 import Layer_lock_class from './../../modules/layer/lock.js';
+import Layer_move_class from './../../modules/layer/move.js';
 import { STYLE_TITLES } from './../../libs/layer-styles.js';
 import { get_ancestors } from './../../libs/layer-groups.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
@@ -50,6 +51,7 @@ class GUI_layers_class {
 		this.Layer_group = new Layer_group_class();
 		this.Layer_style = new Layer_style_class();
 		this.Layer_lock = new Layer_lock_class();
+		this.Layer_move = new Layer_move_class();
 		this.Tools_translate = new Tools_translate_class();
 	}
 
@@ -115,16 +117,12 @@ class GUI_layers_class {
 				});
 			}
 			else if (target.id == 'layer_up') {
-				//move layer up
-				app.State.do_action(
-					new app.Actions.Reorder_layer_action(config.layer.id, 1)
-				);
+				//move layer up, or all selected layers
+				_this.Layer_move.up();
 			}
 			else if (target.id == 'layer_down') {
-				//move layer down
-				app.State.do_action(
-					new app.Actions.Reorder_layer_action(config.layer.id, -1)
-				);
+				//move layer down, or all selected layers
+				_this.Layer_move.down();
 			}
 			else if (target.id == 'visibility') {
 				//change visibility
@@ -231,6 +229,15 @@ class GUI_layers_class {
 		}
 		else if (selected.includes(id)) {
 			selected = selected.filter((item) => item != id);
+			if (id == config.layer.id) {
+				if (selected.length == 0) {
+					//last selected layer stays
+					return;
+				}
+				//other selected layer becomes active, like in Photoshop
+				return app.State.do_action(new app.Actions.Select_layer_action(selected[0]))
+					.then(() => this.Base_layers.set_extra_selection(selected));
+			}
 		}
 		else {
 			selected.push(id);

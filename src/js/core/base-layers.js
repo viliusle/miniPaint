@@ -2610,7 +2610,11 @@ class Base_layers_class {
 		}
 		var result = [config.layer];
 		var extra = this.extra_selection;
-		if (extra != null && extra.active_id === config.layer.id) {
+		if (extra != null && extra.active_id !== config.layer.id) {
+			//other layer became active
+			this.extra_selection = extra = null;
+		}
+		if (extra != null) {
 			for (var id of extra.ids) {
 				var layer = this.get_layer(id);
 				if (layer != null && !result.includes(layer)) {

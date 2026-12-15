@@ -43,18 +43,26 @@ class Layer_composition_class {
 			"xor",
 		];
 
-		var default_composition = 'source-over';
-		if (is_group(config.layer)) {
+		//active layer and other selected layers
+		var layers = app.Layers.get_selected_layers();
+		var all_groups = layers.every((layer) => is_group(layer));
+		if (all_groups) {
 			//group does not change how its layers are blended
-			default_composition = PASS_THROUGH;
 			compositions.splice(1, 0, PASS_THROUGH);
 		}
+		var get_value = (layer, composition) => {
+			if (composition == '-- Default --') {
+				return is_group(layer) ? PASS_THROUGH : 'source-over';
+			}
+			return composition;
+		};
 
-		if (app.Layers.warn_if_locked()) {
+		if (app.Layers.warn_if_locked(layers)) {
 			//preview changes layer
 			return;
 		}
-		var initial_composition = config.layer.composition;
+		var initial = layers.map((layer) => layer.composition);
+		var restore = () => layers.forEach((layer, index) => layer.composition = initial[index]);
 		var _this = this;
 
 		var settings = {
@@ -65,28 +73,29 @@ class Layer_composition_class {
 			],
 			on_change: function (params, canvas_preview, w, h) {
 				//redraw preview
-				if (params.composition == '-- Default --') {
-					params.composition = default_composition;
+				for (var layer of layers) {
+					layer.composition = get_value(layer, params.composition);
 				}
-				config.layer.composition = params.composition;
+				app.Layers.invalidate_render_cache();
 				config.need_render = true;
 				_this.Base_gui_class.GUI_layers.render_layers();
 			},
 			on_finish: function (params) {
-				config.layer.composition = initial_composition;
-				if (params.composition == '-- Default --') {
-					params.composition = default_composition;
+				restore();
+				var changed = layers.filter((layer) => layer.composition !== get_value(layer, params.composition));
+				if (changed.length == 0) {
+					return;
 				}
 				app.State.do_action(
-					new app.Actions.Bundle_action('change_composition', 'Change Composition', [
-						new app.Actions.Update_layer_action(config.layer.id, {
-							composition: params.composition
-						})
-					])
+					new app.Actions.Bundle_action('change_composition', 'Change Composition',
+						changed.map((layer) => new app.Actions.Update_layer_action(layer.id, {
+							composition: get_value(layer, params.composition)
+						})))
 				);
 			},
 			on_cancel: function (params) {
-				config.layer.composition = initial_composition;
+				restore();
+				app.Layers.invalidate_render_cache();
 				config.need_render = true;
 				_this.Base_gui_class.GUI_layers.render_layers();
 			},

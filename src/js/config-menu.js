@@ -493,6 +493,72 @@ const menuDefinition = [
 				]
 			},
 			{
+				name: 'Align',
+				children: [
+					{
+						name: 'Left Edges',
+						target: 'layer/align.left'
+					},
+					{
+						name: 'Horizontal Centers',
+						target: 'layer/align.center'
+					},
+					{
+						name: 'Right Edges',
+						target: 'layer/align.right'
+					},
+					{
+						name: 'Top Edges',
+						target: 'layer/align.top'
+					},
+					{
+						name: 'Vertical Centers',
+						target: 'layer/align.middle'
+					},
+					{
+						name: 'Bottom Edges',
+						target: 'layer/align.bottom'
+					}
+				]
+			},
+			{
+				name: 'Distribute',
+				children: [
+					{
+						name: 'Left Edges',
+						target: 'layer/align.distribute_left'
+					},
+					{
+						name: 'Horizontal Centers',
+						target: 'layer/align.distribute_center'
+					},
+					{
+						name: 'Right Edges',
+						target: 'layer/align.distribute_right'
+					},
+					{
+						name: 'Top Edges',
+						target: 'layer/align.distribute_top'
+					},
+					{
+						name: 'Vertical Centers',
+						target: 'layer/align.distribute_middle'
+					},
+					{
+						name: 'Bottom Edges',
+						target: 'layer/align.distribute_bottom'
+					},
+					{
+						name: 'Horizontal Spacing',
+						target: 'layer/align.distribute_horizontal'
+					},
+					{
+						name: 'Vertical Spacing',
+						target: 'layer/align.distribute_vertical'
+					}
+				]
+			},
+			{
 				name: 'Composition',
 				ellipsis: true,
 				target: 'layer/composition.composition'

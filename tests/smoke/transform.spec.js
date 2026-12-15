@@ -599,3 +599,71 @@ test('brush strokes and mask of adjustment layer', async ({ page }) => {
 	expect(report.errors).toEqual([]);
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });
+
+test('move tool: box around selected layers, its handle starts free transform, outline of layer under mouse', async ({ page }) => {
+	const report = await h.open_app(page);
+	await h.add_test_layers(page);
+	await page.evaluate(async () => {
+		var canvas = document.createElement('canvas');
+		canvas.width = 50;
+		canvas.height = 40;
+		canvas.getContext('2d').fillStyle = '#ff0000';
+		canvas.getContext('2d').fillRect(0, 0, 50, 40);
+		await window.Layers.insert({ name: 'Small', type: 'image', data: canvas.toDataURL(), x: 250, y: 200 });
+		window.Layers.set_extra_selection([window.AppConfig.layers.find((layer) => layer.name == 'Smoke top').id]);
+		await window.Layers.Base_gui.GUI_tools.activate_tool('select');
+	});
+	var before = await h.wait_idle(page);
+	const get_box = () => page.evaluate(() => {
+		var data = window.Layers.Base_gui.GUI_tools.tools_modules.select.object.Base_selection.find_settings().data;
+		return { x: data.x, y: data.y, width: data.width, height: data.height };
+	});
+	expect(await get_box()).toEqual({ x: 60, y: 50, width: 240, height: 190 });
+
+	//hover: outline of layer that is not selected
+	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
+	const hover = async (x, y) => {
+		await page.mouse.move(canvas.x + x * zoom, canvas.y + y * zoom);
+		await page.waitForTimeout(100);
+		return page.evaluate(() => {
+			var layer = window.Layers.Base_gui.GUI_tools.tools_modules.select.object.hover_layer;
+			return layer ? layer.name : null;
+		});
+	};
+	expect(await hover(20, 20)).toBe('Smoke background');
+	expect(await hover(270, 220)).toBe(null);
+
+	//drag of bottom right handle: free transform scales both layers, Enter returns to move tool
+	const offset = (12 / 2.4 + 2) / zoom;
+	await page.mouse.move(canvas.x + (300 + offset) * zoom, canvas.y + (240 + offset) * zoom);
+	await page.mouse.down();
+	await page.mouse.move(canvas.x + (360 + offset) * zoom, canvas.y + (287.5 + offset) * zoom, { steps: 4 });
+	await page.mouse.up();
+	expect(await page.evaluate(() => window.AppConfig.TOOL.name)).toBe('transform');
+	await page.keyboard.press('Enter');
+	var after = await h.wait_idle(page);
+	expect(await page.evaluate(() => window.AppConfig.TOOL.name)).toBe('select');
+	const sizes = await page.evaluate(() => window.AppConfig.layers.filter((layer) => layer.name != 'Smoke background')
+		.map(({ name, width, height }) => ({ name, width: Math.round(width / 2) * 2, height: Math.round(height / 2) * 2 })));
+	//1.25 times bigger
+	expect(sizes).toEqual([{ name: 'Smoke top', width: 200, height: 150 }, { name: 'Small', width: 62, height: 50 }]);
+	expect(await page.evaluate(() => window.Layers.get_selected_layers().length)).toBe(2);
+	await h.check_undo_redo(page, before, after);
+
+	//click on handle without drag: move tool stays
+	before = await h.wait_idle(page);
+	var box = await get_box();
+	await page.mouse.click(canvas.x + (box.x + box.width + offset) * zoom, canvas.y + (box.y + box.height + offset) * zoom);
+	await h.wait_idle(page);
+	expect(await page.evaluate(() => window.AppConfig.TOOL.name)).toBe('select');
+
+	//group: box around its layers
+	await page.evaluate(() => window.Layers.Base_gui.GUI_menu.emit('select_target', 'layer/group.group', { target: 'layer/group.group' }));
+	await h.wait_idle(page);
+	expect(await page.evaluate(() => window.Layers.is_group(window.AppConfig.layer))).toBe(true);
+	expect(await get_box()).toEqual(box);
+
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});

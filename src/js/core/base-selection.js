@@ -158,7 +158,8 @@ class Base_selection_class {
 		//find data
 		settings.data = (settings.data_function).call();
 
-		if (settings.data != null && config.layers.includes(settings.data) && app.Layers.is_locked(settings.data)) {
+		if (settings.data != null && (settings.data.locked === true
+			|| config.layers.includes(settings.data) && app.Layers.is_locked(settings.data))) {
 			//locked layer: frame without handles
 			return Object.assign({}, settings, { enable_controls: false, enable_rotation: false, enable_move: false });
 		}

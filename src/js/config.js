@@ -105,8 +105,42 @@ config.TOOLS = [
 	{
 		name: 'select',
 		title: 'Select object tool',
+		on_update: 'on_params_update',
 		attributes: {
 			auto_select: true,
+			//buttons, see Layer_align_class
+			align_left: {
+				value: false,
+				icon: 'align-left.svg',
+			},
+			align_center: {
+				value: false,
+				icon: 'align-center.svg',
+			},
+			align_right: {
+				value: false,
+				icon: 'align-right.svg',
+			},
+			align_top: {
+				value: false,
+				icon: 'align-top.svg',
+			},
+			align_middle: {
+				value: false,
+				icon: 'align-middle.svg',
+			},
+			align_bottom: {
+				value: false,
+				icon: 'align-bottom.svg',
+			},
+			distribute_horizontal: {
+				value: false,
+				icon: 'distribute-horizontal.svg',
+			},
+			distribute_vertical: {
+				value: false,
+				icon: 'distribute-vertical.svg',
+			},
 		},
 	},
 	{

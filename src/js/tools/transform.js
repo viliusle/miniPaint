@@ -79,6 +79,8 @@ class Transform_class extends Base_tools_class {
 		this.preview_pending = false;
 		this.failed_key = null; //layers that could not be transformed, see update_session()
 		this.snap_line_info = { x: null, y: null };
+		this.return_tool = null; //tool that started transformation, see start_drag()
+		this.box_cache = null; //see get_layers_box()
 
 		//own handles are used
 		this.Base_selection = new Base_selection_class(ctx, {
@@ -109,10 +111,12 @@ class Transform_class extends Base_tools_class {
 	on_activate() {
 		this.session = null;
 		this.failed_key = null;
+		this.return_tool = null;
 		config.need_render = true;
 	}
 
 	on_leave() {
+		this.return_tool = null;
 		var session = this.close_session();
 		if (session != null) {
 			//separate history step, after tool is changed
@@ -135,10 +139,11 @@ class Transform_class extends Base_tools_class {
 				this.show_layer_error();
 			}
 			else if (data.key == 'apply') {
-				this.finish_changes();
+				this.finish_and_return();
 			}
 			else {
 				this.cancel();
+				this.return_to_tool();
 			}
 		}
 		else if (FRAME_KEYS.includes(data.key)) {
@@ -173,6 +178,24 @@ class Transform_class extends Base_tools_class {
 	finish_changes() {
 		var session = this.close_session();
 		return session != null ? this.apply(session) : null;
+	}
+
+	/**
+	 * applies changes, then activates tool that started transformation (if any)
+	 */
+	finish_and_return() {
+		return Promise.resolve(this.finish_changes()).then(() => this.return_to_tool());
+	}
+
+	/**
+	 * activates tool that started transformation with handle of its box, like move tool in Photoshop
+	 */
+	return_to_tool() {
+		var key = this.return_tool;
+		this.return_tool = null;
+		if (key != null && config.TOOL.name == this.name) {
+			return app.GUI.GUI_tools.activate_tool(key);
+		}
 	}
 
 	//session: transformation of selected layers or pixels
@@ -364,6 +387,52 @@ class Transform_class extends Base_tools_class {
 		var left = Math.min(...xs);
 		var top = Math.min(...ys);
 		return { x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+	}
+
+	/**
+	 * returns box that new transformation of selected layers would have (see create_session()), e.g. for move tool.
+	 * Layer is rasterized only when it changes.
+	 *
+	 * @returns {{x: number, y: number, width: number, height: number, rotate: number}|null} rotation around center
+	 */
+	get_layers_box() {
+		var layers = this.get_target_layers();
+		var refs = layers.flatMap((layer) => [layer, layer.link, layer.mask, layer.data, layer.params,
+			this.get_layer_key(layer)]);
+		var cache = this.box_cache;
+		if (cache != null && cache.refs.length == refs.length && cache.refs.every((value, i) => value === refs[i])) {
+			return cache.box;
+		}
+		var items = layers.map((layer) => this.create_item(layer)).filter((item) => item != null);
+		var box = null;
+		if (items.length == 1 && items[0].box != null) {
+			//own box of one layer, can be rotated
+			var [p0, p1, , p3] = items[0].box;
+			var [center_x, center_y] = this.get_center(items[0].box);
+			var width = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+			var height = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+			box = {
+				x: center_x - width / 2,
+				y: center_y - height / 2,
+				width: width,
+				height: height,
+				rotate: Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180 / Math.PI,
+			};
+		}
+		else if (items.length > 0) {
+			var rects = items.map((item) => this.get_item_rect(item));
+			var left = Math.min(...rects.map((rect) => rect.x));
+			var top = Math.min(...rects.map((rect) => rect.y));
+			box = {
+				x: left,
+				y: top,
+				width: Math.max(...rects.map((rect) => rect.x + rect.width)) - left,
+				height: Math.max(...rects.map((rect) => rect.y + rect.height)) - top,
+				rotate: 0,
+			};
+		}
+		this.box_cache = { refs: refs, box: box };
+		return box;
 	}
 
 	/**
@@ -984,11 +1053,12 @@ class Transform_class extends Base_tools_class {
 			return false;
 		}
 		if (key == 'Enter') {
-			this.finish_changes();
+			this.finish_and_return();
 			return true;
 		}
 		if (key == 'Escape') {
 			this.cancel();
+			this.return_to_tool();
 			return true;
 		}
 		if (app.Shortcuts.get_event_command(event) == 'edit/undo.undo') {
@@ -1105,11 +1175,55 @@ class Transform_class extends Base_tools_class {
 	}
 
 	mouseup(e) {
+		var drag = this.drag;
 		this.drag = null;
 		if (this.snap_line_info.x != null || this.snap_line_info.y != null) {
 			this.snap_line_info = { x: null, y: null };
 			config.need_render = true;
 		}
+		if (drag != null && this.return_tool != null && this.session != null
+			&& this.session.shape === this.session.original) {
+			//handle of other tool was only clicked
+			this.return_to_tool();
+		}
+	}
+
+	/**
+	 * Starts drag of handle that was grabbed in box of other tool (move tool shows box of several layers). That tool is
+	 * activated again when changes are applied or canceled. This tool must be active.
+	 *
+	 * @param {{type: string, index: int}} hit handle or rotate, see get_hit()
+	 * @param {string} return_tool
+	 */
+	start_drag(hit, return_tool) {
+		var mouse = config.mouse;
+		this.return_tool = return_tool;
+		this.failed_key = null;
+		if (this.update_session() == null) {
+			this.show_layer_error();
+			this.return_to_tool();
+			return;
+		}
+		if (!mouse.is_drag) {
+			//mouse button was released already
+			this.return_to_tool();
+			return;
+		}
+		var attributes = this.get_attributes();
+		if (attributes.mode.value != 'Free') {
+			attributes.mode.value = 'Free';
+			this.GUI_tools.show_action_attributes();
+			this.update_inputs();
+		}
+		this.drag = {
+			hit: hit,
+			shape: this.session.shape,
+			//drag started on other tool
+			x: mouse.click_x,
+			y: mouse.click_y,
+			moved: false,
+			snap: config.SNAP !== false ? this.get_snap_targets() : null,
+		};
 	}
 
 	/**
