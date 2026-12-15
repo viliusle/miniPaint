@@ -51,6 +51,10 @@ class Psd_builder_class {
 			clipping: is_clipped,
 		};
 
+		if (layer.locked === true) {
+			result.protected = { all: true };
+		}
+
 		if (app.Layers.is_adjustment(layer)) {
 			result.adjustment = adjustment_to_psd(layer.data);
 			if (layer.mask != null) {

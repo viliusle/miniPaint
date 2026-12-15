@@ -57,6 +57,10 @@ class Brush_class extends Base_brush_class {
 	}
 
 	stroke_start(e, point, input) {
+		if (app.Layers.is_mask_edit(config.layer) && app.Layers.warn_if_locked()) {
+			//draft is painted on mask of locked layer
+			return false;
+		}
 		if (this.inputs.size > 0 && app.Layers.get_layer(this.layer.id) === this.layer) {
 			//other finger, same history step
 			input.group = [];

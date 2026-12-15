@@ -2131,6 +2131,10 @@ class Text_class extends Base_tools_class {
 			});
 
 			this.textarea.addEventListener('input', (e) => {
+				if (this.Base_layers.is_locked(config.layer)) {
+					e.target.value = '';
+					return;
+				}
 				if(isComposing){
 					const editor = this.get_editor(config.layer);
 					editor.replace_entire_IME_text(beforeImeText, e.target.value);
@@ -2147,7 +2151,7 @@ class Text_class extends Base_tools_class {
 			}, true);
 
 			this.textarea.addEventListener('keydown', (e) => {
-				if (config.layer) {
+				if (config.layer && !this.Base_layers.is_locked(config.layer)) {
 					let handled = true;
 					const editor = this.get_editor(config.layer);
 					switch (e.key) {
@@ -2500,6 +2504,9 @@ class Text_class extends Base_tools_class {
 	}
 
 	on_params_update(param) {
+		if (config.layer.type === 'text' && this.Base_layers.is_locked(config.layer)) {
+			return;
+		}
 		const editor = this.get_editor(config.layer);
 		const value = param.value;
 		const meta = {};
@@ -2742,7 +2749,7 @@ class Text_class extends Base_tools_class {
 		const mouse = this.get_mouse_info(e);
 		const clickableMargin = 5;
 		for (let layer of layers_sorted) {
-			if (layer.type === 'text') {
+			if (layer.type === 'text' && !this.Base_layers.is_locked(layer)) {
 				// TODO - account for rotation
 				if (mouse.x >= layer.x - clickableMargin && mouse.x <= layer.x + layer.width + clickableMargin && mouse.y >= layer.y - clickableMargin && mouse.y <= layer.y + layer.height + clickableMargin) {
 					return layer;

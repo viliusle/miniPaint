@@ -516,6 +516,63 @@ body .sp-preview{
 	border: none;
 	box-shadow: none;
 }
+/* lock: over right end of name, shown on hover or if locked. Icon has color of name text. */
+.layers_list .item{
+	position: relative;
+}
+.layers_list .lock{
+	position: absolute;
+	top: 0;
+	right: 19px;
+	width: 24px;
+	height: 19px;
+	padding: 0;
+	cursor: pointer;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	opacity: 0;
+	z-index: 1;
+}
+.layers_list .lock:after{
+	position: absolute;
+	content: '';
+	left: 6px;
+	top: 4px;
+	width: 11px;
+	height: 11px;
+	background-color: var(--text-color);
+	-webkit-mask: url('images/icons/lock.svg') no-repeat center / contain;
+	mask: url('images/icons/lock.svg') no-repeat center / contain;
+}
+.layers_list .item.active .lock:after{
+	background-color: var(--text-color-active);
+}
+/* left of mask thumbnail (17px + 4px margin) and adjustment button (19px + 4px), they float right of name */
+.layers_list .item.has_mask .lock{
+	right: 41px;
+}
+.layers_list .item.adjustment .lock{
+	right: 41px;
+}
+.layers_list .item.adjustment.has_mask .lock{
+	right: 64px;
+}
+.layers_list .item:hover .lock,
+.layers_list .lock:focus-visible{
+	opacity: 0.35;
+}
+.layers_list .lock.locked,
+.layers_list .item:hover .lock.locked{
+	opacity: 0.85;
+}
+.layers_list .item.locked .layer_name,
+.layers_list .item:hover .layer_name{
+	padding-right: 24px;
+}
+.layers_list .item.locked_by_group .lock{
+	opacity: 0.4;
+}
 /* filters */
 .layers_list .filters{
 	margin-bottom: 5px;

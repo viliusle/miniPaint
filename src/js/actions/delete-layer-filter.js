@@ -20,6 +20,10 @@ export class Delete_layer_filter_action extends Base_action {
 		this.old_filter = null;
 	}
 
+	get_changed_layer_ids() {
+		return [this.layer_id];
+	}
+
 	async do() {
 		super.do();
 		this.reference_layer = app.Layers.get_layer(this.layer_id);

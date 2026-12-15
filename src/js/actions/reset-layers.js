@@ -14,6 +14,10 @@ export class Reset_layers_action extends Base_action {
 		this.insert_action = null;
 		this.old_selection = null;
 	}
+	replaces_layers() {
+		return true;
+	}
+
 	async do() {
 		super.do();
 		const auto_insert = this.auto_insert;

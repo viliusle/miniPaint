@@ -50,6 +50,10 @@ class Layer_composition_class {
 			compositions.splice(1, 0, PASS_THROUGH);
 		}
 
+		if (app.Layers.warn_if_locked()) {
+			//preview changes layer
+			return;
+		}
 		var initial_composition = config.layer.composition;
 		var _this = this;
 

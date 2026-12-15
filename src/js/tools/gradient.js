@@ -24,6 +24,10 @@ class Gradient_class extends Base_tools_class {
 		var params = this.getParams();
 		if (mouse.click_valid == false)
 			return;
+		if (app.Layers.is_mask_edit(config.layer) && app.Layers.warn_if_locked()) {
+			//draft is painted on mask of locked layer
+			return;
+		}
 
 		var name = this.name;
 		var is_vector = false;

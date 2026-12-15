@@ -15,6 +15,7 @@ import Layer_mask_class from './../../modules/layer/mask.js';
 import Layer_adjustment_class from './../../modules/layer/adjustment.js';
 import Layer_group_class from './../../modules/layer/group.js';
 import Layer_style_class from './../../modules/layer/style.js';
+import Layer_lock_class from './../../modules/layer/lock.js';
 import { STYLE_TITLES } from './../../libs/layer-styles.js';
 import { get_ancestors } from './../../libs/layer-groups.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
@@ -48,6 +49,7 @@ class GUI_layers_class {
 		this.Layer_adjustment = new Layer_adjustment_class();
 		this.Layer_group = new Layer_group_class();
 		this.Layer_style = new Layer_style_class();
+		this.Layer_lock = new Layer_lock_class();
 		this.Tools_translate = new Tools_translate_class();
 	}
 
@@ -129,6 +131,10 @@ class GUI_layers_class {
 				return app.State.do_action(
 					new app.Actions.Toggle_layer_visibility_action(target.dataset.id)
 				);
+			}
+			else if (target.id == 'lock') {
+				//lock or unlock layer, or all selected layers if it is one of them
+				_this.Layer_lock.toggle(parseInt(target.dataset.id));
 			}
 			else if (target.id == 'delete') {
 				//delete layer, or all selected layers if it is one of them
@@ -382,6 +388,13 @@ class GUI_layers_class {
 				if(value.composition === 'source-atop'){
 					class_extra += ' shorter';
 				}
+				var locked = value.locked === true;
+				if (locked) {
+					class_extra += ' locked';
+				}
+				else if (this.Base_layers.is_locked(value)) {
+					class_extra += ' locked_by_group';
+				}
 				if (value.id == config.layer.id){
 					class_extra += ' active';
 				}
@@ -411,6 +424,8 @@ class GUI_layers_class {
 				else
 					html += '	<button class="visibility trn" id="visibility" data-id="' + value.id + '" title="Show"></button>';
 				html += '	<button class="delete trn" id="delete" data-id="' + value.id + '" title="Delete"></button>';
+				html += '	<button class="lock' + (locked ? ' locked' : '') + ' trn" id="lock" data-id="' + value.id + '"'
+					+ ' title="' + (locked ? 'Unlock' : 'Lock') + '"></button>';
 				if (has_mask) {
 					var mask_class = (mask_edit ? ' editing' : '') + (value.mask_enabled === false ? ' disabled' : '');
 					html += '	<canvas class="layer_mask' + mask_class + '" id="layer_mask" data-id="' + value.id + '"'

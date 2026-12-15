@@ -37,6 +37,9 @@ class Remove_class extends Base_brush_class {
 			alertify.error('Please wait, previous change is still processing.');
 			return false;
 		}
+		if (app.Layers.warn_if_locked()) {
+			return false;
+		}
 		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return false;

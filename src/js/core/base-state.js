@@ -62,8 +62,23 @@ class Base_state_class {
 		return result;
 	}
 
+	/**
+	 * runs action and adds it to history
+	 *
+	 * @param {object} action
+	 * @param {object} options
+	 * @param {string|string[]} options.merge_with_history merge into last history step if it has this id
+	 * @param {boolean} options.ignore_locks change also locked layers: for changes of whole document (image size,
+	 *     crop, flatten), not of chosen layers
+	 */
 	async do_action(action, options = {}) {
 		let error_during_free = false;
+		if (!options.ignore_locks && typeof action.get_changed_layer_ids == 'function'
+			&& app.Layers.warn_if_locked(action.get_changed_layer_ids())) {
+			//no-translate BEGIN
+			return { status: 'aborted', reason: new Error('Aborted - layer is locked') };
+			//no-translate END
+		}
 		try {
 			await action.do();
 		} catch (error) {

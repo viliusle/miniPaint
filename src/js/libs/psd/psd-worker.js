@@ -63,7 +63,7 @@ function read(buffer) {
 		var id = layers.push(layer);
 		var copy = { id: id };
 		for (var name of ['name', 'left', 'top', 'right', 'bottom', 'blendMode', 'opacity', 'fillOpacity', 'hidden',
-			'clipping', 'opened', 'effects', 'text', 'adjustment', 'vectorFill']) {
+			'clipping', 'opened', 'effects', 'text', 'adjustment', 'vectorFill', 'protected']) {
 			copy[name] = layer[name];
 		}
 		if (layer.mask) {

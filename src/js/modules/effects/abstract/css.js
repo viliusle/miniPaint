@@ -36,6 +36,9 @@ class Effects_common_class {
 	 * @param {int} [filter_id] filter of active layer to edit
 	 */
 	start(filter_id) {
+		if (app.Layers.warn_if_locked()) {
+			return;
+		}
 		if (config.layer.type == null) {
 			alertify.error('Layer is empty.');
 			return;

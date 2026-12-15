@@ -41,6 +41,9 @@ class Base_effect_class {
 	 * shows dialog, or applies effect if it has no settings
 	 */
 	start() {
+		if (app.Layers.warn_if_locked()) {
+			return;
+		}
 		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;

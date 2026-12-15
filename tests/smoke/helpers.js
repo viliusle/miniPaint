@@ -227,6 +227,7 @@ async function get_state(page) {
 					width: layer.width,
 					height: layer.height,
 					visible: layer.visible,
+					locked: layer.locked === true,
 					opacity: layer.opacity,
 					composition: layer.composition,
 					rotate: layer.rotate,

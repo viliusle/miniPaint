@@ -40,7 +40,8 @@ class Layer_flatten_class {
 			new app.Actions.Bundle_action('flatten_image', 'Flatten Image', [
 				new app.Actions.Insert_layer_action(params),
 				...delete_actions
-			])
+			]),
+			{ ignore_locks: true }
 		);
 
 		canvas.width = 1;

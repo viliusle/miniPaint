@@ -159,6 +159,9 @@ class Transform_class extends Base_tools_class {
 	}
 
 	show_layer_error() {
+		if (this.Base_layers.warn_if_locked(this.get_target_layers())) {
+			return;
+		}
 		alertify.error('Nothing to transform. Select a layer with content.');
 	}
 
@@ -199,7 +202,8 @@ class Transform_class extends Base_tools_class {
 		}
 		if (this.session == null && !this.busy) {
 			//not again every frame, if nothing can be transformed
-			var key = this.get_selection_key() + '|' + this.get_target_layers().map((layer) => this.get_layer_key(layer)).join('|');
+			var key = this.get_selection_key() + '|' + this.get_target_layers()
+				.map((layer) => this.get_layer_key(layer) + (this.Base_layers.is_locked(layer) ? 'L' : '')).join('|');
 			if (key !== this.failed_key) {
 				this.session = this.create_session();
 				this.failed_key = this.session == null ? key : null;
@@ -233,7 +237,7 @@ class Transform_class extends Base_tools_class {
 
 	create_session() {
 		var layers = this.get_target_layers();
-		if (layers.length == 0) {
+		if (layers.length == 0 || layers.some((layer) => this.Base_layers.is_locked(layer))) {
 			return null;
 		}
 		var float = layers.length == 1 ? this.create_float(layers[0]) : null;

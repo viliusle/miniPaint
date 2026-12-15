@@ -24,6 +24,10 @@ class Image_rotate_class {
 	rotate() {
 		var _this = this;
 
+		if (this.Base_layers.warn_if_locked()) {
+			//preview changes layer
+			return;
+		}
 		if (config.layer.rotate === null) {
 			alertify.error('Rotate is not supported on this type of object. Convert to raster?');
 			return;

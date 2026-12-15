@@ -23,6 +23,7 @@ class Select_tool_class extends Base_tools_class {
 		this.snap_line_info = {x: null, y: null};
 		this.rotate_initial = null;
 		this.group_positions = null; //start positions of layers, when group is moved
+		this.moving_locked = false; //drag on locked layer
 
 		var sel_config = {
 			enable_background: false,
@@ -186,7 +187,12 @@ class Select_tool_class extends Base_tools_class {
 				//adjustment layer without mask has no position
 				this.moving = false;
 			}
-			if (this.is_multi_move()) {
+			if (this.moving && this.get_moved_layers().some((layer) => this.Base_layers.is_locked(layer))) {
+				//click only selects locked layer, drag shows error
+				this.moving = false;
+				this.moving_locked = true;
+			}
+			if (this.moving && this.is_multi_move()) {
 				this.start_group_move();
 			}
 		}
@@ -202,6 +208,11 @@ class Select_tool_class extends Base_tools_class {
 	mousemove(e) {
 		var mouse = this.get_mouse_info(e);
 		if (mouse.is_drag == false || mouse.click_valid == false || config.mouse_lock === true) {
+			return;
+		}
+		if (this.moving_locked) {
+			this.moving_locked = false;
+			this.Base_layers.warn_if_locked(this.get_moved_layers());
 			return;
 		}
 		if (this.resizing) {
@@ -314,6 +325,7 @@ class Select_tool_class extends Base_tools_class {
 			}
 		}
 		this.moving = false;
+		this.moving_locked = false;
 		this.resizing = false;
 	}
 
@@ -535,6 +547,10 @@ class Select_tool_class extends Base_tools_class {
 			//adjustment layer without mask has no position
 			return;
 		}
+		if (!this.keyboard_move_start_position && !this.group_positions
+			&& this.Base_layers.warn_if_locked(this.get_moved_layers())) {
+			return;
+		}
 		if (!this.keyboard_move_start_position && !this.is_multi_move()) {
 			this.keyboard_move_start_position = {
 				x: config.layer.x,
@@ -563,6 +579,14 @@ class Select_tool_class extends Base_tools_class {
 	/**
 	 * true if more than one layer is moved: group, or several selected layers
 	 */
+	/**
+	 * returns layers that move tool moves: selected layers with layers inside of selected groups
+	 */
+	get_moved_layers() {
+		return this.Base_layers.get_selected_layers()
+			.flatMap((layer) => [layer, ...this.Base_layers.get_group_layers(layer)]);
+	}
+
 	is_multi_move() {
 		return this.Base_layers.is_group(config.layer) || this.Base_layers.get_selected_layers().length > 1;
 	}

@@ -123,7 +123,8 @@ class Image_upscale_class {
 			actions.push(...this.Resize.resize_gui(resize_params));
 		}
 		return app.State.do_action(
-			new app.Actions.Bundle_action('upscale', 'AI Upscale', actions)
+			new app.Actions.Bundle_action('upscale', 'AI Upscale', actions),
+			{ ignore_locks: all }
 		);
 	}
 

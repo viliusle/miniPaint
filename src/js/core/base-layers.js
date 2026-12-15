@@ -36,6 +36,7 @@ var instance = null;
  * - width_original (int)
  * - height_original (int)
  * - visible (bool)
+ * - locked (bool) - layer can not be changed, moved or deleted, see is_locked()
  * - is_vector (bool)
  * - hide_selection_if_active (bool)
  * - opacity (0-100)
@@ -710,6 +711,38 @@ class Base_layers_class {
 	 */
 	get_group_layers(group) {
 		return sort_layers(get_descendants(config.layers, group));
+	}
+
+	/**
+	 * Layer lock (layer.locked): locked layer, and layers of locked group, can not be changed, moved or deleted. Name,
+	 * visibility and order in the list can be changed. State.do_action() checks it (actions tell what they change, see
+	 * get_changed_layer_ids()), tools check it earlier so nothing is drawn. Changes of whole document (image size,
+	 * crop, flatten) ignore it.
+	 *
+	 * @param {object} layer
+	 * @returns {boolean}
+	 */
+	is_locked(layer) {
+		if (layer == null) {
+			return false;
+		}
+		return layer.locked === true || get_ancestors(config.layers, layer).some((group) => group.locked === true);
+	}
+
+	/**
+	 * shows error if one of layers is locked
+	 *
+	 * @param {object|int|Array} layers layers or ids, default active layer
+	 * @returns {boolean} true if locked
+	 */
+	warn_if_locked(layers = config.layer) {
+		var list = Array.isArray(layers) ? layers : [layers];
+		var locked = list.some((item) => this.is_locked(typeof item == 'object' ? item
+			: config.layers.find((layer) => layer.id == item)));
+		if (locked) {
+			alertify.error('Layer is locked.');
+		}
+		return locked;
 	}
 
 	/**

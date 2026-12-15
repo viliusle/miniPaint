@@ -160,9 +160,16 @@ class Psd_converter_class {
 				this.warn('fill opacity of layers with effects');
 			}
 		}
+		//lock all, or pixels and position: layer can not be changed. Other locks are not supported.
+		var locks = psd_layer.protected || {};
+		var locked = locks.all === true || (locks.composite === true && locks.position === true);
+		if (!locked && (locks.composite || locks.position || locks.transparency)) {
+			this.warn('partial layer locks (opened unlocked)');
+		}
 		return {
 			name: psd_layer.name || 'Layer',
 			visible: !psd_layer.hidden,
+			locked: locked,
 			opacity: Math.round(opacity * 100),
 			composition: composition,
 			styles: effects.styles,

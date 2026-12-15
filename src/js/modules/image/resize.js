@@ -123,7 +123,8 @@ class Image_resize_class {
 			actions.push(selection_action);
 		}
 		return app.State.do_action(
-			new app.Actions.Bundle_action('resize_layers', 'Resize Layers', actions)
+			new app.Actions.Bundle_action('resize_layers', 'Resize Layers', actions),
+			{ ignore_locks: params.layers == 'All' }
 		);
 	}
 

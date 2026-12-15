@@ -39,18 +39,20 @@ class Image_trim_class {
 			on_finish: async (params) => {
 				if (params.trim_layer == true) {
 					//first trim
-					let actions = [];
-					actions = actions.concat(this.trim_layer(config.layer.id, params.remove_white, params.power));
-					await app.State.do_action(
-						new app.Actions.Bundle_action('trim_layers', 'Trim Layers', actions)
-					);
+					let actions = this.trim_layer(config.layer.id, params.remove_white, params.power);
+					if (actions !== false) {
+						await app.State.do_action(
+							new app.Actions.Bundle_action('trim_layers', 'Trim Layers', actions)
+						);
+					}
 				}
 				if (params.trim_all == true) {
 					//second trim
 					let actions = [];
 					actions = actions.concat(_this.trim_all(params.remove_white, params.power));
 					app.State.do_action(
-						new app.Actions.Bundle_action('trim_layers', 'Trim Layers', actions)
+						new app.Actions.Bundle_action('trim_layers', 'Trim Layers', actions),
+						{ ignore_locks: true }
 					);
 				}
 			},

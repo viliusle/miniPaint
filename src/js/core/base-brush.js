@@ -3,6 +3,7 @@
  * author: Vilius L.
  */
 
+import app from './../app.js';
 import config from './../config.js';
 import Base_tools_class from './base-tools.js';
 import { Pressure, Stabilizer } from './../libs/brush-engine.js';
@@ -185,7 +186,7 @@ class Base_brush_class extends Base_tools_class {
 	 */
 	can_continue_layer(params, params_hash) {
 		var layer = config.layer;
-		return layer.type == this.name && params_hash == this.params_hash && layer.color == config.COLOR
+		return layer.type == this.name && !app.Layers.is_locked(layer) && params_hash == this.params_hash && layer.color == config.COLOR
 			&& JSON.stringify(layer.params) == JSON.stringify(params);
 	}
 

@@ -321,7 +321,8 @@ class Crop_class extends Base_tools_class {
 			actions.push(selection_action);
 		}
 		await app.State.do_action(
-			new app.Actions.Bundle_action('crop_tool', 'Crop Tool', actions)
+			new app.Actions.Bundle_action('crop_tool', 'Crop Tool', actions),
+			{ ignore_locks: true }
 		);
 	}
 

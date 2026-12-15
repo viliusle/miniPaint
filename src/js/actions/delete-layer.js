@@ -18,6 +18,14 @@ export class Delete_layer_action extends Base_action {
 		this.deleted_layers = null; // {index, layer}, in order they were removed
 	}
 
+	get_changed_layer_ids() {
+		const target = config.layers.find((layer) => layer.id == this.layer_id);
+		if (target == null) {
+			return [];
+		}
+		return [target, ...app.Layers.get_group_layers(target)].map((layer) => layer.id);
+	}
+
 	async do() {
 		super.do();
 		const id = this.layer_id;

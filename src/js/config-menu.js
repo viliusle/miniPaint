@@ -457,6 +457,10 @@ const menuDefinition = [
 				target: 'layer/visibility.toggle'
 			},
 			{
+				name: 'Lock / Unlock',
+				target: 'layer/lock.toggle'
+			},
+			{
 				name: 'Delete',
 				target: 'layer/delete.delete'
 			},

@@ -36,6 +36,9 @@ class Base_stamp_brush_class extends Base_brush_class {
 	}
 
 	stroke_start(e, point, input) {
+		if (app.Layers.warn_if_locked()) {
+			return false;
+		}
 		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return false;

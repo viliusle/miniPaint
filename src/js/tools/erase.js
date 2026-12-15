@@ -22,6 +22,9 @@ class Erase_class extends Base_stamp_brush_class {
 
 	stroke_start(e, point, input) {
 		var layer = config.layer;
+		if (app.Layers.warn_if_locked()) {
+			return false;
+		}
 		if (!app.Layers.has_pixels() && ['brush', 'pencil'].includes(layer.type)) {
 			if (app.Selection.has_selection()) {
 				alertify.error('Layer is vector, convert it to raster to erase inside selection.');

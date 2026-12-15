@@ -18,6 +18,10 @@ class Pencil_class extends Base_brush_class {
 	show_brush_cursor(mouse) {}
 
 	stroke_start(e, point, input) {
+		if (app.Layers.is_mask_edit(config.layer) && app.Layers.warn_if_locked()) {
+			//draft is painted on mask of locked layer
+			return false;
+		}
 		var params_hash = this.get_params_hash();
 		var opacity = Math.round(config.ALPHA / 255 * 100);
 		var params = this.get_layer_params(input.params);

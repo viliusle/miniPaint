@@ -141,7 +141,8 @@ class Image_size_class {
 
 		//execute
 		app.State.do_action(
-			new app.Actions.Bundle_action('set_image_size', 'Set Image Size', actions)
+			new app.Actions.Bundle_action('set_image_size', 'Set Image Size', actions),
+			{ ignore_locks: true }
 		);
 	}
 }

@@ -75,6 +75,10 @@ export class Update_layer_image_action extends Base_action {
 		return layer;
 	}
 
+	get_changed_layer_ids() {
+		return [this.layer_id];
+	}
+
 	async do() {
 		var layer = this.get_image_layer();
 		super.do();
