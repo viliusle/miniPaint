@@ -634,6 +634,60 @@ test('clone: exact copy, Alt + click, previous layer, resized and rotated layer'
 	await finish(page, report);
 });
 
+test('clone: layer grows when stroke goes over its edge', async ({ page }) => {
+	const report = await setup(page, TEXTURE);
+	await page.evaluate(async () => {
+		var canvas = document.createElement('canvas');
+		canvas.width = 100;
+		canvas.height = 80;
+		var ctx = canvas.getContext('2d');
+		for (var y = 0; y < 80; y += 4) for (var x = 0; x < 100; x += 4) {
+			ctx.fillStyle = 'rgb(' + (x * 2) + ', ' + (y * 3) + ', ' + ((x + y) % 256) + ')';
+			ctx.fillRect(x, y, 4, 4);
+		}
+		await window.Layers.insert({ name: 'Small', type: 'image', data: canvas, x: 100, y: 50 });
+	});
+	const original = await read(page);
+	await activate(page, 'clone', { size: 20, hardness: 100 });
+	const at = await get_position(page);
+	const layer = () => page.evaluate(() => {
+		var layer = window.AppConfig.layer;
+		return [layer.x, layer.y, layer.width, layer.height, layer.width_original, layer.height_original];
+	});
+
+	//right: source (110, 60), painted 70, 40 further
+	await page.mouse.click(...at([110, 60]), { button: 'right' });
+	const before = await h.wait_idle(page);
+	const after = await drag(page, [[180, 100], [260, 100]]);
+	var [x, y, width, height, width_original, height_original] = await layer();
+	expect([x, y]).toEqual([100, 50]);
+	expect(width).toBeGreaterThan(165);
+	expect(width).toBeLessThan(185);
+	expect(height).toBe(80);
+	expect([width_original, height_original]).toEqual([width, height]);
+	var pixel = await read(page);
+	for (var px = 185; px < 265; px += 3) {
+		for (var py = 96; py < 104; py++) expect(pixel(px, py)).toEqual(original(px - 70, py - 40));
+	}
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+
+	//left and up: source (180, 110), painted 60, 50 back
+	const middle = await read(page);
+	await page.mouse.click(...at([180, 110]), { button: 'right' });
+	await drag(page, [[120, 60], [60, 40]]);
+	[x, y, width, height] = await layer();
+	expect(x).toBeLessThan(55);
+	expect(x).toBeGreaterThan(40);
+	expect(y).toBeLessThan(32);
+	pixel = await read(page);
+	expect(pixel(62, 41)).toEqual(middle(122, 91));
+	expect(pixel(118, 59)).toEqual(middle(178, 109));
+	const small = await read(page, true);
+	expect(small(Math.round(250 - x), Math.round(40 - y))[3], 'new area outside of stroke is empty').toBe(0);
+	await finish(page, report);
+});
+
 test('moving canvas with space does not paint', async ({ page }) => {
 	const report = await setup(page);
 	const before = await activate(page, 'brush', { size: 10 });

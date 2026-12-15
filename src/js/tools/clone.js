@@ -15,6 +15,7 @@ class Clone_class extends Base_stamp_brush_class {
 		this.Layer_raster = new Layer_raster_class();
 		this.clone_coords = null; //position in document
 		this.press_timer = null;
+		this.expand_layer = true; //layer grows when cloned over its edge
 	}
 
 	load() {
@@ -117,6 +118,10 @@ class Clone_class extends Base_stamp_brush_class {
 		}
 		this.clone = { image: image, matrix: matrix };
 		return super.stroke_start(e, point, input);
+	}
+
+	on_expand(dx, dy, stroke) {
+		this.clone.matrix = new DOMMatrix().translateSelf(dx, dy).multiplySelf(this.clone.matrix);
 	}
 
 	compose(ctx, rect, stroke) {
