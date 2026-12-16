@@ -41,6 +41,19 @@ To embed this app on another page, use the following HTML code:
 
     <iframe style="box-sizing:border-box; width:100%; height:100vh;" id="miniPaint" src="https://viliusle.github.io/miniPaint/" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
 
+To open images from your page and get them back after the user saves, host miniPaint on the same domain as your page and use `miniPaint` object of the iframe:
+
+```js
+const editor = document.getElementById('miniPaint').contentWindow.miniPaint; // after iframe is loaded
+editor.on_save = async ({ blob, name }) => {                  // user pressed Ctrl+S or File > Save
+	await fetch('/upload', { method: 'POST', body: blob });   // reject to show error to the user
+};
+await editor.open(image, { name: 'photo.jpg' });              // URL, Blob, File, <img>, canvas. Replaces document
+const blob = await editor.export({ type: 'JPG', quality: 90 }); // PNG, JPG, WEBP, AVIF, TIFF, JSON (layers), PSD
+```
+
+Full example: [examples/open-edit-save.html](examples/open-edit-save.html)
+
 ## Build instructions
 See [Wiki > Build instructions](https://github.com/viliusle/miniPaint/wiki/Build-instructions)
 

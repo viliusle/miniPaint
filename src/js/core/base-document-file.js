@@ -11,6 +11,7 @@ import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 import filesaver from './../../../node_modules/file-saver/dist/FileSaver.min.js';
 import {
 	get_type_info, get_file_type, can_pick_files, pick_save_file, ask_write_permission, write_file,
+	remove_extension,
 } from './../libs/file-access.js';
 
 var instance = null;
@@ -133,10 +134,15 @@ class Base_document_file_class {
 	}
 
 	/**
-	 * saves to the same file. Asks where to save if there is no file yet.
+	 * saves to the same file. Asks where to save if there is no file yet. If miniPaint is embedded in other page that
+	 * wants to get the image (app.Embed.on_save), it is sent there.
 	 */
 	async save() {
 		if (this.saving || document.querySelector('#popups .popup') != null) {
+			return;
+		}
+		if (app.Embed.on_save != null) {
+			await this.save_to_page(app.Embed.on_save);
 			return;
 		}
 		var file = this.file;
@@ -171,6 +177,44 @@ class Base_document_file_class {
 		}
 		if (is_missing) {
 			app.FileSave.save();
+		}
+	}
+
+	/**
+	 * gives image to page that shows miniPaint in iframe
+	 *
+	 * @param {function} on_save see core/base-embed.js
+	 */
+	async save_to_page(on_save) {
+		var old_file = this.file;
+		var file = old_file || this.create_file('image.png');
+		var action = this.get_last_change();
+		var name = file.name;
+		var image_file = file;
+		if (get_type_info(file.type).layers) {
+			name = remove_extension(name) + '.png';
+			image_file = this.create_file(name);
+		}
+
+		this.saving = true;
+		try {
+			await this.show_progress(async () => {
+				var { blob } = await this.encode(image_file);
+				await on_save({ blob, name });
+			});
+			if (this.file === old_file) {
+				this.set_file(file);
+			}
+			this.mark_saved(file, action);
+			this.show_saved(name);
+		}
+		catch (error) {
+			//can be anything, it comes from other page
+			this.show_error(new Error(error?.message || String(error), { cause: error }));
+		}
+		finally {
+			this.saving = false;
+			this.update_title();
 		}
 	}
 
@@ -227,23 +271,19 @@ class Base_document_file_class {
 	}
 
 	/**
-	 * creates content of file and writes it, or downloads it if there is no access to file
+	 * shows message if saving is not finished soon
+	 *
+	 * @param {function} callback async function
+	 * @returns {Promise} result of callback
 	 */
-	async write(file, encoded = null, action = this.get_last_change()) {
+	async show_progress(callback) {
 		var notice = null;
 		var timer = setTimeout(() => {
 			notice = alertify.message('Saving file...', 0);
 		}, 300);
 		config.background_tasks++;
 		try {
-			var { blob, warnings } = await (encoded || this.encode(file));
-			if (file.handle != null) {
-				await write_file(file.handle, blob);
-				file.last_modified = (await file.handle.getFile()).lastModified;
-			}
-			else {
-				filesaver.saveAs(blob, file.name);
-			}
+			return await callback();
 		}
 		finally {
 			config.background_tasks--;
@@ -252,10 +292,31 @@ class Base_document_file_class {
 				notice.dismiss();
 			}
 		}
+	}
+
+	show_saved(name) {
+		alertify.success('<span class="trn">Saved</span>: ' + this.Helper.escapeHtml(name));
+	}
+
+	/**
+	 * creates content of file and writes it, or downloads it if there is no access to file
+	 */
+	async write(file, encoded = null, action = this.get_last_change()) {
+		var warnings = await this.show_progress(async () => {
+			var { blob, warnings } = await (encoded || this.encode(file));
+			if (file.handle != null) {
+				await write_file(file.handle, blob);
+				file.last_modified = (await file.handle.getFile()).lastModified;
+			}
+			else {
+				filesaver.saveAs(blob, file.name);
+			}
+			return warnings;
+		});
 		this.mark_saved(file, action);
 
 		if (file.handle != null) {
-			alertify.success('<span class="trn">Saved</span>: ' + this.Helper.escapeHtml(file.name));
+			this.show_saved(file.name);
 		}
 		var warnings_text = (warnings || []).join(', ');
 		if (warnings_text != '' && warnings_text != file.shown_warnings) {

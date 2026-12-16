@@ -42,15 +42,25 @@ export function create_canvas(width, height) {
 }
 
 /**
- * checks if value is canvas or ImageBitmap (pixels that can be copied without decoding)
+ * checks if value is canvas or ImageBitmap (pixels that can be copied without decoding). It can be created in other
+ * window (page that shows miniPaint in iframe), "instanceof" is false for it.
  *
  * @param {*} value
  * @returns {boolean}
  */
 export function is_canvas_source(value) {
-	return value != null && (value instanceof HTMLCanvasElement
-		|| (typeof ImageBitmap != 'undefined' && value instanceof ImageBitmap)
-		|| (typeof OffscreenCanvas != 'undefined' && value instanceof OffscreenCanvas));
+	return ['[object HTMLCanvasElement]', '[object ImageBitmap]', '[object OffscreenCanvas]']
+		.includes(Object.prototype.toString.call(value));
+}
+
+/**
+ * checks if value is <img>, also from other window
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
+export function is_image_element(value) {
+	return Object.prototype.toString.call(value) == '[object HTMLImageElement]';
 }
 
 /**
@@ -64,7 +74,7 @@ export function get_source_size(source) {
 		return null;
 	}
 	var width, height;
-	if (typeof HTMLImageElement != 'undefined' && source instanceof HTMLImageElement) {
+	if (is_image_element(source)) {
 		if (source.complete === false || source.naturalWidth == 0) {
 			return null;
 		}
@@ -128,7 +138,7 @@ export function clone_link(link) {
 	if (link == null) {
 		return null;
 	}
-	if (typeof HTMLImageElement != 'undefined' && link instanceof HTMLImageElement) {
+	if (is_image_element(link)) {
 		return link.cloneNode(true);
 	}
 	return copy_to_layer_canvas(link);

@@ -71,6 +71,8 @@ Spec files:
 - **file.spec.js** - file of document: Save writes to the opened file, Save As, unsaved changes (title, question on exit),
   questions before something is lost, errors, download in browsers without file access, drop and paste. Browser file dialogs
   are replaced with files in private storage of browser; all other tests run without them (`open_app`), so files are downloaded.
+- **embed.spec.js** - API for pages that show miniPaint in iframe (`window.miniPaint`), with values created in the parent page, and
+  `examples/open-edit-save.html`.
 - **layout.spec.js** - keyboard shortcuts (defaults, Photoshop keys of tools, other keyboard layouts, inputs and dialogs, changing them in
   Help > Keyboard Shortcuts), History panel, panels (collapse, order, floating, hidden, width, remembered layout), themes.
 - **ai.spec.js** - remove background, select subject (with a tiny model made in the test, nothing is downloaded), AI upscale with the

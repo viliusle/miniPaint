@@ -53,6 +53,8 @@ const LIB_SPECS = {
 	'libs/liquify': ['retouch'],
 	'libs/file-access': ['file'],
 	'libs/data-transfer': ['file'],
+	'core/base-embed': ['embed'],
+	'core/base-document-file': ['file', 'embed'],
 	'core/gui/gui-history': ['history'],
 	'core/gui/gui-panels': ['layout'],
 	'core/gui/gui-menu': ['layout', 'menu has targets'],

@@ -41,6 +41,14 @@ export function get_file_type(file_name) {
 }
 
 /**
+ * @param {string} mime
+ * @returns {string|null} PNG, JSON, ...
+ */
+export function get_type_by_mime(mime) {
+	return Object.keys(FILE_TYPES).find((type) => FILE_TYPES[type].mime == mime) || null;
+}
+
+/**
  * @param {string} file_name
  * @returns {string} name without last extension
  */

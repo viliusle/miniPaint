@@ -644,10 +644,12 @@ class File_open_class {
 			if (warnings.length > 0) {
 				alertify.warning('Some parts of this PSD file can look different: ' + warnings.join(', ') + '.', 15);
 			}
+			return true;
 		}
 		catch (error) {
 			console.warn(error);
 			alertify.error('PSD file could not be opened. ' + this.Helper.escapeHtml(String(error.message)));
+			return false;
 		}
 		finally {
 			notice.dismiss();
@@ -778,6 +780,8 @@ class File_open_class {
 	 * @param {object|null} document_file where to save it later, see app.DocumentFile
 	 */
 	async load_json(data, document_file = null) {
+		//older versions had boolean here, other websites can still use it
+		document_file = document_file || null;
 		var json;
 		if(typeof data == 'string')
 			json = JSON.parse(data);
