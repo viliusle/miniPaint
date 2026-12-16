@@ -61,7 +61,7 @@ export class Autoresize_canvas_action extends Base_action {
 				new_config_height = parseInt(height);
 		}
 
-		if (new_config_width !== config.WIDTH || new_config_height !== height) {
+		if (new_config_width !== config.WIDTH || new_config_height !== config.HEIGHT) {
 			this.old_config_width = config.WIDTH;
 			this.old_config_height = config.HEIGHT;
 			config.WIDTH = new_config_width;

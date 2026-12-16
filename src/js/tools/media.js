@@ -4,7 +4,11 @@ import Base_tools_class from './../core/base-tools.js';
 import File_open_class from './../modules/file/open.js';
 import Tools_settings_class from './../modules/tools/settings.js';
 import Dialog_class from './../libs/popup.js';
+import Helper_class from './../libs/helpers.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+
+//service requires to cache results for 24 hours, addresses of images are valid for the same time
+const CACHE_TIME = 24 * 3600 * 1000;
 
 class Media_class extends Base_tools_class {
 
@@ -13,8 +17,9 @@ class Media_class extends Base_tools_class {
 		this.File_open = new File_open_class();
 		this.Tools_settings = new Tools_settings_class();
 		this.POP = new Dialog_class();
+		this.Helper = new Helper_class();
 		this.name = 'media';
-		this.cache = [];
+		this.cache = {}; //request url -> {data, time}
 		this.page = 1;
 		this.per_page = 50;
 	}
@@ -29,6 +34,24 @@ class Media_class extends Base_tools_class {
 
 	on_activate() {
 		this.search();
+	}
+
+	/**
+	 * @param {object} item image from search api
+	 * @returns {string} preview and its author. All previews of a row get the same height, see .media-results
+	 */
+	get_item_html(item) {
+		var escape = (value) => this.Helper.escapeHtml(String(value));
+		var ratio = item.webformatWidth / item.webformatHeight;
+		//same image, 340px height
+		var preview = item.webformatURL.replace(/_640(\.\w+)$/, '_340$1');
+
+		return '<div class="item" style="--ratio: ' + ratio + '">'
+			+ '<img class="pointer" alt="' + escape(item.tags) + '" loading="lazy" src="' + escape(preview) + '"'
+			+ ' data-url="' + escape(item.largeImageURL) + '" />'
+			+ '<a class="text_muted" href="' + escape(item.pageURL) + '" target="_blank" rel="noopener">'
+			+ escape(item.user) + '</a>'
+			+ '</div>';
 	}
 
 	/**
@@ -49,16 +72,13 @@ class Media_class extends Base_tools_class {
 		var safe_search = this.Tools_settings.get_setting('safe_search');
 
 		if (data.length > 0) {
+			//service requires to show where images are from
+			html += '<div class="media-credit text_muted"><span class="trn">Source:</span> ';
+			html += '<a href="https://pixabay.com/" target="_blank" rel="noopener">Pixabay</a></div>';
+
 			for (var i in data) {
-				html += '<div class="item">';
-				html += '	<img class="displayBlock pointer" alt="" src="' + data[i].previewURL + '" data-url="' + data[i].webformatURL + '" />';
-				html += '</div>';
+				html += this.get_item_html(data[i]);
 			}
-			//fix for last line
-			html += '<div class="item"></div>';
-			html += '<div class="item"></div>';
-			html += '<div class="item"></div>';
-			html += '<div class="item"></div>';
 
 			//paging
 			html_paging += '<div class="media-paging" id="media_paging">';
@@ -86,7 +106,7 @@ class Media_class extends Base_tools_class {
 			],
 			on_load: function (params, popup) {
 				var node = document.createElement("div");
-				node.classList.add('flex-container');
+				node.classList.add('media-results');
 				node.innerHTML = html + html_paging;
 				popup.el.querySelector('.dialog_content').appendChild(node);
 				//events
@@ -116,18 +136,24 @@ class Media_class extends Base_tools_class {
 				if (params.query == '')
 					return;
 
+				if (params.query != query) {
+					//new search starts from first page
+					_this.page = 1;
+				}
+
 				var URL = "https://pixabay.com/api/?key=" + key
 					+ "&page=" + _this.page
 					+ "&per_page=" + _this.per_page
 					+ "&safesearch=" + safe_search
 					+ "&q="	+ encodeURIComponent(params.query);
 
-				if (_this.cache[URL] != undefined) {
+				var cached = _this.cache[URL];
+				if (cached != undefined && Date.now() - cached.time < CACHE_TIME) {
 					//using cache
 
 					setTimeout(function () {
 						//only call same function after all handlers finishes
-						var data = _this.cache[URL];
+						var data = cached.data;
 
 						if (parseInt(data.totalHits) == 0) {
 							alertify.error('Your search did not match any images.');
@@ -139,8 +165,10 @@ class Media_class extends Base_tools_class {
 				}
 				else {
 					//query to service
-					$.getJSON(URL, function (data) {
-						_this.cache[URL] = data;
+					$.getJSON(URL, function (data, status, xhr) {
+						//response can come from browser cache, so it can be older than this request
+						var created = Date.parse(xhr.getResponseHeader('Last-Modified'));
+						_this.cache[URL] = { data: data, time: created || Date.now() };
 
 						if (parseInt(data.totalHits) == 0) {
 							alertify.error('Your search did not match any images.');

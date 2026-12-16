@@ -695,6 +695,44 @@ button img{
 }
 
 /* media */
+.media-results{
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.media-results::after{
+	/* images of last row are not stretched */
+	content: '';
+	flex: 1000 1 0;
+	order: 1;
+}
+.media-results .media-credit{
+	width: 100%;
+}
+.media-results .media-paging{
+	order: 2;
+}
+.media-results .item{
+	/* width by proportions of image: images in a row have same height */
+	flex: var(--ratio) 1 calc(var(--ratio) * 170px);
+	min-width: 0;
+	max-width: 100%;
+}
+.media-results .item img{
+	display: block;
+	width: 100%;
+	aspect-ratio: var(--ratio);
+}
+.media-results .item a{
+	display: block;
+	overflow: hidden;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	/* long name must not make item wider */
+	width: 0;
+	min-width: 100%;
+}
 
 .media-paging{
     width: 100%;
