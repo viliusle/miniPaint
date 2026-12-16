@@ -10,7 +10,7 @@ export default {
 	//IS-Net, general use (https://github.com/xuebinqin/DIS, Apache-2.0), ONNX version by IMG.LY (MIT), 8 bit weights.
 	//Input: RGB 1024 x 1024, (value - 128) / 256. Output: probability of subject, 0-1.
 	background: {
-		url: 'https://huggingface.co/xrds/isnet-general-onnx-int8/resolve/71eff2372ec9c8edbc6ca637ded591423d23b65a/onnx/model_quantized.onnx',
+		url: 'https://huggingface.co/viliusl/minipaint-models/resolve/0c54b516aa95c0382c7302ccd11f94d0eb14b553/model_quantized.onnx',
 		size: 44229662,
 		sha256: '3b21a6706dc8d6e4ba9f5b31ebc6940f6c785b58862e27bb25daa9dd4424b87f',
 		host: 'huggingface.co',
@@ -22,7 +22,7 @@ export default {
 	//Input: image uint8 RGB, mask uint8 (0 = fill, 255 = known), any size. Output: uint8 RGB of same size, known pixels
 	//are not changed. Model itself works on 512 x 512 area around the mask.
 	inpaint: {
-		url: 'https://huggingface.co/andraniksargsyan/migan/resolve/406830d0fa60666da0071c342ad2fbc8f30c5c64/migan.onnx',
+		url: 'https://huggingface.co/viliusl/minipaint-models/resolve/0c54b516aa95c0382c7302ccd11f94d0eb14b553/migan.onnx',
 		size: 29546882,
 		sha256: '593eba0b7e04730f1b61c0a3cbca68d97d8d6a7ff5c6a44a7b9d7fcd880fc5ae',
 		host: 'huggingface.co',
