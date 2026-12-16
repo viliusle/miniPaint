@@ -8,6 +8,7 @@ import { fixedShortcuts } from './../../config-shortcuts.js';
 const OTHER_KEYS = {
 	'Mouse wheel': 'Zoom',
 	'Space + drag': 'Move visible area',
+	'Ctrl + drag': 'Select layers with a box (Select object tool)',
 	'Del': 'Delete selection or layer',
 	'Ctrl+V': 'Paste',
 };

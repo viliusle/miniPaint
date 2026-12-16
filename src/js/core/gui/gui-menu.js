@@ -144,13 +144,21 @@ class GUI_menu_class {
 	on_key_down_menu(event) {
 		const key = event.key;
 		const activeElement = document.activeElement;
+		const isEscape = ['Esc', 'Escape'].includes(key) && this.dropdownStack.length > 0;
 
+		if (isEscape) {
+			// Only closes menu, tools do not get this key.
+			event.stopPropagation();
+		}
 		if (activeElement && activeElement.tagName === 'A') {
 			const linkLevel = parseInt(activeElement.getAttribute('data-level'), 10) || 0;
 			const linkIndex = parseInt(activeElement.getAttribute('data-index'), 10) || 0;
 			const menuParent = activeElement.closest('ul');
 			if (linkLevel === 0) {
-				if (['Right', 'ArrowRight'].includes(event.key)) {
+				if (isEscape) {
+					this.close_child_dropdowns(0);
+				}
+				else if (['Right', 'ArrowRight'].includes(event.key)) {
 					let nextLink = menuParent.querySelector(`[data-index="${ linkIndex + 1 }"]`);
 					if (!nextLink) {
 						nextLink = menuParent.querySelector(`[data-index="0"]`);

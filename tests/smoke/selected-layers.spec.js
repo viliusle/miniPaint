@@ -356,3 +356,263 @@ test('layer details: box of selected layers, only basic fields, units', async ({
 	expect(report.errors).toEqual([]);
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });
+
+test('move tool: selection box selects layers it touches', async ({ page }) => {
+	const report = await setup(page);
+	//D is background, A, B, C are small, E is as big as document with small content, F is brush stroke without size
+	await page.evaluate(async () => {
+		window.AppConfig.WIDTH = 400;
+		window.AppConfig.HEIGHT = 300;
+		window.Layers.Base_gui.prepare_canvas();
+		var boxes = { A: [10, 10, 40, 30], B: [100, 60, 40, 30], C: [250, 30, 40, 30], D: [0, 0, 400, 300] };
+		for (var layer of window.AppConfig.layers) {
+			if (boxes[layer.name]) {
+				[layer.x, layer.y, layer.width, layer.height] = boxes[layer.name];
+			}
+		}
+		var canvas = document.createElement('canvas');
+		canvas.width = 400;
+		canvas.height = 300;
+		canvas.getContext('2d').fillRect(300, 200, 40, 40);
+		await window.Layers.insert({ name: 'E', type: 'image', data: canvas.toDataURL(), x: 0, y: 0 });
+		await window.Layers.Base_gui.GUI_tools.activate_tool('select');
+		window.__layer = (name) => window.AppConfig.layers.find((layer) => layer.name == name);
+		await window.__select(['A']);
+	});
+	const at = (x, y) => page.evaluate(([x, y]) => {
+		var rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		return [rect.left + x * window.AppConfig.ZOOM, rect.top + y * window.AppConfig.ZOOM];
+	}, [x, y]);
+	const drag = async (from, to, modifier, key) => {
+		if (modifier) await page.keyboard.down(modifier);
+		await page.mouse.move(...await at(...from));
+		await page.mouse.down();
+		await page.mouse.move(...await at(...to), { steps: 5 });
+		if (key) await page.keyboard.press(key);
+		await page.mouse.up();
+		if (modifier) await page.keyboard.up(modifier);
+		return h.wait_idle(page);
+	};
+	const select = (names) => page.evaluate((names) => window.__select(names), names);
+	const selected = () => page.evaluate(() => window.Layers.get_selected_layers().map((layer) => layer.name).join(''));
+	const before = await h.wait_idle(page);
+
+	//Ctrl: from any place, background around the box is skipped, touched layers are enough
+	const boxed = await drag([5, 100], [110, 5], 'Control');
+	expect(await selected()).toBe('AB');
+	await drag([80, 20], [270, 100], 'Control');
+	expect(await selected()).toBe('BC');
+	//content of big layer
+	await drag([280, 180], [360, 260], 'Control');
+	expect(await selected()).toBe('E');
+	await drag([80, 20], [270, 100], 'Control');
+	//Shift adds
+	await page.keyboard.down('Shift');
+	await drag([5, 50], [20, 5], 'Control');
+	await page.keyboard.up('Shift');
+	expect(await selected()).toBe('BCA');
+	//nothing is touched, Escape
+	await drag([160, 200], [200, 240], 'Control');
+	expect(await selected()).toBe('BCA');
+	await drag([280, 180], [360, 260], 'Control', 'Escape');
+	expect(await selected()).toBe('BCA');
+	expect(boxed.document.layers).toEqual(before.document.layers);
+
+	//locked layer: drag draws box, locked and hidden layers are not selected, click still selects it
+	await page.evaluate(() => {
+		window.__layer('D').locked = true;
+		window.__layer('C').visible = false;
+		window.Layers.render();
+	});
+	await select(['A']);
+	await drag([160, 10], [5, 100]);
+	expect(await selected()).toBe('AB');
+	await drag([200, 10], [390, 290]);
+	expect(await selected()).toBe('E');
+	await select(['A']);
+	await drag([180, 150], [180, 150]);
+	expect(await selected()).toBe('D');
+	expect(await h.get_alert_errors(page)).toEqual([]);
+
+	//empty place: far from selected layer is box, inside of box of selected layers moves them
+	await page.evaluate(() => { window.__layer('D').visible = false; window.Layers.render(); });
+	await select(['A']);
+	await drag([170, 150], [90, 50]);
+	expect(await selected()).toBe('B');
+	await select(['A', 'B']);
+	const move_before = await h.wait_idle(page);
+	const moved = await drag([75, 30], [85, 50]);
+	expect(await selected()).toBe('AB');
+	expect(await page.evaluate(() => ['A', 'B'].map((name) => [window.__layer(name).x, window.__layer(name).y])))
+		.toEqual([[20, 30], [110, 80]]);
+	expect(moved.history).toBe(move_before.history + 1);
+	await h.check_undo_redo(page, move_before, moved);
+
+	//unlocked layer is moved, not selected with box
+	await select(['A']);
+	await drag([120, 90], [140, 90]);
+	expect(await selected()).toBe('B');
+	expect(await page.evaluate(() => window.__layer('B').x)).toBe(130);
+
+	//without auto select active layer is moved from any place
+	await page.evaluate(() => window.AppConfig.TOOL.attributes.auto_select = false);
+	await drag([200, 200], [210, 200]);
+	expect(await page.evaluate(() => window.__layer('B').x)).toBe(140);
+
+	//brush strokes have no size: their pixels are used
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('brush'));
+	await drag([60, 200], [100, 220]);
+	await page.evaluate(async () => {
+		window.AppConfig.layer.name = 'F';
+		await window.Layers.Base_gui.GUI_tools.activate_tool('select');
+		await window.__select(['A']);
+	});
+	await drag([80, 180], [200, 280], 'Control');
+	expect(await selected()).toBe('F');
+
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('move tool: Escape, click on empty place or on selected layer keep one layer selected', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(async () => {
+		window.AppConfig.WIDTH = 400;
+		window.AppConfig.HEIGHT = 300;
+		window.Layers.Base_gui.prepare_canvas();
+		var positions = { A: [10, 10], B: [100, 60], C: [250, 30], D: [300, 200] };
+		for (var layer of window.AppConfig.layers) {
+			if (positions[layer.name]) {
+				[layer.x, layer.y] = positions[layer.name];
+			}
+		}
+		await window.Layers.Base_gui.GUI_tools.activate_tool('select');
+	});
+	await h.wait_idle(page);
+	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
+	const click = async (x, y, modifier) => {
+		if (modifier) await page.keyboard.down(modifier);
+		await page.mouse.click(canvas.x + x * zoom, canvas.y + y * zoom);
+		if (modifier) await page.keyboard.up(modifier);
+		await h.wait_idle(page);
+	};
+	const select = async (names) => {
+		await page.evaluate((names) => window.__select(names), names);
+		return h.wait_idle(page);
+	};
+	const selected = () => page.evaluate(() => window.Layers.get_selected_layers().map((layer) => layer.name).join(''));
+
+	//Escape: active layer stays, not in history
+	const before = await select(['A', 'B']);
+	await page.keyboard.press('Escape');
+	expect(await selected()).toBe('A');
+	await page.keyboard.press('Escape');
+	expect(await selected()).toBe('A');
+	expect((await h.wait_idle(page)).history).toBe(before.history);
+	await expect(page.locator('#layers .item.active')).toHaveCount(1);
+
+	//Escape that closes dialog or menu does not change selection
+	await select(['A', 'B']);
+	await page.evaluate(() => window.Layers.Base_gui.GUI_menu.emit('select_target', 'layer/composition.composition',
+		{ target: 'layer/composition.composition', parameter: null }));
+	await expect(page.locator('#popups .popup')).toHaveCount(1);
+	await page.locator('#popups .popup h2').first().click();
+	await page.evaluate(() => document.activeElement.blur());
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#popups .popup')).toHaveCount(0);
+	expect(await selected()).toBe('AB');
+	//focus on menu bar, then inside of dropdown
+	for (const focus of ['[role="menubar"] a', '.menu_dropdown a']) {
+		await page.locator('#main_menu [role="menubar"] a').first().click();
+		await expect(page.locator('#main_menu .menu_dropdown')).toHaveCount(1);
+		await page.locator('#main_menu ' + focus).first().focus();
+		await page.keyboard.press('Escape');
+		await expect(page.locator('#main_menu .menu_dropdown')).toHaveCount(0);
+		expect(await selected()).toBe('AB');
+	}
+	await page.evaluate(() => document.activeElement.blur());
+
+	//empty place: far from layers, between selected layers; Shift and Ctrl keep selection
+	await click(200, 250, 'Shift');
+	expect(await selected()).toBe('AB');
+	await click(200, 250, 'Control');
+	expect(await selected()).toBe('AB');
+	await click(75, 30, 'Shift');
+	expect(await selected()).toBe('AB');
+	await click(200, 250);
+	expect(await selected()).toBe('A');
+	await select(['A', 'B']);
+	await click(75, 30);
+	expect(await selected()).toBe('A');
+
+	//selected layer
+	await select(['A', 'B', 'C']);
+	await click(110, 70);
+	expect(await selected()).toBe('B');
+	await select(['A', 'B', 'C']);
+	await click(20, 20);
+	expect(await selected()).toBe('A');
+	//drag moves all, also when it ends at start position
+	await select(['A', 'B']);
+	await page.mouse.move(canvas.x + 110 * zoom, canvas.y + 70 * zoom);
+	await page.mouse.down();
+	await page.mouse.move(canvas.x + 150 * zoom, canvas.y + 90 * zoom, { steps: 3 });
+	await page.mouse.move(canvas.x + 110 * zoom, canvas.y + 70 * zoom, { steps: 3 });
+	await page.mouse.up();
+	await h.wait_idle(page);
+	expect((await selected()).split('').sort().join('')).toBe('AB');
+	//locked layer together with others
+	await page.evaluate(() => { window.AppConfig.layers.find((layer) => layer.name == 'B').locked = true; });
+	await select(['A', 'B']);
+	await click(20, 20);
+	expect(await selected()).toBe('A');
+	await select(['A', 'B']);
+	await click(110, 70);
+	expect(await selected()).toBe('B');
+
+	//without auto select only Escape
+	await page.evaluate(() => window.AppConfig.TOOL.attributes.auto_select = false);
+	await select(['A', 'C']);
+	await click(200, 250);
+	expect(await selected()).toBe('AC');
+	await page.keyboard.press('Escape');
+	expect(await selected()).toBe('A');
+
+	//layers were not moved
+	const layers = (state) => state.document.layers.map(({ name, x, y }) => ({ name, x, y }));
+	expect(layers(await h.wait_idle(page))).toEqual(layers(before));
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('move tool: Delete key deletes all selected layers', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('select'));
+	const names = () => page.evaluate(() => window.__order());
+
+	//one history step
+	const before = await h.wait_idle(page);
+	await page.keyboard.press('Delete');
+	const after = await h.wait_idle(page);
+	expect(await names()).toBe('C');
+	expect(after.history).toBe(before.history + 1);
+	await h.check_undo_redo(page, before, after);
+
+	//one layer
+	await page.evaluate(() => window.State.undo_action());
+	await h.wait_idle(page);
+	await page.evaluate(() => window.__select(['B']));
+	await page.keyboard.press('Delete');
+	await h.wait_idle(page);
+	expect(await names()).toBe('ACD');
+
+	//locked layer: nothing is deleted
+	await page.evaluate(() => { window.AppConfig.layers.find((layer) => layer.name == 'D').locked = true; });
+	await page.evaluate(() => window.__select(['A', 'D']));
+	await page.keyboard.press('Delete');
+	await h.wait_idle(page);
+	expect(await names()).toBe('ACD');
+	expect(await h.get_alert_errors(page)).toEqual(['Layer is locked.']);
+	expect(report.errors).toEqual([]);
+});

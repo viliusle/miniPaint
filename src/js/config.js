@@ -106,6 +106,7 @@ config.TOOLS = [
 		name: 'select',
 		title: 'Select object tool',
 		on_update: 'on_params_update',
+		on_leave: 'on_leave',
 		attributes: {
 			auto_select: true,
 			//buttons, see Layer_align_class

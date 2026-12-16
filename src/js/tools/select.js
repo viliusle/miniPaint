@@ -6,6 +6,46 @@ import Base_selection_class from './../core/base-selection.js';
 import Helper_class from './../libs/helpers.js';
 import Dialog_class from './../libs/popup.js';
 import Layer_align_class from './../modules/layer/align.js';
+import Layer_delete_class from './../modules/layer/delete.js';
+
+//screen pixels, shorter drag of selection box is a click
+const MARQUEE_MIN_DISTANCE = 3;
+
+//image is scaled down to this size to find its visible area
+const CONTENT_SCAN_SIZE = 256;
+
+/**
+ * true if convex polygons touch each other (separating axis)
+ *
+ * @param {number[][]} a points [x, y]
+ * @param {number[][]} b
+ */
+function is_overlap(a, b) {
+	for (var polygon of [a, b]) {
+		for (var i = 0; i < polygon.length; i++) {
+			var [x1, y1] = polygon[i];
+			var [x2, y2] = polygon[(i + 1) % polygon.length];
+			var project = ([x, y]) => x * (y2 - y1) - y * (x2 - x1);
+			var values_a = a.map(project);
+			var values_b = b.map(project);
+			if (Math.max(...values_a) < Math.min(...values_b) || Math.max(...values_b) < Math.min(...values_a)) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+/**
+ * true if convex polygon has all points inside
+ */
+function is_surrounding(polygon, points) {
+	var signs = polygon.flatMap(([x1, y1], i) => {
+		var [x2, y2] = polygon[(i + 1) % polygon.length];
+		return points.map(([x, y]) => Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1)));
+	});
+	return signs.every((sign) => sign >= 0) || signs.every((sign) => sign <= 0);
+}
 
 class Select_tool_class extends Base_tools_class {
 
@@ -15,6 +55,7 @@ class Select_tool_class extends Base_tools_class {
 		this.POP = new Dialog_class();
 		this.Helper = new Helper_class();
 		this.Layer_align = new Layer_align_class();
+		this.Layer_delete = new Layer_delete_class();
 		this.ctx = ctx;
 		this.name = 'select';
 		this.saved = false;
@@ -40,6 +81,10 @@ class Select_tool_class extends Base_tools_class {
 		this.hover_layer = null; //layer under mouse that click would select, see update_hover()
 		this.hover_pending = false;
 		this.hit_canvas = null;
+		this.is_click = false; //mouse is pressed on layers without modifiers, and not dragged
+		this.marquee = null; //box that selects layers: {x, y, ctrl, add, active, rect, layers}
+		this.outline_cache = new WeakMap(); //layer => {refs, points}, see get_layer_outline()
+		this.image_area_cache = new WeakMap(); //image => visible area, see get_image_area()
 		this.Base_selection = new Base_selection_class(ctx, sel_config, this.name);
 	}
 
@@ -79,6 +124,16 @@ class Select_tool_class extends Base_tools_class {
 				return;
 			var k = event.key;
 
+			if (k == "Escape" && this.marquee != null) {
+				this.marquee = null;
+				config.need_render = true;
+				return;
+			}
+			if (k == "Escape" && !this.moving && !this.resizing && this.group_positions == null) {
+				//not while layers are moved
+				this.keep_active_layer();
+				return;
+			}
 			if (k == "ArrowUp") {
 				this.move(0, -1, event);
 			}
@@ -92,11 +147,8 @@ class Select_tool_class extends Base_tools_class {
 				this.move(-1, 0, event);
 			}
 			if (k == "Delete" && !event.altKey) {
-				if (config.TOOL.name == this.name) {
-					app.State.do_action(
-						new app.Actions.Delete_layer_action(config.layer.id)
-					);
-				}
+				//all selected layers
+				this.Layer_delete.delete();
 			}
 		});
 		document.addEventListener('keyup', (event) => {
@@ -125,6 +177,10 @@ class Select_tool_class extends Base_tools_class {
 				}
 			}
 		});
+	}
+
+	on_leave() {
+		this.marquee = null;
 	}
 
 	/**
@@ -182,6 +238,9 @@ class Select_tool_class extends Base_tools_class {
 
 	async mousedown(e) {
 		var mouse = this.get_mouse_info(e);
+		//can be left when drag was taken by point of shape, see Base_point_shape_class
+		this.marquee = null;
+		this.is_click = false;
 		if (mouse.click_valid == false || config.mouse_lock === true) {
 			return;
 		}
@@ -201,26 +260,24 @@ class Select_tool_class extends Base_tools_class {
 				config.layer.params.boundary = 'box';
 			}
 		}
-		else if (e.ctrlKey || e.metaKey) {
-			//Ctrl + click: layer under mouse is added to selected layers, or removed from them
+		else if (this.is_marquee_start(e, mouse)) {
+			//drag selects layers, click is handled in mouseup
 			this.moving = false;
-			var layer = this.find_layer_at(mouse.x, mouse.y);
-			if (layer != null && (this.Base_layers.get_selected_layers().includes(layer)
-				|| !this.get_moved_layers().includes(layer))) {
-				//not layer of selected group
-				await this.Base_gui.GUI_layers.select_more(layer.id, false);
-			}
+			this.marquee = {
+				x: mouse.x,
+				y: mouse.y,
+				ctrl: e.ctrlKey || e.metaKey,
+				add: e.shiftKey === true,
+				active: false, //true when mouse is dragged
+				rect: null,
+				layers: [], //layers to select, top first
+			};
 			return;
 		}
 		else {
 			this.moving = true;
-			var selected_before = this.Base_layers.get_selected_layers();
-			await this.auto_select_object(e);
-			if (selected_before.length > 1 && selected_before.includes(config.layer)
-				&& this.Base_layers.get_selected_layers().length == 1) {
-				//click on one of selected layers: all of them are moved
-				this.Base_layers.set_extra_selection(selected_before.map((layer) => layer.id));
-			}
+			this.is_click = !e.shiftKey && this.getParams().auto_select != false;
+			await this.select_clicked(e);
 			this.Base_selection.find_settings().keep_ratio = config.layer.type === 'image';
 			this.saved = false;
 			if (config.layer.x === null && this.Base_layers.is_adjustment(config.layer)) {
@@ -249,6 +306,13 @@ class Select_tool_class extends Base_tools_class {
 		var mouse = this.get_mouse_info(e);
 		if (mouse.is_drag == false || mouse.click_valid == false || config.mouse_lock === true) {
 			return;
+		}
+		if (this.marquee != null) {
+			this.update_marquee(mouse);
+			return;
+		}
+		if (Math.round(mouse.x - mouse.click_x) != 0 || Math.round(mouse.y - mouse.click_y) != 0) {
+			this.is_click = false;
 		}
 		if (this.moving_locked) {
 			this.moving_locked = false;
@@ -292,6 +356,10 @@ class Select_tool_class extends Base_tools_class {
 	mouseup(e) {
 		var mouse = this.get_mouse_info(e);
 		if (mouse.click_valid == false || config.mouse_lock === true) {
+			return;
+		}
+		if (this.marquee != null) {
+			this.finish_marquee(e);
 			return;
 		}
 		if (this.resizing) {
@@ -367,6 +435,11 @@ class Select_tool_class extends Base_tools_class {
 		this.moving = false;
 		this.moving_locked = false;
 		this.resizing = false;
+		if (this.is_click) {
+			//click on one of selected layers, or between them
+			this.is_click = false;
+			this.keep_active_layer();
+		}
 	}
 
 	render_overlay(ctx){
@@ -389,6 +462,7 @@ class Select_tool_class extends Base_tools_class {
 		}
 
 		this.render_hover();
+		this.render_marquee();
 
 		if (mouse.is_drag == false)
 			return;
@@ -510,16 +584,246 @@ class Select_tool_class extends Base_tools_class {
 		if (layer == null || !config.layers.includes(layer) || layer.x == null || !(layer.width > 0 && layer.height > 0)) {
 			return;
 		}
+		this.draw_outline(this.get_quad(app.Selection.get_box_matrix(layer)));
+	}
+
+	draw_outline(points) {
 		var ctx = this.Base_layers.ctx_overlay;
-		var matrix = app.Selection.get_box_matrix(layer);
-		var points = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => matrix.transformPoint(new DOMPoint(u, v)));
 		ctx.save();
 		ctx.beginPath();
-		points.forEach((point, index) => index == 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y));
+		points.forEach(([x, y], index) => index == 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
 		ctx.closePath();
 		ctx.strokeStyle = '#1e88e5';
 		ctx.lineWidth = 2 / config.ZOOM;
 		ctx.stroke();
+		ctx.restore();
+	}
+
+	/**
+	 * @param {DOMMatrix} matrix
+	 * @param {object} area rectangle that is transformed
+	 * @returns {number[][]} corners [x, y]
+	 */
+	get_quad(matrix, area = { x: 0, y: 0, width: 1, height: 1 }) {
+		return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => {
+			var point = matrix.transformPoint(new DOMPoint(area.x + u * area.width, area.y + v * area.height));
+			return [point.x, point.y];
+		});
+	}
+
+	//selection box: drag from empty place (or Ctrl + drag from anywhere) selects all layers it touches
+
+	/**
+	 * true if drag from this place draws selection box, false if it moves layers
+	 */
+	is_marquee_start(e, mouse) {
+		if (e.ctrlKey || e.metaKey) {
+			return true;
+		}
+		if (this.getParams().auto_select == false) {
+			//active layer is moved from any place
+			return false;
+		}
+		//layers are not visible outside of document
+		var is_document = mouse.x >= 0 && mouse.y >= 0 && mouse.x < config.WIDTH && mouse.y < config.HEIGHT;
+		var layer = is_document ? this.find_layer_at(mouse.x, mouse.y) : null;
+		if (layer != null) {
+			return this.Base_layers.is_locked(layer);
+		}
+		//empty place inside of box of selected layers moves them
+		var box = this.get_box();
+		return box == null || box.x == null || !(box.width > 0 && box.height > 0)
+			|| this.get_moved_layers().some((item) => this.Base_layers.is_locked(item))
+			|| !is_surrounding(this.get_quad(app.Selection.get_box_matrix(box)), [[mouse.x, mouse.y]]);
+	}
+
+	update_marquee(mouse) {
+		var marquee = this.marquee;
+		var width = Math.abs(mouse.x - marquee.x);
+		var height = Math.abs(mouse.y - marquee.y);
+		if (!marquee.active && Math.max(width, height) * config.ZOOM < MARQUEE_MIN_DISTANCE) {
+			return;
+		}
+		marquee.active = true;
+		marquee.rect = {
+			x: Math.min(mouse.x, marquee.x),
+			y: Math.min(mouse.y, marquee.y),
+			width: width,
+			height: height,
+		};
+		marquee.layers = this.find_layers_in(marquee.rect);
+		config.need_render = true;
+	}
+
+	async finish_marquee(e) {
+		var marquee = this.marquee;
+		this.marquee = null;
+		config.need_render = true;
+
+		if (!marquee.active) {
+			if (!marquee.ctrl) {
+				await this.select_clicked(e);
+				if (!marquee.add) {
+					this.keep_active_layer();
+				}
+				return;
+			}
+			//Ctrl + click: layer under mouse is added to selected layers, or removed from them
+			var layer = this.find_layer_at(marquee.x, marquee.y);
+			if (layer != null && (this.Base_layers.get_selected_layers().includes(layer)
+				|| !this.get_moved_layers().includes(layer))) {
+				//not layer of selected group
+				await this.Base_gui.GUI_layers.select_more(layer.id, false);
+			}
+			return;
+		}
+
+		var ids = marquee.layers.filter((layer) => config.layers.includes(layer)).map((layer) => layer.id);
+		if (ids.length == 0) {
+			//there is always active layer, so selection stays
+			return;
+		}
+		if (marquee.add) {
+			//layers of selected groups are already selected
+			var moved = this.get_moved_layers().map((layer) => layer.id);
+			this.Base_layers.set_extra_selection([
+				...this.Base_layers.get_selected_layers().map((layer) => layer.id),
+				...ids.filter((id) => !moved.includes(id)),
+			]);
+			return;
+		}
+		if (config.layer.id != ids[0]) {
+			await app.State.do_action(
+				new app.Actions.Select_layer_action(ids[0])
+			);
+		}
+		this.Base_layers.set_extra_selection(ids);
+	}
+
+	/**
+	 * Returns layers that rectangle touches, top first. Layer that is all around the rectangle (background) is skipped,
+	 * also hidden and locked layers, groups (their layers are returned), layers without position.
+	 *
+	 * @param {{x: number, y: number, width: number, height: number}} rect document coordinates
+	 * @returns {object[]}
+	 */
+	find_layers_in(rect) {
+		var corners = [[rect.x, rect.y], [rect.x + rect.width, rect.y],
+			[rect.x + rect.width, rect.y + rect.height], [rect.x, rect.y + rect.height]];
+		return this.Base_layers.get_sorted_layers().filter((layer) => {
+			if (this.Base_layers.is_group(layer) || layer.type == null || !this.Base_layers.is_layer_visible(layer)
+				|| this.Base_layers.is_locked(layer)) {
+				return false;
+			}
+			var outline = this.get_layer_outline(layer);
+			return outline != null && is_overlap(outline, corners) && !is_surrounding(outline, corners);
+		});
+	}
+
+	/**
+	 * returns corners of layer content in document, null if it is empty or has no position
+	 *
+	 * @returns {number[][]|null}
+	 */
+	get_layer_outline(layer) {
+		var transform = this.get_transform_tool();
+		var refs = [layer.link, layer.mask, layer.data, layer.params, transform.get_layer_key(layer)];
+		var cache = this.outline_cache.get(layer);
+		if (cache != null && cache.refs.every((value, i) => value === refs[i])) {
+			return cache.points;
+		}
+
+		var points = null;
+		var kind = transform.get_vector_kind(layer);
+		if ((kind == 'rect' || kind == 'text') && layer.width > 0 && layer.height > 0) {
+			//same box as in create_item(), without rasterizing
+			points = this.get_quad(app.Selection.get_box_matrix(layer));
+		}
+		else {
+			var item = transform.create_item(layer);
+			if (item != null && item.kind == 'image') {
+				var area = this.get_image_area(item.image);
+				points = this.get_quad(item.matrix, {
+					x: area.x * item.width,
+					y: area.y * item.height,
+					width: area.width * item.width,
+					height: area.height * item.height,
+				});
+			}
+			else if (item != null) {
+				points = item.box || this.get_quad(item.matrix, { x: 0, y: 0, width: item.width, height: item.height });
+			}
+		}
+		this.outline_cache.set(layer, { refs: refs, points: points });
+		return points;
+	}
+
+	/**
+	 * Returns visible area of image, in units (0-1): layer can be as big as document, with small content. It is found on
+	 * smaller copy, so it is not exact.
+	 *
+	 * @param {HTMLImageElement|HTMLCanvasElement} image
+	 * @returns {{x: number, y: number, width: number, height: number}}
+	 */
+	get_image_area(image) {
+		var area = this.image_area_cache.get(image);
+		if (area != null) {
+			return area;
+		}
+		var image_width = image.naturalWidth || image.width;
+		var image_height = image.naturalHeight || image.height;
+		var scale = Math.min(1, CONTENT_SCAN_SIZE / Math.max(image_width, image_height));
+		var canvas = document.createElement('canvas');
+		var width = canvas.width = Math.max(1, Math.round(image_width * scale));
+		var height = canvas.height = Math.max(1, Math.round(image_height * scale));
+		var ctx = canvas.getContext('2d', { willReadFrequently: true });
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(image, 0, 0, width, height);
+		var data = ctx.getImageData(0, 0, width, height).data;
+		var left = width, top = height, right = -1, bottom = -1;
+		for (var y = 0; y < height; y++) {
+			for (var x = 0; x < width; x++) {
+				if (data[(y * width + x) * 4 + 3] > 0) {
+					left = Math.min(left, x);
+					right = Math.max(right, x);
+					top = Math.min(top, y);
+					bottom = y;
+				}
+			}
+		}
+		area = right < 0 ? { x: 0, y: 0, width: 1, height: 1 } : {
+			x: left / width,
+			y: top / height,
+			width: (right - left + 1) / width,
+			height: (bottom - top + 1) / height,
+		};
+		this.image_area_cache.set(image, area);
+		return area;
+	}
+
+	/**
+	 * selection box, and outlines of layers that it selects
+	 */
+	render_marquee() {
+		if (this.marquee == null || !this.marquee.active) {
+			return;
+		}
+		for (var layer of this.marquee.layers) {
+			var outline = config.layers.includes(layer) ? this.get_layer_outline(layer) : null;
+			if (outline != null) {
+				this.draw_outline(outline);
+			}
+		}
+		var { x, y, width, height } = this.marquee.rect;
+		var pixel = 1 / config.ZOOM;
+		var ctx = this.Base_layers.ctx_overlay;
+		ctx.save();
+		ctx.lineWidth = pixel;
+		ctx.strokeStyle = '#ffffff';
+		ctx.strokeRect(x, y, width, height);
+		ctx.setLineDash([4 * pixel, 4 * pixel]);
+		ctx.strokeStyle = '#000000';
+		ctx.strokeRect(x, y, width, height);
 		ctx.restore();
 	}
 
@@ -819,6 +1123,28 @@ class Select_tool_class extends Base_tools_class {
 			app.State.do_action(
 				new app.Actions.Bundle_action('move_layer', 'Move Layer', actions)
 			);
+		}
+	}
+
+	/**
+	 * unselects other selected layers. There is always active layer, so it stays.
+	 */
+	keep_active_layer() {
+		if (this.Base_layers.get_selected_layers().length > 1) {
+			this.Base_layers.set_extra_selection([]);
+		}
+	}
+
+	/**
+	 * Mouse is pressed: selects layer under mouse. If it is one of several selected layers, all of them stay selected,
+	 * because they can be dragged. Click without drag then calls keep_active_layer().
+	 */
+	async select_clicked(e) {
+		var selected_before = this.Base_layers.get_selected_layers();
+		await this.auto_select_object(e);
+		if (selected_before.length > 1 && selected_before.includes(config.layer)
+			&& this.Base_layers.get_selected_layers().length == 1) {
+			this.Base_layers.set_extra_selection(selected_before.map((layer) => layer.id));
 		}
 	}
 
