@@ -235,11 +235,11 @@ export function get_attributes_layout(attributes) {
 	var keys = Object.keys(attributes);
 	var first = [];
 	if (attributes.fill_color !== undefined) {
-		first = ['fill', 'fill_color', 'border', 'border_color', 'border_size'].filter((key) => keys.includes(key));
+		first = ['fill', 'fill_color', 'border', 'border_color', 'border_size', 'line_style'].filter((key) => keys.includes(key));
 	}
 	return [...first, ...keys.filter((key) => !first.includes(key))].map((key) => {
 		var joined = first.includes(key)
-			&& (key == 'fill_color' && keys.includes('fill') || key.startsWith('border_') && keys.includes('border'));
+			&& (key == 'fill_color' && keys.includes('fill') || (key.startsWith('border_') || key == 'line_style') && keys.includes('border'));
 		return { key, hide_label: joined, joined };
 	});
 }

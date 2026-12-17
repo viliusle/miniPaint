@@ -9,7 +9,9 @@ class Arrow_class extends Line_class {
 	draw_line(ctx, from_x, from_y, to_x, to_y, size) {
 		super.draw_line(ctx, from_x, from_y, to_x, to_y, size);
 
-		//head
+		//head is always solid
+		ctx.setLineDash([]);
+		ctx.lineCap = 'round';
 		var length = Math.max(15, size * 7);
 		var angle = Math.atan2(to_y - from_y, to_x - from_x);
 		ctx.beginPath();

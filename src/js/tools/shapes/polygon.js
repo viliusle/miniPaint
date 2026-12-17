@@ -1,5 +1,6 @@
 import config from './../../config.js';
 import Base_point_shape_class from './../../core/base-point-shape.js';
+import { fit_corners } from './../../libs/line-style.js';
 
 /**
  * Each click adds a corner, Escape finishes polygon.
@@ -55,6 +56,7 @@ class Polygon_class extends Base_point_shape_class {
 			ctx.lineTo(x + point.x, y + point.y);
 		}
 		ctx.closePath();
+		fit_corners(ctx, data);
 		ctx.fill();
 		ctx.stroke();
 	}

@@ -101,6 +101,16 @@ function get_brush_preset_names() {
 		'[Save Preset...]', '[Delete Preset...]'];
 }
 
+/**
+ * attribute of shapes, see set_line_style()
+ *
+ * used strings:
+ * "Solid", "Dashed", "Dotted"
+ */
+function get_line_style() {
+	return { value: 'Solid', values: ['Solid', 'Dashed', 'Dotted'] };
+}
+
 config.TOOLS = [
 	{
 		name: 'select',
@@ -310,6 +320,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			size: 4,
+			line_style: get_line_style(),
 		},
 	},
 	{
@@ -317,6 +328,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			size: 4,
+			line_style: get_line_style(),
 		},
 	},
 	{
@@ -324,6 +336,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -340,6 +353,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -360,6 +374,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -371,6 +386,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -382,6 +398,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -393,6 +410,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -404,6 +422,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -415,6 +434,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -426,6 +446,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -437,6 +458,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -448,6 +470,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			corners: 5,
 			inner_radius: 40,
 			border: true,
@@ -461,6 +484,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -472,6 +496,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -483,6 +508,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			fill: true,
 			border_color: '#555555',
 			fill_color: '#aaaaaa',
@@ -493,6 +519,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -511,6 +538,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			size: 4,
+			line_style: get_line_style(),
 		},
 	},
 	{
@@ -518,6 +546,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -529,6 +558,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',
@@ -540,6 +570,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			angle: {
 				value: 270,
 				min: 1,
@@ -801,6 +832,7 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			border: true,
 			fill: true,
 			border_color: '#555555',

@@ -1,5 +1,6 @@
 import config from './../../config.js';
 import Base_point_shape_class from './../../core/base-point-shape.js';
+import { set_line_style } from './../../libs/line-style.js';
 
 //other end of control line
 const PAIRS = { start: 'cp1', cp1: 'start', end: 'cp2', cp2: 'end' };
@@ -92,17 +93,19 @@ class Bezier_Curve_class extends Base_point_shape_class {
 	}
 
 	render(ctx, layer) {
-		this.draw_bezier(ctx, layer.x, layer.y, layer.data, layer.params.size, layer.color);
+		this.draw_bezier(ctx, layer.x, layer.y, layer.data, layer.params.size, layer.color, layer.params.line_style);
 	}
 
-	draw_bezier(ctx, x, y, data, size, color) {
+	draw_bezier(ctx, x, y, data, size, color, line_style) {
 		if (data.end.x == null || data.cp2.x == null) {
 			return;
 		}
+		ctx.save();
 		ctx.fillStyle = color;
 		ctx.strokeStyle = color;
 		ctx.lineWidth = size;
 		ctx.lineCap = 'round';
+		set_line_style(ctx, line_style, size);
 		ctx.beginPath();
 		ctx.moveTo(x + data.start.x, y + data.start.y);
 		ctx.bezierCurveTo(
@@ -111,6 +114,7 @@ class Bezier_Curve_class extends Base_point_shape_class {
 			x + data.end.x, y + data.end.y
 		);
 		ctx.stroke();
+		ctx.restore();
 	}
 
 }

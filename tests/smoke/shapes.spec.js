@@ -395,3 +395,59 @@ test('shapes menu: button activates last shape, menu does not disturb drawing, k
 	await expect.poll(tool).toBe('arrow');
 	expect(report.errors).toEqual([]);
 });
+
+test('line style: dashed and dotted, new and drawn shape, undo', async ({ page }) => {
+	const report = await setup(page);
+	//parts of horizontal line that are painted
+	const count_parts = (from, to, y) => page.evaluate(([from, to, y]) => {
+		const canvas = document.createElement('canvas');
+		canvas.width = window.AppConfig.WIDTH;
+		canvas.height = window.AppConfig.HEIGHT;
+		window.Layers.convert_layers_to_canvas(canvas.getContext('2d'), window.AppConfig.layer.id, false);
+		const data = canvas.getContext('2d').getImageData(from, y, to - from, 1).data;
+		const painted = Array.from({ length: to - from }, (_, i) => data[i * 4 + 3] > 127);
+		return { parts: painted.filter((value, i) => value && !painted[i - 1]).length, first: painted[0], last: painted[painted.length - 1] };
+	}, [from, to, y]);
+
+	await activate(page, 'line');
+	await drag(page, [100, 100], [400, 100]);
+	near(await get_layer(page), { x: 100, y: 100, width: 300, height: 0 });
+	expect((await count_parts(100, 400, 100)).parts).toBe(1);
+
+	//drawn line is changed, one step
+	const before = await h.wait_idle(page);
+	await page.locator('#action_attributes #line_style').selectOption('Dashed');
+	const after = await h.wait_idle(page);
+	expect(after.history - before.history).toBe(1);
+	expect(await page.evaluate(() => window.AppConfig.layer.params.line_style)).toBe('Dashed');
+	const dashed = await count_parts(101, 399, 100);
+	expect(dashed.parts).toBeGreaterThan(10);
+	expect([dashed.first, dashed.last]).toEqual([true, true]);
+	await h.check_undo_redo(page, before, after);
+	await page.locator('#action_attributes #line_style').selectOption('Dotted');
+	await h.wait_idle(page);
+	expect((await count_parts(101, 399, 100)).parts).toBeGreaterThan(30);
+
+	//next shape gets it, layer has only a value, list of tool is not changed
+	await activate(page, 'rectangle');
+	await page.locator('#action_attributes #line_style').selectOption('Dashed');
+	await drag(page, [100, 150], [300, 250]);
+	expect(await page.evaluate(() => window.AppConfig.layer.params.line_style)).toBe('Dashed');
+	await page.locator('#action_attributes #fill').click();
+	await h.wait_idle(page);
+	const border = await count_parts(100, 300, 150);
+	expect(border.parts).toBeGreaterThan(5);
+	expect([border.first, border.last], 'corners').toEqual([true, true]);
+
+	//layer of older version
+	await page.evaluate(() => {
+		const params = { ...window.AppConfig.layer.params };
+		delete params.line_style;
+		window.AppConfig.layer.params = params;
+		window.AppConfig.need_render = true;
+		window.Layers.Base_gui.GUI_tools.show_action_attributes();
+	});
+	await expect(page.locator('#action_attributes #line_style')).toHaveValue('Solid');
+	expect((await count_parts(100, 300, 150)).parts).toBe(1);
+	expect(report.errors).toEqual([]);
+});

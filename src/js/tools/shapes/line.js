@@ -1,5 +1,6 @@
 import config from './../../config.js';
 import Base_shape_class from './../../core/base-shape.js';
+import { set_line_style, fit_line } from './../../libs/line-style.js';
 
 /**
  * exact enough for angle of 0.1 degree
@@ -130,17 +131,21 @@ class Line_class extends Base_shape_class {
 		if (layer.width == 0 && layer.height == 0) {
 			return;
 		}
+		ctx.save();
 		ctx.fillStyle = layer.color;
 		ctx.strokeStyle = layer.color;
 		ctx.lineWidth = layer.params.size;
 		ctx.lineCap = 'round';
+		set_line_style(ctx, layer.params.line_style, layer.params.size);
 		this.draw_line(ctx, layer.x, layer.y, layer.x + layer.width, layer.y + layer.height, layer.params.size);
+		ctx.restore();
 	}
 
 	draw_line(ctx, from_x, from_y, to_x, to_y, size) {
 		ctx.beginPath();
 		ctx.moveTo(from_x, from_y);
 		ctx.lineTo(to_x, to_y);
+		fit_line(ctx, Math.hypot(to_x - from_x, to_y - from_y));
 		ctx.stroke();
 	}
 

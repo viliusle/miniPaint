@@ -394,7 +394,8 @@ class GUI_object_class {
 			let item = tool.attributes[key];
 			let is_switch = typeof (item.value ?? item) == 'boolean';
 			result.push(this.create(key, get_title(key), item,
-				(layer) => is_switch ? !!layer.params[key] : layer.params[key],
+				//layer of older version has no line style
+				(layer) => is_switch ? !!layer.params[key] : layer.params[key] ?? (key == 'line_style' ? 'Solid' : undefined),
 				(layer, value) => ({ params: Object.assign({}, layer.params, { [key]: value }) }), {
 					hide_label, joined,
 					save_default: is_same_tool ? (value) => app.GUI.GUI_tools.set_attribute_value(tool, key, value) : null,

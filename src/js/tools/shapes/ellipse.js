@@ -1,4 +1,5 @@
 import Base_shape_class from './../../core/base-shape.js';
+import { fit_outline } from './../../libs/line-style.js';
 
 class Ellipse_class extends Base_shape_class {
 
@@ -32,6 +33,14 @@ class Ellipse_class extends Base_shape_class {
 		ctx.bezierCurveTo(xm - ox, ye, x, ym + oy, x, ym);
 		ctx.closePath();
 
+		if (ctx.getLineDash().length > 0) {
+			var a = Math.abs(width / 2);
+			var b = Math.abs(height / 2);
+			fit_outline(ctx, Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))));
+			ctx.fill();
+			ctx.stroke();
+			return;
+		}
 		//fill covers inner half of border
 		ctx.stroke();
 		ctx.fill();

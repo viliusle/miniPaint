@@ -1,6 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_shape_class from './../../core/base-shape.js';
+import { fit_corners, fit_outline } from './../../libs/line-style.js';
 
 //screen pixels: distance of radius point from sides if radius is smaller, and smallest side that has the point
 const RADIUS_DISTANCE = 20;
@@ -110,6 +111,15 @@ class Rectangle_class extends Base_shape_class {
 			ctx.fill();
 		}
 		if (stroke) {
+			var side_x = width - stroke_offset * 2;
+			var side_y = height - stroke_offset * 2;
+			if (radius.tl == 0) {
+				fit_corners(ctx, [{ x: 0, y: 0 }, { x: side_x, y: 0 }, { x: side_x, y: side_y }, { x: 0, y: side_y }]);
+			}
+			else {
+				//length of quadratic curve is 1.623 of radius
+				fit_outline(ctx, 2 * (side_x + side_y) - 4 * (2 - 1.623) * radius.tl);
+			}
 			ctx.stroke();
 		}
 	}

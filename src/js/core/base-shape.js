@@ -3,6 +3,7 @@ import config from './../config.js';
 import Base_tools_class from './base-tools.js';
 import Base_selection_class from './base-selection.js';
 import Dialog_class from './../libs/popup.js';
+import { set_line_style, fit_corners } from './../libs/line-style.js';
 
 //screen pixels, shorter drag is a click
 const MIN_DISTANCE = 3;
@@ -67,6 +68,20 @@ class Base_shape_class extends Base_tools_class {
 		this.default_events();
 	}
 
+	/**
+	 * @returns {object} params of new layer
+	 */
+	getParams() {
+		var params = super.getParams();
+		for (var key in params) {
+			if (params[key] !== null && typeof params[key] == 'object') {
+				//list, layer needs only selected value
+				params[key] = params[key].value;
+			}
+		}
+		return params;
+	}
+
 	//drawing
 
 	render(ctx, layer) {
@@ -85,6 +100,7 @@ class Base_shape_class extends Base_tools_class {
 		ctx.strokeStyle = params.border ? params.border_color : 'transparent';
 		ctx.fillStyle = params.fill ? params.fill_color : 'transparent';
 		ctx.lineWidth = params.border_size;
+		set_line_style(ctx, params.line_style, params.border_size);
 	}
 
 	/**
@@ -103,11 +119,13 @@ class Base_shape_class extends Base_tools_class {
 	}
 
 	draw_coords(ctx, x, y, width, height, coords) {
+		var points = coords.map((point) => ({ x: x + point[0] * width / 100, y: y + point[1] * height / 100 }));
 		ctx.lineJoin = 'round';
 		ctx.beginPath();
-		for (var point of coords) {
-			ctx.lineTo(x + point[0] * width / 100, y + point[1] * height / 100);
+		for (var point of points) {
+			ctx.lineTo(point.x, point.y);
 		}
+		fit_corners(ctx, points);
 		ctx.closePath();
 		ctx.fill();
 		ctx.stroke();
