@@ -412,6 +412,109 @@ test('panels: width, hide all, canvas uses free space', async ({ page }) => {
 
 //status bar
 
+test('preview: proportions, moving visible area, zoom', async ({ page }) => {
+	const report = await h.open_app(page);
+	await h.add_test_layers(page);
+	const preview = page.locator('#canvas_preview');
+	const view = page.locator('#canvas_preview_view');
+	const get_ratio = async () => {
+		const box = await preview.boundingBox();
+		return box.width / box.height;
+	};
+	const set_size = (width, height) => page.evaluate(({ width, height }) => {
+		window.Layers.Base_gui.set_size(width, height);
+		window.Layers.render();
+	}, { width, height });
+	const get_start = () => page.evaluate(() => window.Layers.get_world_coords(0, 0));
+	const get_zoom = () => page.evaluate(() => window.AppConfig.ZOOM);
+
+	//same proportions as document
+	await set_size(400, 800);
+	await expect.poll(get_ratio).toBeCloseTo(0.5, 1);
+	await set_size(1000, 800);
+	await expect.poll(get_ratio).toBeCloseTo(1.25, 1);
+
+	//uses width of panel
+	const small = (await preview.boundingBox()).width;
+	const set_width = (width) => page.evaluate((width) => {
+		var panels = window.Layers.Base_gui.GUI_panels;
+		panels.layout.width = width;
+		panels.update();
+	}, width);
+	await set_width(400);
+	await expect.poll(async () => (await preview.boundingBox()).width).toBeGreaterThan(small);
+	await set_width(200);
+	await expect.poll(async () => (await preview.boundingBox()).width).toBe(small);
+
+	//visible area is shown only when there is something to move
+	await page.locator('#zoom_fit').click();
+	await expect(view).toBeHidden();
+	await page.evaluate(() => window.Layers.Base_gui.GUI_preview.zoom(400));
+	await expect(view).toBeVisible();
+
+	//click outside of visible area moves its center there
+	const box = await preview.boundingBox();
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	await page.evaluate(() => window.Layers.Base_gui.GUI_preview.zoom_to_position(0, 0));
+	await expect.poll(async () => (await get_start()).x).toBeCloseTo(0, 0);
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	const get_center = async () => {
+		const start = await get_start();
+		return page.evaluate((start) => start.x + window.AppConfig.visible_width / window.AppConfig.ZOOM / 2, start);
+	};
+	await expect.poll(async () => Math.abs(await get_center() - 500)).toBeLessThan(5);
+	await page.mouse.up();
+
+	//grabbed area does not jump, and follows pointer also outside of preview
+	const start = await get_start();
+	await page.mouse.move(x + 5, y + 5);
+	await page.mouse.down();
+	await page.waitForTimeout(100);
+	expect((await get_start()).x).toBeCloseTo(start.x, 0);
+	await page.mouse.move(x + 15, y + 5);
+	await expect.poll(async () => Math.abs((await get_start()).x - start.x - 10 / box.width * 1000)).toBeLessThan(2);
+	await page.mouse.move(x - 400, y + 5);
+	await expect.poll(async () => (await get_start()).x).toBeCloseTo(0, 0);
+	await page.mouse.up();
+	await page.mouse.move(x, y);
+	await page.waitForTimeout(100);
+	expect((await get_start()).x).toBeCloseTo(0, 0);
+
+	//slider: 100% is in the middle, also zooms out
+	const range = page.locator('#zoom_range');
+	await range.fill('0');
+	expect(await get_zoom()).toBe(1);
+	await range.press('ArrowRight');
+	expect(await get_zoom()).toBeGreaterThan(1);
+	await range.press('ArrowLeft');
+	await range.press('ArrowLeft');
+	expect(await get_zoom()).toBeLessThan(1);
+	await range.fill('-100');
+	expect(await get_zoom()).toBe(0.05);
+	await page.locator('#zoom_100').click();
+	await expect(page.locator('#zoom_100')).toHaveText('100%');
+	expect(await range.inputValue()).toBe('0');
+
+	//collapsed panel is not rendered, it is updated when opened
+	const title = panel(page, 'preview').locator('h2');
+	const get_pixel = () => page.evaluate(() => [...document.getElementById('canvas_preview').getContext('2d').getImageData(3, 3, 1, 1).data]);
+	await title.click();
+	await expect(preview).toBeHidden();
+	const before = await get_pixel();
+	expect(before[3]).toBe(255);
+	await page.evaluate(() => {
+		window.AppConfig.layers.forEach((layer) => layer.visible = false);
+		window.Layers.render();
+	});
+	await page.waitForTimeout(200);
+	expect(await get_pixel()).toEqual(before);
+	await title.click();
+	await expect.poll(async () => (await get_pixel())[3]).toBe(0);
+	expect(report.errors).toEqual([]);
+});
+
 test('status bar: zoom, size, mouse position, selection', async ({ page }) => {
 	const report = await h.open_app(page);
 	const zoom = page.locator('#status_zoom');

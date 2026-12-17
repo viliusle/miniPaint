@@ -496,19 +496,73 @@ body .sp-preview{
 
 /* preview */
 .canvas_preview_wrapper{
-	position:relative;
-	width: 176px;
-	height:100px;
-	margin: 5px auto 10px auto;
+	position: relative;
+	width: 176px; /* size is set in gui-preview.js */
+	height: 100px;
+	margin: 6px auto;
+	overflow: hidden;
+	border-radius: 2px;
+}
+.canvas_preview_wrapper canvas{
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.canvas_preview_wrapper.can_move canvas{
+	cursor: grab;
+	touch-action: none;
+}
+.canvas_preview_wrapper.dragging canvas{
+	cursor: grabbing;
+}
+/* visible area: everything else is darker */
+.canvas_preview_view{
+	display: none;
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 3;
+	box-sizing: border-box;
+	border: 1px solid #fff;
+	outline: 1px solid rgba(0, 0, 0, 0.6);
+	box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.45);
+	pointer-events: none;
+}
+.can_move .canvas_preview_view{
+	display: block;
 }
 .canvas_preview_details{
-	padding: 0 5px;
+	padding: 0 6px 8px 6px;
+}
+.canvas_preview_details .zoom_row{
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	direction: ltr;
+}
+.canvas_preview_details .zoom_row + .zoom_row{
+	margin-top: 6px;
 }
 .canvas_preview_details button{
+	flex: 1 1 0;
+	min-width: 0;
+	height: 22px;
 	margin: 0;
+	padding: 0 4px;
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-.preview canvas{
-	cursor: pointer;
+#zoom_less,
+#zoom_more{
+	flex: none;
+	width: 24px;
+}
+.canvas_preview_details input[type="range"]{
+	flex: 1;
+	min-width: 0;
+	margin: 0;
 }
 
 /* color */

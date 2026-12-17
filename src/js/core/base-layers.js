@@ -280,6 +280,7 @@ class Base_layers_class {
 			else {
 				this.render_preview(layers_sorted);
 			}
+			this.Base_gui.GUI_preview.update_view();
 
 			//reset
 			this.after_render();
@@ -1247,16 +1248,26 @@ class Base_layers_class {
 	}
 
 	render_preview(layers) {
-		var w = this.Base_gui.GUI_preview.PREVIEW_SIZE.w;
-		var h = this.Base_gui.GUI_preview.PREVIEW_SIZE.h;
 		this.preview_pending = false;
+		if (!this.Base_gui.GUI_preview.is_visible()) {
+			//rendered when panel is opened
+			return;
+		}
 		this.last_preview_time = performance.now();
+		this.Base_gui.GUI_preview.update_size();
+		var w = this.ctx_preview.canvas.width;
+		var h = this.ctx_preview.canvas.height;
 
 		this.ctx_preview.save();
 		this.ctx_preview.clearRect(0, 0, w, h);
 
 		const newCanvas = this.create_new_canvas(this.ctx_preview);
 		newCanvas.getContext("2d").scale(w / config.WIDTH, h / config.HEIGHT);
+		for (const ctx of [this.ctx_preview, newCanvas.getContext("2d")]) {
+			//small images are enlarged, show their real pixels
+			ctx.imageSmoothingEnabled = w < config.WIDTH;
+			ctx.imageSmoothingQuality = "medium";
+		}
 		this.is_screen_render = true;
 		this.filter_cache_view = "preview";
 		try {
@@ -1272,7 +1283,6 @@ class Base_layers_class {
 		}
 
 		this.ctx_preview.restore();
-		this.Base_gui.GUI_preview.render_preview_active_zone();
 	}
 
 	/**

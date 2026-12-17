@@ -8,19 +8,29 @@ import Base_layers_class from './../base-layers.js';
 
 var instance = null;
 
+//zoom slider is logarithmic: 5% - 100% - 2000%, 100% is in the middle
+const SLIDER_ZOOM = 20;
+
+//size of preview: full width of panel, but high images should not push other panels down
+const MAX_HEIGHT_RATIO = 0.7;
+const MAX_HEIGHT = 170;
+
 var template = `
-	<div class="canvas_preview_wrapper">
+	<div class="canvas_preview_wrapper" id="canvas_preview_wrapper">
 		<div class="transparent-grid" id="canvas_preview_background"></div>
 		<canvas width="176" height="100" class="transparent" id="canvas_preview"></canvas>
+		<div class="canvas_preview_view" id="canvas_preview_view"></div>
 	</div>
 	<div class="canvas_preview_details">
-		<div class="details">
-			<button title="Zoom out" class="layer_add trn" id="zoom_less"">-</button>
-			<button title="Reset zoom level"  class="layer_add trn" id="zoom_100">100%</button>
-			<button title="Zoom in" class="layer_add trn" id="zoom_more">+</button>
-			<button title="Fit window" class="layer_add trn" id="zoom_fit">Fit</button>
+		<div class="zoom_row">
+			<button type="button" title="Zoom out" class="trn" id="zoom_less">-</button>
+			<input id="zoom_range" type="range" title="Zoom" value="0" min="-100" max="100" step="4" />
+			<button type="button" title="Zoom in" class="trn" id="zoom_more">+</button>
 		</div>
-		<input id="zoom_range" type="range" value="100" min="50" max="1000" step="50" />
+		<div class="zoom_row">
+			<button type="button" title="Reset zoom level" class="trn" id="zoom_100">100%</button>
+			<button type="button" title="Fit window" class="trn" id="zoom_fit">Fit</button>
+		</div>
 	</div>
 `;
 
@@ -37,10 +47,9 @@ class GUI_preview_class {
 		instance = this;
 		document.getElementById('toggle_preview').innerHTML = template;
 
-		// preview mini window size on right sidebar
+		//size of preview on screen, has same proportions as document, see update_size()
 		this.PREVIEW_SIZE = {w: 176, h: 100};
-
-		this.canvas_offset = {x: 0, y: 0};
+		this.available_width = 0; //0 if panel is collapsed or hidden
 
 		this.zoom_data = {
 			x: 0,
@@ -48,10 +57,8 @@ class GUI_preview_class {
 			move_pos: null,
 		};
 
-		this.mouse_pressed = false;
 		this.space_pressed = false;
 		this.pan_data = null; //last mouse position while panning with spacebar
-		this.canvas_preview = null;
 		if (GUI_class != undefined) {
 			this.GUI = GUI_class;
 		}
@@ -59,47 +66,40 @@ class GUI_preview_class {
 	}
 
 	render_main_preview() {
-		this.canvas_preview = document.getElementById("canvas_preview")
-			.getContext("2d");
+		this.wrapper = document.getElementById('canvas_preview_wrapper');
+		this.canvas = document.getElementById('canvas_preview');
+		this.view = document.getElementById('canvas_preview_view');
 
-		this.prepare_canvas();
+		this.GUI.render_canvas_background('canvas_preview', 8);
+		this.set_available_width(document.getElementById('toggle_preview').clientWidth);
 		config.need_render = true;
 		this.set_events();
 	}
 
 	set_events() {
 		var _this = this;
-		var is_touch = false;
 		var wheel_accumulator = 0;
 
-		document.addEventListener('mousedown', function (e) {
-			_this.mouse_pressed = true;
-		}, false);
-		document.addEventListener('mouseup', function (e) {
-			_this.mouse_pressed = false;
-		}, false);
-		document.addEventListener('touchstart', function (e) {
-			_this.mouse_pressed = true;
-		}, false);
-		document.addEventListener('touchend', function (e) {
-			_this.mouse_pressed = false;
-		}, false);
-		document.getElementById('zoom_range').addEventListener('input', function (e) {
+		//width of panel can be changed, also preview is not rendered while panel is collapsed or hidden
+		new ResizeObserver((entries) => {
+			this.set_available_width(entries[0].contentRect.width);
+		}).observe(document.getElementById('toggle_preview'));
+
+		var zoom_range = document.getElementById('zoom_range');
+		zoom_range.addEventListener('input', function (e) {
 			_this.set_center_zoom();
-			_this.zoom(this.value);
+			_this.zoom(Math.round(100 * Math.pow(SLIDER_ZOOM, this.value / 100)));
 		}, false);
-		document.getElementById('zoom_range').addEventListener('change', function (e) {
-			//IE11
-			if (this.value != config.ZOOM * 100) {
-				_this.set_center_zoom();
-				_this.zoom(this.value);
-			}
+		zoom_range.addEventListener('pointerup', function (e) {
+			//spacebar must pan canvas again
+			this.blur();
 		}, false);
 		document.getElementById('zoom_less').addEventListener('click', function (e) {
 			_this.set_center_zoom();
 			_this.zoom(-1);
 		}, false);
 		document.getElementById('zoom_100').addEventListener('click', function (e) {
+			_this.set_center_zoom();
 			_this.zoom(100);
 		}, false);
 		document.getElementById('zoom_more').addEventListener('click', function (e) {
@@ -143,39 +143,42 @@ class GUI_preview_class {
 			//resize
 			config.need_render = true;
 		}, false);
-		document.getElementById("canvas_preview").addEventListener('mousedown', function (e) {
-			if(is_touch)
-				return;
-			_this.set_zoom_position(e);
-		}, false);
-		document.getElementById("canvas_preview").addEventListener('mousemove', function (e) {
-			if(is_touch)
-				return;
-			if (_this.mouse_pressed == false)
-				return;
-			_this.set_zoom_position(e);
-		}, false);
-
-		document.getElementById("canvas_preview").addEventListener('touchstart', function (e) {
-			is_touch = true;
-
-			//calc canvas position offset
-			var bodyRect = document.body.getBoundingClientRect();
-			var canvas_el = document.getElementById("canvas_preview").getBoundingClientRect();
-			_this.canvas_offset.x = canvas_el.left - bodyRect.left;
-			_this.canvas_offset.y = canvas_el.top - bodyRect.top;
-
-			//change zoom offset
-			_this.set_zoom_position(e);
-		});
-		document.getElementById("canvas_preview").addEventListener('touchmove', function (e) {
-			//change zoom offset
-			if (_this.mouse_pressed == false)
-				return;
-			_this.set_zoom_position(e);
-		});
-
+		this.set_navigation_events();
 		this.set_pan_events();
+	}
+
+	/**
+	 * Drag visible area on preview to move it, click outside of it to move it there.
+	 */
+	set_navigation_events() {
+		var grab = null; //{x, y} from top-left corner of visible area to pointer, in document coordinates
+
+		this.canvas.addEventListener('pointerdown', (e) => {
+			if (e.button !== 0 || !e.isPrimary) {
+				return;
+			}
+			var position = this.get_document_position(e);
+			var area = this.get_visible_area();
+			grab = {x: position.x - area.x, y: position.y - area.y};
+			if (grab.x < 0 || grab.y < 0 || grab.x > area.w || grab.y > area.h) {
+				grab = {x: area.w / 2, y: area.h / 2};
+				this.move_view(position.x - grab.x, position.y - grab.y);
+			}
+			this.canvas.setPointerCapture(e.pointerId);
+			this.wrapper.classList.add('dragging');
+		});
+		this.canvas.addEventListener('pointermove', (e) => {
+			if (grab == null || !e.isPrimary) {
+				return;
+			}
+			var position = this.get_document_position(e);
+			this.move_view(position.x - grab.x, position.y - grab.y);
+		});
+		//also after pointerup and pointercancel
+		this.canvas.addEventListener('lostpointercapture', () => {
+			grab = null;
+			this.wrapper.classList.remove('dragging');
+		});
 	}
 
 	/**
@@ -284,64 +287,92 @@ class GUI_preview_class {
 			}
 			e.stopPropagation();
 			this.pan_data = null;
-			this.mouse_pressed = false;
 			main_wrapper.classList.remove('space_panning');
 		}, true);
 	}
 
-	prepare_canvas() {
-		this.canvas_preview.webkitImageSmoothingEnabled = false;
-		this.canvas_preview.msImageSmoothingEnabled = false;
-		this.canvas_preview.imageSmoothingEnabled = false;
-		this.GUI.render_canvas_background('canvas_preview', 8);
+	set_available_width(width) {
+		width = Math.floor(width);
+		if (width != this.available_width) {
+			this.available_width = width;
+			config.need_render = true;
+		}
 	}
 
-	render_preview_active_zone() {
-		if (this.canvas_preview == undefined) {
-			this.canvas_preview = document.getElementById("canvas_preview")
-				.getContext("2d");
+	/**
+	 * @returns {boolean} false if panel is collapsed or hidden
+	 */
+	is_visible() {
+		return this.available_width > 0;
+	}
+
+	/**
+	 * fits preview to panel and document, called before preview is rendered
+	 */
+	update_size() {
+		var max_w = Math.max(50, this.available_width - 12);
+		var max_h = Math.min(MAX_HEIGHT, max_w * MAX_HEIGHT_RATIO);
+		var scale = Math.min(max_w / config.WIDTH, max_h / config.HEIGHT);
+		var w = Math.max(1, Math.round(config.WIDTH * scale));
+		var h = Math.max(1, Math.round(config.HEIGHT * scale));
+		if (w != this.PREVIEW_SIZE.w || h != this.PREVIEW_SIZE.h || this.wrapper.style.width == '') {
+			this.PREVIEW_SIZE = {w: w, h: h};
+			this.wrapper.style.width = w + 'px';
+			this.wrapper.style.height = h + 'px';
 		}
 
-		//active zone
-		var visible_w = config.visible_width / config.ZOOM;
-		var visible_h = config.visible_height / config.ZOOM;
+		//sharp on high density screens
+		var ratio = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+		var canvas_w = Math.round(w * ratio);
+		var canvas_h = Math.round(h * ratio);
+		if (this.canvas.width != canvas_w || this.canvas.height != canvas_h) {
+			this.canvas.width = canvas_w;
+			this.canvas.height = canvas_h;
+		}
+	}
 
-		var mini_rect_w = this.PREVIEW_SIZE.w * visible_w / config.WIDTH;
-		var mini_rect_h = this.PREVIEW_SIZE.h * visible_h / config.HEIGHT;
+	/**
+	 * @returns {object} keys: x, y, w, h - visible part of document, in document coordinates
+	 */
+	get_visible_area() {
+		var start = this.zoom_data.move_pos || this.Base_layers.get_world_coords(0, 0);
+		return {
+			x: start.x,
+			y: start.y,
+			w: config.visible_width / config.ZOOM,
+			h: config.visible_height / config.ZOOM,
+		};
+	}
 
-		var start_pos = this.Base_layers.get_world_coords(0, 0);
-		var mini_rect_x = start_pos.x / config.WIDTH * this.PREVIEW_SIZE.w;
-		var mini_rect_y = start_pos.y / config.HEIGHT * this.PREVIEW_SIZE.h;
-
-		//validate
-		mini_rect_x = Math.max(0, mini_rect_x);
-		mini_rect_y = Math.max(0, mini_rect_y);
-		mini_rect_w = Math.min(this.PREVIEW_SIZE.w - 1, mini_rect_w);
-		mini_rect_h = Math.min(this.PREVIEW_SIZE.h - 1, mini_rect_h);
-		if (mini_rect_x + mini_rect_w > this.PREVIEW_SIZE.w)
-			mini_rect_x = this.PREVIEW_SIZE.w - mini_rect_w;
-		if (mini_rect_y + mini_rect_h > this.PREVIEW_SIZE.h)
-			mini_rect_y = this.PREVIEW_SIZE.h - mini_rect_h;
-
-		if (mini_rect_x == 0 && mini_rect_y == 0 && mini_rect_w == this.PREVIEW_SIZE.w - 1
-			&& mini_rect_h == this.PREVIEW_SIZE.h - 1) {
-			//everything is visible
+	/**
+	 * shows visible area on preview, called on each render. It is an element above preview, so layers are not rendered for it.
+	 */
+	update_view() {
+		if (!this.is_visible()) {
+			return;
+		}
+		var area = this.get_visible_area();
+		//canvas is rounded to whole pixels
+		var pixel = 1 / config.ZOOM;
+		var is_all_visible = area.w > config.WIDTH - pixel && area.h > config.HEIGHT - pixel;
+		this.wrapper.classList.toggle('can_move', !is_all_visible);
+		if (is_all_visible) {
 			return;
 		}
 
-		//draw selected area in preview canvas
-		this.canvas_preview.lineWidth = 1;
-		this.canvas_preview.beginPath();
-		this.canvas_preview.rect(
-			Math.round(mini_rect_x) + 0.5,
-			Math.round(mini_rect_y) + 0.5,
-			mini_rect_w,
-			mini_rect_h
-			);
-		this.canvas_preview.fillStyle = "rgba(0, 255, 0, 0.3)";
-		this.canvas_preview.strokeStyle = "#00ff00";
-		this.canvas_preview.fill();
-		this.canvas_preview.stroke();
+		//on big zoom area still must be noticeable
+		var MIN_SIZE = 6;
+		var get_range = (start, size, document_size, preview_size) => {
+			var scale = preview_size / document_size;
+			var length = Math.min(preview_size, Math.max(MIN_SIZE, size * scale));
+			var position = (start + size / 2) * scale - length / 2;
+			return [Math.max(0, Math.min(preview_size - length, position)), length];
+		};
+		var [x, w] = get_range(area.x, area.w, config.WIDTH, this.PREVIEW_SIZE.w);
+		var [y, h] = get_range(area.y, area.h, config.HEIGHT, this.PREVIEW_SIZE.h);
+		this.view.style.transform = 'translate(' + x.toFixed(2) + 'px, ' + y.toFixed(2) + 'px)';
+		this.view.style.width = w.toFixed(2) + 'px';
+		this.view.style.height = h.toFixed(2) + 'px';
 	}
 
 	async zoom(recalc) {
@@ -405,8 +436,11 @@ class GUI_preview_class {
 			config.ZOOM = Math.min(config.ZOOM, 500);
 		}
 
-		document.getElementById("zoom_100").innerHTML = Math.round(config.ZOOM * 100) + '%';
-		document.getElementById("zoom_range").value = (config.ZOOM * 100);
+		var zoom_text = Math.round(config.ZOOM * 100) + '%';
+		var zoom_range = document.getElementById('zoom_range');
+		document.getElementById('zoom_100').textContent = zoom_text;
+		zoom_range.value = 100 * Math.log(config.ZOOM) / Math.log(SLIDER_ZOOM);
+		zoom_range.setAttribute('aria-valuetext', zoom_text);
 
 		config.need_render = true;
 		this.GUI.prepare_canvas();
@@ -432,7 +466,9 @@ class GUI_preview_class {
 			return false;
 		}
 
-		this.zoom(Math.min(best_width, best_height) * 100);
+		//zoom() rounds to whole percents, rounding up would hide edge of document. Also zoom(1) is zoom-in.
+		var percent = best_zoom * 100;
+		this.zoom(percent >= 2 ? Math.floor(percent) : percent);
 	}
 
 	set_center_zoom() {
@@ -440,33 +476,30 @@ class GUI_preview_class {
 		this.zoom_data.y = config.visible_height / 2;
 	}
 
-	set_zoom_position(event) {
-		var mouse_x = event.offsetX;
-		var mouse_y = event.offsetY;
-		if (event.changedTouches) {
-			//touch events
-			event = event.changedTouches[0];
+	/**
+	 * @param {PointerEvent} event
+	 * @returns {object} position on preview, in document coordinates
+	 */
+	get_document_position(event) {
+		var rect = this.canvas.getBoundingClientRect();
+		return {
+			x: (event.clientX - rect.left) / rect.width * config.WIDTH,
+			y: (event.clientY - rect.top) / rect.height * config.HEIGHT,
+		};
+	}
 
-			mouse_x = event.pageX - this.canvas_offset.x;
-			mouse_y = event.pageY - this.canvas_offset.y;
-		}
-
-		var visible_w = config.visible_width / config.ZOOM;
-		var visible_h = config.visible_height / config.ZOOM;
-		var mini_w = this.PREVIEW_SIZE.w * visible_w / config.WIDTH;
-		var mini_h = this.PREVIEW_SIZE.h * visible_h / config.HEIGHT;
-
-		var change_x = (mouse_x - mini_w / 2) / this.PREVIEW_SIZE.w * config.WIDTH;
-		var change_y = (mouse_y - mini_h / 2) / this.PREVIEW_SIZE.h * config.HEIGHT;
-
-		var zoom_data = this.zoom_data;
-		zoom_data.move_pos = {};
-		zoom_data.move_pos.x = change_x;
-		zoom_data.move_pos.y = change_y;
-
+	/**
+	 * moves visible area, it stays inside of document
+	 */
+	move_view(x, y) {
+		var area = this.get_visible_area();
+		this.zoom_data.move_pos = {
+			x: Math.max(0, Math.min(config.WIDTH - area.w, x)),
+			y: Math.max(0, Math.min(config.HEIGHT - area.h, y)),
+		};
 		config.need_render = true;
 	}
-	
+
 	/**
 	 * moves visible area to new position.
 	 * 
