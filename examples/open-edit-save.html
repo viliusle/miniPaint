@@ -20,7 +20,7 @@
 		Click on image to edit it, then press Ctrl+S in editor (or File &gt; Save): edited image comes back to this page.
 	</p>
 	<p>
-		<img id="image" alt="Image to edit" src="../images/logo.png" />
+		<img id="image" alt="Image to edit" src="../images/logo.avif" />
 	</p>
 	<p>
 		<button type="button" id="save">Save image</button>
@@ -74,7 +74,7 @@ window.addEventListener('load', function () {
 
 	//replaces document. Also can be: address, File or Blob (image, JSON, PSD), canvas.
 	on_click('image', async function () {
-		await editor.open(image, { name: 'logo.png' });
+		await editor.open(image, { name: 'logo.avif' });
 		//Ctrl+S goes to editor, not to this page
 		document.getElementById('editor').contentWindow.focus();
 		show_status('Opened');
@@ -98,7 +98,7 @@ window.addEventListener('load', function () {
 		show_status('Layers: ' + saved_layers.size + ' bytes');
 	});
 	on_click('open_layers', async function () {
-		await editor.open(saved_layers, { name: 'logo.png' });
+		await editor.open(saved_layers, { name: 'logo.avif' });
 		show_status('Opened with layers');
 	});
 });
