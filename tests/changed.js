@@ -60,6 +60,7 @@ const LIB_SPECS = {
 	'core/components/swatches': ['colors'],
 	'core/components/color-': ['colors'],
 	'core/gui/gui-history': ['history'],
+	'core/gui/gui-layers': ['layers-panel', 'group', 'lock', 'mask', 'layer-masks-select', 'selected-layers', 'style', 'adjustment', 'layout'],
 	'core/gui/gui-panels': ['layout'],
 	'core/gui/gui-status-bar': ['layout'],
 	'core/gui/gui-menu': ['layout', 'menu has targets'],

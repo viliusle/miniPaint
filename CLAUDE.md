@@ -19,6 +19,7 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **Effects** (`modules/effects/abstract/`): method named as file returns `this.start()`; never read the whole layer, use `apply_filter_to_layer()` / `apply_pixel_effect_to_layer()` / `apply_effect_to_layer()` with `margin`/`place`. Add to `EFFECTS` in `tests/smoke/effect-area.spec.js`.
 - **Several selected layers:** `get_selected_top_layers()` (Ctrl/Shift+click in panel); actions on "the layer" should handle all of them.
 - **Groups:** never sort by `order`; use `get_sorted_layers()`, `get_siblings()`, `Move_layer_action`. Group geometry is `null`. Use `get_composition()`, `is_layer_visible()`.
+- **Layers panel** (`core/gui/gui-layers.js`): collapsed state (`params.collapsed` of group, `layer.effects_collapsed`) is not undoable, but saved in JSON. Thumbnails are cached by `layer.link`. Icons are css masks, so they have color of text.
 - **Styles:** wrap in `app.Layers.without_styles()` when rendered output becomes the layer's own pixels.
 - **Brushes** extend `Base_brush_class` (`stroke_start/move/end`); no own mouse/touch listeners; don't mix `config.mouse` with stroke points.
 - **Keep CPU and GPU versions in sync:** `adjustments(-gl)`, `distance-field`, `transform-mesh` / `transform-gl`.

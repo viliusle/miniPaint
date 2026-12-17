@@ -575,195 +575,365 @@ body .sp-preview{
 }
 
 /* layers */
-.layers_list{
-	margin-top: 10px;
-}
-.layers_arrow{
-	display:inline-block;
-	float:right;
-	margin-left:5px;
-	padding:1px 8px;
-	border:1px solid #444;
-	border-color: var(--border-color);
-	text-decoration:none;
-	color:var(--text-color);
-	font-size:12px;
-}
-.layer_add{
-	display:inline-block;
-	padding:1px 8px;
-	margin-right: 10px;
-	background-color: #419147;
-	background-color: var(--background-color-active);
-	border:1px solid #444;
-	border-color: var(--border-color);
-	color: var(--text-color-active);
-	cursor:pointer;
-	text-decoration:none;
-}
-.layers_list .item{
-	margin-bottom:2px;
-}
-.layers_list .layer_name{
-	display:block;
-	padding:1px 5px 3px 5px;
-	height:19px;
-	width: calc(100% - 44px);
-	text-align: left;
-	overflow:hidden;
-	background-color:#989898;
-	background-color: var(--area-background-color);
-	border:1px solid #393939;
-	border-color: var(--border-color);
-	border-radius:3px;
-	cursor:pointer;
-	overflow:hidden;
-	font-size: 12px;
-	color:var(--text-color);
-	white-space: nowrap;
-}
-.layers_list .item.shorter .layer_name{
-	width: calc(100% - 63px);
-}
-.layers_list .item.active .layer_name{
-	background-color: var(--background-color-active);
-	color: var(--text-color-active);
-}
-.layers_list .item.selected .layer_name{
-	box-shadow: inset 0 0 0 2px var(--background-color-active);
-}
-.layers_list .arrow_down{
-	position: relative;
-	float:left;
-	margin-right: 5px;
-	width:10px;
-	height:19px;
-	opacity: 0.4;
-}
-.layers_list .arrow_down:after{
-	position: absolute;
-	content: '';
-	left:0;
-	top:0;
-	bottom:0;
-	right:0;
-	filter: var(--menu-icons-filter);
-	background: url('images/icons/arrow-down.svg') no-repeat center center;
-	background-size: 12px auto;
-}
-.layers_list .visibility{
-	position: relative;
-	float:left;
-	cursor:pointer;
-	padding:0px 3px 0px 3px;
-	margin-right: 5px;
-	width:20px;
-	height:19px;
-	opacity:0.1;
-	border: none;
-	background: transparent;
-	box-shadow: none;
-}
-.layers_list .visibility:after{
-	position: absolute;
-	content: '';
-	left:0;
-	top:0;
-	bottom:0;
-	right:0;
-	filter: var(--menu-icons-filter);
-	background: url('images/icons/view.svg') no-repeat center center;
-	background-size: 18px auto;
-}
-.layers_list .visible{ opacity:0.4; }
-.layers_list .delete{
-	float:right;
-	cursor:pointer;
-	padding:0px 3px 0px 3px;
-	width:12px;
-	height:19px;
-	margin-left: 5px;
-	background: transparent url(images/icons/delete.svg) no-repeat center center;
-	background-size: 10px 10px;
-	border: none;
-	box-shadow: none;
-}
-/* lock: over right end of name, shown on hover or if locked. Icon has color of name text. */
-.layers_list .item{
-	position: relative;
-}
-.layers_list .lock{
-	position: absolute;
+.layers_head{
+	position: sticky;
 	top: 0;
-	right: 19px;
-	width: 24px;
-	height: 19px;
-	padding: 0;
-	cursor: pointer;
-	border: none;
-	background: transparent;
-	box-shadow: none;
-	opacity: 0;
-	z-index: 1;
+	z-index: 2;
+	margin: -7.5px -5px 0 -5px;
+	padding: 7.5px 5px 5px 5px;
+	background-color: var(--block-background-color);
+	border-bottom: 1px solid var(--border-color);
 }
-.layers_list .lock:after{
-	position: absolute;
+.layers_toolbar{
+	display: flex;
+	align-items: center;
+	gap: 1px;
+}
+.layers_toolbar .separator{
+	flex: none;
+	width: 1px;
+	height: 14px;
+	margin: 0 2px;
+	background-color: var(--border-color);
+}
+.layers_toolbar button{
+	flex: 1 1 0;
+	min-width: 0;
+	max-width: 34px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+}
+.layers_toolbar button:hover{
+	background-color: var(--background-color-hover);
+}
+/* icons have color of text */
+.layers_toolbar button:before,
+.layers_list .visibility:before,
+.layers_list .toggle_arrow:before,
+.layers_list .layer_effects:after,
+.layers_list .layer_clip:before,
+.layers_list .layer_thumbnail.icon:before,
+.layers_list .delete:before,
+.layers_list .lock:before{
 	content: '';
-	left: 6px;
-	top: 4px;
+	display: block;
+	width: 16px;
+	height: 16px;
+	margin: 0 auto;
+	background-color: currentColor;
+	-webkit-mask: var(--icon) no-repeat center / contain;
+	mask: var(--icon) no-repeat center / contain;
+}
+.layers_toolbar .layer_add{ --icon: url(images/icons/layer-new.svg); }
+.layers_toolbar .layer_group_add{ --icon: url(images/icons/folder-new.svg); }
+.layers_toolbar .layer_duplicate{ --icon: url(images/icons/layer-duplicate.svg); }
+.layers_toolbar .layer_mask_add{ --icon: url(images/icons/layer-mask.svg); }
+.layers_toolbar .layer_raster{ --icon: url(images/icons/layer-raster.svg); }
+.layers_toolbar .layer_up{ --icon: url(images/icons/layer-up.svg); }
+.layers_toolbar .layer_down{ --icon: url(images/icons/layer-down.svg); }
+.layers_toolbar .layer_delete{ --icon: url(images/icons/trash.svg); }
+.layers_toolbar .layer_delete:hover{
+	color: var(--text-color-red);
+}
+
+.layers_list{
+	margin: 4px -3px 0 -3px;
+}
+.layers_list button{
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+}
+.layers_list button:focus-visible{
+	outline: 2px solid var(--input-border-color-active);
+	outline-offset: -2px;
+}
+.layers_list .item{
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 28px;
+	margin-bottom: 1px;
+	padding-right: 3px;
+	border-radius: 4px;
+	cursor: pointer;
+	--indent: calc(var(--level) * 12px);
+}
+.layers_list .item:hover{
+	background-color: var(--area-background-color);
+}
+.layers_list .item.active{
+	background-color: var(--background-color-active);
+	color: var(--text-color-active);
+}
+/* other selected layers: weaker color of active one */
+.layers_list .item.selected:before{
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background-color: var(--background-color-active);
+	opacity: 0.35;
+	pointer-events: none;
+}
+.layers_list .item > *{
+	position: relative;
+	flex: none;
+}
+/* always in first column, also in groups */
+.layers_list .visibility{
+	width: 22px;
+	height: 100%;
+	margin-right: var(--indent);
+	opacity: 0.35;
+	--icon: url(images/icons/view-off.svg);
+}
+.layers_list .visibility.visible{
+	opacity: 0.8;
+	--icon: url(images/icons/view.svg);
+}
+.layers_list .visibility:hover{
+	opacity: 1;
+}
+.layers_list .hidden_layer > :not(.visibility),
+.layers_list .hidden_by_group > *{
+	opacity: 0.5;
+}
+.layers_list .toggle_arrow{
+	width: 14px;
+	height: 100%;
+	margin: 0 -3px;
+	--icon: url(images/icons/chevron.svg);
+}
+.layers_list .toggle_arrow:before,
+.layers_list .layer_effects:after{
+	width: 10px;
+	height: 10px;
+}
+.layers_list [aria-expanded="false"].toggle_arrow:before,
+.layers_list [aria-expanded="false"].layer_effects:after{
+	transform: rotate(-90deg);
+}
+.layers_list .layer_clip{
+	width: 11px;
+	--icon: url(images/icons/layer-clip.svg);
+}
+.layers_list .layer_clip:before{
 	width: 11px;
 	height: 11px;
-	background-color: var(--text-color);
-	-webkit-mask: url('images/icons/lock.svg') no-repeat center / contain;
-	mask: url('images/icons/lock.svg') no-repeat center / contain;
 }
-.layers_list .item.active .lock:after{
-	background-color: var(--text-color-active);
+.layers_list .layer_thumbnail,
+.layers_list .layer_mask{
+	width: 22px;
+	height: 22px;
+	border-radius: 2px;
 }
-/* left of mask thumbnail (17px + 4px margin) and adjustment button (19px + 4px), they float right of name */
-.layers_list .item.has_mask .lock{
-	right: 41px;
+.layers_list canvas.layer_thumbnail:not(.shape){
+	/* transparent pixels */
+	background: repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
-.layers_list .item.adjustment .lock{
-	right: 41px;
+.layers_list .layer_thumbnail.shape{
+	filter: var(--menu-icons-filter);
 }
-.layers_list .item.adjustment.has_mask .lock{
-	right: 64px;
+.layers_list .layer_thumbnail.icon{
+	display: flex;
+	align-items: center;
 }
-.layers_list .item:hover .lock,
-.layers_list .lock:focus-visible{
-	opacity: 0.35;
+.layers_list .layer_thumbnail.folder{
+	width: 18px;
+	--icon: url(images/icons/folder.svg);
 }
-.layers_list .lock.locked,
-.layers_list .item:hover .lock.locked{
-	opacity: 0.85;
+.layers_list .layer_adjustment{
+	--icon: url(images/icons/adjustment.svg);
 }
-.layers_list .item.locked .layer_name,
-.layers_list .item:hover .layer_name{
-	padding-right: 24px;
+.layers_list .layer_adjustment:hover{
+	background-color: rgba(127, 127, 127, 0.4);
 }
-.layers_list .item.locked_by_group .lock{
+.layers_list .layer_mask{
+	margin: 0 2px;
+	background-color: #000;
+	box-shadow: 0 0 0 1px rgba(127, 127, 127, 0.6);
+}
+.layers_list .layer_mask.editing{
+	outline: 2px solid var(--background-color-active);
+	outline-offset: 1px;
+}
+.layers_list .active .layer_mask.editing{
+	outline-color: var(--text-color-active);
+}
+.layers_list .layer_mask.disabled{
 	opacity: 0.4;
+	outline: 2px dashed #c00;
 }
-/* filters */
+.layers_list .item .layer_name{
+	flex: 1 1 0;
+	height: 100%;
+	overflow: hidden;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+}
+.layers_list .is_group .layer_name{
+	font-weight: bold;
+}
+.layers_list .item .layer_rename{
+	flex: 1 1 0;
+	min-width: 0;
+	height: 22px;
+	padding: 0 3px;
+	font-size: 12px;
+	z-index: 2;
+}
+/* delete and lock: over right end of name, shown on hover. Lock is always visible on locked layer. */
+.layers_list .item .layer_actions{
+	position: absolute;
+	top: 0;
+	right: 3px;
+	display: flex;
+	height: 100%;
+}
+.layers_list .has_effects .layer_actions{
+	right: 31px;
+}
+.layers_list .layer_actions button{
+	width: 18px;
+	opacity: 0;
+}
+.layers_list .layer_actions button:before{
+	width: 12px;
+	height: 12px;
+}
+.layers_list .lock{
+	--icon: url(images/icons/lock.svg);
+}
+.layers_list .delete{
+	--icon: url(images/icons/trash.svg);
+}
+.layers_list .item:hover .layer_actions button,
+.layers_list .layer_actions button:focus-visible,
+.layers_list .locked_by_group .lock{
+	opacity: 0.5;
+}
+.layers_list .layer_actions .lock.locked,
+.layers_list .item .layer_actions button:hover{
+	opacity: 1;
+}
+.layers_list .item:hover .layer_name,
+.layers_list .item:focus-within .layer_name{
+	margin-inline-end: 36px;
+}
+.layers_list .locked .layer_name,
+.layers_list .locked_by_group .layer_name{
+	margin-inline-end: 18px;
+}
+/* styles and filters */
+.layers_list .layer_effects{
+	display: flex;
+	align-items: center;
+	width: 26px;
+	height: 100%;
+	opacity: 0.8;
+	--icon: url(images/icons/chevron.svg);
+}
+.layers_list .layer_effects:before{
+	content: 'fx';
+	font-size: 12px;
+	font-style: italic;
+}
+.layers_list .layer_effects:hover{
+	opacity: 1;
+}
 .layers_list .filters{
-	margin-bottom: 5px;
+	margin-bottom: 4px;
+	margin-inline-start: calc(var(--level) * 12px + 37px);
+	border-inline-start: 1px solid var(--border-color);
 }
 .layers_list .filter{
-	margin-bottom: 2px;
-	margin-left: 30px;
-	opacity: 0.7;
+	display: flex;
+	align-items: center;
+	height: 20px;
+	padding-right: 3px;
+	border-radius: 0 4px 4px 0;
+	color: var(--text-color-muted);
 }
-.layers_list .filter .layer_name{
-	position: relative;
+.layers_list .filter:hover{
+	background-color: var(--area-background-color);
+	color: var(--text-color);
 }
-.layers_list .filter .layer_name:after{
-	position:absolute;
-	content:"fx";
-	right: -4px;
-	top:1px;
-	bottom:0;
-	width: 20px;
+.layers_list .effect_name{
+	flex: 1 1 0;
+	height: 100%;
+	padding: 0 8px !important;
+	overflow: hidden;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+}
+.layers_list .filter .delete{
+	flex: none;
+	width: 18px;
+	height: 100%;
+	opacity: 0;
+}
+.layers_list .filter .delete:before{
+	width: 12px;
+	height: 12px;
+}
+.layers_list .filter:hover .delete,
+.layers_list .filter .delete:focus-visible{
+	opacity: 0.8;
+}
+.layers_list .delete:hover{
+	color: var(--text-color-red);
+}
+.layers_list .active .delete:hover{
+	color: inherit;
+}
+@media (hover: none){
+	/* touch: invisible button must not delete layer, there is a button above the list */
+	.layers_list .item .delete{
+		display: none;
+	}
+	.layers_list .item.active .lock{
+		opacity: 0.5;
+	}
+	.layers_list .filter .delete{
+		opacity: 0.8;
+	}
+}
+/* drag and drop */
+.layers_list.dragging *{
+	cursor: grabbing;
+}
+.layers_list .drop_above:after,
+.layers_list .drop_below:after{
+	content: '';
+	position: absolute;
+	left: calc(22px + var(--indent));
+	right: 0;
+	top: -2px;
+	height: 2px;
+	z-index: 1;
+	background-color: var(--input-border-color-active);
+	pointer-events: none;
+}
+.layers_list .drop_below:after{
+	top: auto;
+	bottom: -2px;
+}
+.layers_list .item.drop_inside{
+	outline: 2px solid var(--input-border-color-active);
+	outline-offset: -2px;
 }
 .sidebar_right .label,
 .floating_panels .label{
@@ -771,7 +941,8 @@ body .sp-preview{
 }
 .info .toggle.toggled{
 	margin-bottom: -3px;
-}.layer_blending{
+}
+.layer_blending{
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -785,10 +956,11 @@ body .sp-preview{
 	min-width: 0;
 }
 .layer_blending .layer_composition{
-	flex: 1 0 78px;
+	flex: 1 0 66px;
 }
 .layer_blending label{
 	min-width: 0;
+	font-size: 11px;
 	margin: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -799,11 +971,13 @@ body .sp-preview{
 }
 .layer_blending select{
 	width: 100%;
+	padding: 2px 0;
+	font-size: 12px;
 	height: 23px;
 }
 .layer_blending input[type="number"]{
-	width: 52px;
-	padding-left: 5px;
+	width: 50px;
+	padding-left: 4px;
 	padding-top: 3px;
 	padding-bottom: 3px;
 }
@@ -1205,49 +1379,6 @@ canvas{
 		margin-left: 0;
 		margin-top: 1rem;
 	}
-}/* layer mask thumbnail */
-.layers_list .layer_mask{
-	float:right;
-	cursor:pointer;
-	width:17px;
-	height:17px;
-	margin-left: 4px;
-	border:1px solid #393939;
-	border-color: var(--border-color);
-	border-radius:2px;
-	background-color: #000;
-}
-.layers_list .item.has_mask .layer_name{
-	width: calc(100% - 66px);
-}
-.layers_list .item.shorter.has_mask .layer_name{
-	width: calc(100% - 85px);
-}
-/* adjustment layer */
-.layers_list .layer_adjustment{
-	float:right;
-	cursor:pointer;
-	width:19px;
-	height:19px;
-	min-width: 0;
-	margin-left: 4px;
-	padding: 0;
-	border: none;
-	background: none;
-	color: var(--text-color);
-	font-size: 15px;
-	line-height: 19px;
-	text-align: center;
-}
-.layers_list .item.adjustment .layer_name{
-	width: calc(100% - 66px);
-}
-.layers_list .item.adjustment.has_mask .layer_name,
-.layers_list .item.adjustment.shorter .layer_name{
-	width: calc(100% - 90px);
-}
-.layers_list .item.adjustment.has_mask.shorter .layer_name{
-	width: calc(100% - 109px);
 }
 #popups .adjustment_histogram,
 #popups .adjustment_curve{
@@ -1275,69 +1406,6 @@ body.picking_color #canvas_minipaint{
 #popups .adjustment_info{
 	text-align: center;
 	min-height: 1.5em;
-}
-.layers_list .item.active.mask_edit .layer_name{
-	background-color:#989898;
-	background-color: var(--area-background-color);
-	color:var(--text-color);
-}
-.layers_list .layer_mask.editing{
-	outline: 2px solid #419147;
-	outline-color: var(--background-color-active);
-	outline-offset: 0;
-}
-.layers_list .layer_mask.disabled{
-	opacity: 0.35;
-	outline: 2px dashed #c00;
-}
-/* layer groups */
-#layers_base > button{
-	padding-left: 5px;
-	padding-right: 5px;
-}
-.layers_list .layer_group{
-	float:left;
-	cursor:pointer;
-	width:16px;
-	height:19px;
-	min-width: 0;
-	margin-right: 3px;
-	padding: 0;
-	border: none;
-	background: none;
-	box-shadow: none;
-	color: var(--text-color);
-	font-size: 13px;
-	line-height: 19px;
-}
-.layers_list .item.is_group .layer_name{
-	width: calc(100% - 63px);
-	font-weight: bold;
-}
-.layers_list .item.is_group.shorter .layer_name{
-	width: calc(100% - 82px);
-}
-.layers_list .item.is_group.has_mask .layer_name{
-	width: calc(100% - 84px);
-}
-.layers_list .item.is_group.shorter.has_mask .layer_name{
-	width: calc(100% - 103px);
-}
-.layers_list .item.hidden_by_group{
-	opacity: 0.5;
-}
-.layers_list.dragging,
-.layers_list.dragging .layer_name{
-	cursor: grabbing;
-}
-.layers_list .item.drop_above{
-	box-shadow: 0 -2px 0 0 var(--background-color-active);
-}
-.layers_list .item.drop_below{
-	box-shadow: 0 2px 0 0 var(--background-color-active);
-}
-.layers_list .item.drop_inside{
-	outline: 2px solid var(--background-color-active);
 }
 
 /* files are dragged over the window */

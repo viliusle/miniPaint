@@ -49,6 +49,7 @@ var instance = null;
  * - status (string)
  * - filters (array)
  * - render_function (function)
+ * - effects_collapsed (bool) - styles and filters are hidden in layers panel
  * - styles (object) - drop shadow, stroke, glow, bevel, overlays..., immutable, see libs/layer-styles.js
  * - _transform_preview (object) - {canvas, x, y, width, height} shown on screen instead of layer (mask of adjustment layer)
  *   while it is transformed, see tools/transform.js
@@ -291,8 +292,8 @@ class Base_layers_class {
 			this.Base_gui.GUI_status_bar.update();
 			this.View_ruler.render_ruler();
 			if (this.Base_gui.GUI_layers) {
-				//layer masks can change without layers list update
-				this.Base_gui.GUI_layers.render_mask_thumbnails();
+				//pixels and masks can change without layers list update
+				this.Base_gui.GUI_layers.update_thumbnails();
 			}
 
 			if (this.render_success === false) {

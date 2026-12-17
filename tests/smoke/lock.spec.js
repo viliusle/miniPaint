@@ -90,8 +90,8 @@ test('locked layer is not changed by tools and commands', async ({ page }) => {
 	expect(await page.evaluate(() => window.__top().visible)).toBe(false);
 	await page.evaluate(() => window.State.undo_action());
 	await page.locator('#layers .item.active #layer_name').dblclick();
-	await page.locator('#pop_data_name').fill('Renamed');
-	await page.locator('#popups [data-id="popup_ok"]').click();
+	await page.locator('#layers .layer_rename').fill('Renamed');
+	await page.keyboard.press('Enter');
 	await h.wait_idle(page);
 	expect(await page.evaluate(() => window.AppConfig.layer.name)).toBe('Renamed');
 	expect(report.errors).toEqual([]);

@@ -26,18 +26,26 @@ class Layer_rename_class {
 				document.querySelector('#pop_data_name').select();
 			},
 			on_finish: function (params) {
-				app.State.do_action(
-					new app.Actions.Bundle_action('rename_layer', 'Rename Layer', [
-						new app.Actions.Refresh_layers_gui_action('undo'),
-						new app.Actions.Update_layer_action(id || config.layer.id, {
-							name: _this.validate_name(params.name)
-						}),
-						new app.Actions.Refresh_layers_gui_action('do')
-					])
-				);
+				_this.set_name(id || config.layer.id, params.name);
 			},
 		};
 		this.POP.show(settings);
+	}
+
+	/**
+	 * @param {int} id layer id
+	 * @param {string} name
+	 */
+	set_name(id, name) {
+		return app.State.do_action(
+			new app.Actions.Bundle_action('rename_layer', 'Rename Layer', [
+				new app.Actions.Refresh_layers_gui_action('undo'),
+				new app.Actions.Update_layer_action(id, {
+					name: this.validate_name(name)
+				}),
+				new app.Actions.Refresh_layers_gui_action('do')
+			])
+		);
 	}
 
 	validate_name(text) {

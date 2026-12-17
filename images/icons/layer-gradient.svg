@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+	<defs>
+		<linearGradient id="gradient"><stop offset="0"/><stop offset="1" stop-opacity="0"/></linearGradient>
+	</defs>
+	<rect x="3" y="4" width="18" height="16" rx="2" fill="url(#gradient)" stroke="#000" stroke-width="2"/>
+</svg>

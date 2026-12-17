@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
-import { PASS_THROUGH } from './../../libs/layer-groups.js';
+import { PASS_THROUGH, get_ancestors } from './../../libs/layer-groups.js';
 import { NO_POSITION } from './mask.js';
 
 var instance = null;
@@ -149,19 +149,25 @@ class Layer_group_class {
 	 * shows or hides layers of group in layers panel. Not undoable, like in other editors.
 	 *
 	 * @param {int} group_id
+	 * @param {boolean} all same for all groups
 	 */
-	async toggle_collapsed(group_id) {
+	async toggle_collapsed(group_id, all = false) {
 		var group = this.Base_layers.get_layer(group_id);
 		if (!this.Base_layers.is_group(group)) {
 			return;
 		}
-		if (this.Base_layers.get_group_layers(group).includes(config.layer)) {
-			//active layer must be visible in the list
-			await app.State.do_action(new app.Actions.Select_layer_action(group.id));
-			group.params.collapsed = true;
+		var groups = all ? config.layers.filter((layer) => this.Base_layers.is_group(layer)) : [group];
+		//group of active layer is always open, see GUI_layers_class.is_collapsed()
+		var collapsed = !group.params.collapsed || this.Base_layers.get_group_layers(group).includes(config.layer);
+		if (collapsed) {
+			//active layer must be visible in the list: top one of its groups becomes active
+			var parent = get_ancestors(config.layers, config.layer).filter((layer) => groups.includes(layer)).pop();
+			if (parent != null) {
+				await app.State.do_action(new app.Actions.Select_layer_action(parent.id));
+			}
 		}
-		else {
-			group.params.collapsed = !group.params.collapsed;
+		for (var item of groups) {
+			item.params.collapsed = collapsed;
 		}
 		this.Base_layers.refresh_gui();
 	}

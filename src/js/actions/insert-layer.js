@@ -86,6 +86,7 @@ export class Insert_layer_action extends Base_action {
 			color: config.COLOR,
 			filters: [],
 			styles: null,
+			effects_collapsed: false,
 			render_function: null,
 			mask: null,
 			mask_enabled: true,
