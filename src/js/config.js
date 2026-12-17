@@ -523,7 +523,9 @@ config.TOOLS = [
 	},
 	{
 		name: 'text',
+		on_activate: 'on_activate',
 		on_update: 'on_params_update',
+		on_leave: 'on_leave',
 		attributes: {
 			font: {
 				value: 'Arial',
@@ -549,7 +551,7 @@ config.TOOLS = [
 				value: false,
 				icon: `strikethrough.svg`
 			},
-			fill: '#008800',
+			fill: '#000000',
 			stroke: '#000000',
 			stroke_size: {
 				value: 0,

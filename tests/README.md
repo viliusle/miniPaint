@@ -57,6 +57,8 @@ Spec files:
   preview equals result, layer mask and style, pending changes are applied by other tools, layers, menu items and shortcuts,
   groups and layers selected with Ctrl + click, selected pixels (selection follows), vector layers kept editable or converted
   after question (shape, text, line, brush), mask of adjustment layer, number fields, snapping.
+- **text.spec.js** - text tool: style of next, selected and all letters, IME, emoji, click on rotated text, undo while typing, layers
+  without text, default size.
 - **group.spec.js** - layer groups: rendering against plain canvas reference (pass through, opacity, composition, clipping,
   adjustment layers, filters, nested), render cache, group / ungroup / move / duplicate / delete / merge, drag and drop in
   layers panel, JSON, and menu commands run with a group as active layer.
