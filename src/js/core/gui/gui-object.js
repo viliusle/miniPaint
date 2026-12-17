@@ -40,6 +40,7 @@ const TEXT_STYLES = {
 
 //parameters of whole text layer
 const TEXT_LAYOUT = [
+	{ key: 'text_direction', title: 'Direction', titles: { ltr: 'Left to Right', rtl: 'Right to Left' } },
 	{ key: 'halign', title: 'H. Align', titles: { left: 'Left', center: 'Center', right: 'Right' } },
 	{ key: 'boundary', title: 'Bounds', titles: { box: 'Box', dynamic: 'Dynamic' } },
 	{ key: 'kerning', id: 'auto_kerning', title: 'Auto Kerning', titles: { none: 'None', metrics: 'Metrics' } },
@@ -433,7 +434,14 @@ class GUI_object_class {
 		}, (layer) => {
 			var value = layer.params[key];
 			return value != null && typeof value == 'object' ? value.value : value; //legacy
-		}, (layer, value) => ({ params: Object.assign({}, layer.params, { [key]: value }) })));
+		}, (layer, value) => {
+			var params = Object.assign({}, layer.params, { [key]: value });
+			if (key == 'text_direction' && value != layer.params[key] && params.halign != 'center') {
+				//text is aligned to the side where it starts
+				params.halign = value == 'rtl' ? 'right' : 'left';
+			}
+			return { params };
+		}));
 	}
 
 	/**

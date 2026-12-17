@@ -6,13 +6,14 @@ import Base_layers_class from './../core/base-layers.js';
 import GUI_tools_class from './../core/gui/gui-tools.js';
 import Helper_class from './../libs/helpers.js';
 import Dialog_class from './../libs/popup.js';
+import { split_letters, get_glyphs, get_levels, get_visual_order, has_rtl, is_arabic } from './../libs/text-direction.js';
 import WebFont from 'webfontloader';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
  * TODO
  * - Add leading, superscript, subscript
- * - Implement text direction (right to left, top to bottom, etc.); currently partial implementation
+ * - Implement vertical text direction; currently partial implementation
  * - Allow search & add google fonts
  */
 
@@ -61,30 +62,6 @@ function get_css_font(family, size, style = {}) {
 		family = '"' + family + '"';
 	}
 	return (style.italic ? 'italic ' : '') + (style.bold ? 'bold ' : '') + size + 'px ' + family;
-}
-
-const letterSegmenter = typeof Intl.Segmenter == 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
-const lettersCache = new Map();
-
-/**
- * Splits text into letters that user sees: emoji and letter with combining marks have several characters.
- *
- * @param {string} text
- * @returns {string[]}
- */
-function split_letters(text) {
-	if (!/[^\x20-\u02ff]/.test(text)) {
-		return text.split('');
-	}
-	let letters = lettersCache.get(text);
-	if (!letters) {
-		letters = letterSegmenter ? Array.from(letterSegmenter.segment(text), (item) => item.segment) : Array.from(text);
-		if (lettersCache.size > 500) {
-			lettersCache.clear();
-		}
-		lettersCache.set(text, letters);
-	}
-	return letters;
 }
 
 function load_font_family({ family, variants }, successCallback) {
@@ -1425,24 +1402,143 @@ class Text_editor_class {
 			for (let w = 0; w < wrapRelativeIndex; w++) {
 				previousWrapCharacterCount += this.get_wrap_text(wraps[w]).length;
 			}
-			const characterCount = this.get_wrap_text(wraps[wrapRelativeIndex]).length;
-			const characterOffsets = wraps[wrapRelativeIndex].characterOffsets;
-			for (let characterNumber = 0; characterNumber < characterCount; characterNumber++) {
-				const leftPosition = characterOffsets[characterNumber];
-				const rightPosition = characterOffsets[characterNumber + 1];
-				if (characterPosition <= leftPosition + ((rightPosition - leftPosition) * 0.5)) {
-					character = previousWrapCharacterCount + characterNumber;
-					break;
+			const wrap = wraps[wrapRelativeIndex];
+			let start = 0;
+			let closest = Infinity;
+			for (const letter of split_letters(this.get_wrap_text(wrap))) {
+				const { left, right, is_rtl } = this.get_letter_box(wrap, start, letter.length);
+				const distance = Math.max(left - characterPosition, characterPosition - right, 0);
+				if (distance < closest) {
+					closest = distance;
+					const is_left_half = characterPosition <= (left + right) / 2;
+					character = previousWrapCharacterCount + start + (is_left_half === is_rtl ? letter.length : 0);
 				}
-				if (characterNumber === characterCount - 1 && character === -1) {
-					character = previousWrapCharacterCount + characterCount;
-				}
+				start += letter.length;
 			}
 			if (character === -1) {
 				character = this.document.get_line_character_count(line);
 			}
 		}
 		return { line, character };
+	}
+
+	/**
+	 * @param {object} wrap
+	 * @param {number} index first character, from start of wrap
+	 * @param {number} length count of characters
+	 * @returns {{left: number, right: number, is_rtl: boolean}} place along the line
+	 */
+	get_letter_box(wrap, index, length) {
+		if (!wrap.boxes) {
+			return { left: wrap.characterOffsets[index], right: wrap.characterOffsets[index + length], is_rtl: false };
+		}
+		const boxes = wrap.boxes.slice(index, index + length);
+		return {
+			left: Math.min(...boxes.map((box) => box.left)),
+			right: Math.max(...boxes.map((box) => box.right)),
+			is_rtl: boxes[0].is_rtl,
+		};
+	}
+
+	/**
+	 * Finds places of letters in lines that have right to left text: wrap.boxes (place of each character) and
+	 * wrap.visual (letters from left to right). Other lines need only characterOffsets.
+	 *
+	 * @param {object} lineRenderInfo
+	 * @param {boolean} is_rtl direction of layer
+	 */
+	calculate_visual_order(lineRenderInfo, is_rtl) {
+		for (const line of lineRenderInfo.lines) {
+			if (!is_rtl && !has_rtl(line.text)) {
+				continue;
+			}
+			const line_letters = split_letters(line.text);
+			const line_levels = get_levels(line_letters, is_rtl);
+			const levels = []; //of characters
+			line_letters.forEach((letter, i) => levels.push(...new Array(letter.length).fill(line_levels[i])));
+
+			for (const wrap of line.wraps) {
+				const offsets = wrap.characterOffsets;
+				const text = this.get_wrap_text(wrap);
+				let end = 0;
+				const items = split_letters(text).map((letter) => {
+					const start = end;
+					end += letter.length;
+					return { start, end, level: levels[wrap.start + start], letter };
+				});
+				const order = get_visual_order(items.map((item) => item.letter), items.map((item) => item.level), is_rtl);
+				let left = offsets[0];
+				if (is_rtl && text.endsWith(' ')) {
+					//last space does not move aligned text, same as in left to right text
+					left -= offsets[text.length] - offsets[text.length - 1];
+				}
+				wrap.boxes = [];
+				wrap.visual = order.map((index) => {
+					const { start, end, level } = items[index];
+					const right = left + offsets[end] - offsets[start];
+					const box = { left, right, is_rtl: level % 2 === 1 };
+					for (let i = start; i < end; i++) {
+						wrap.boxes[i] = box;
+					}
+					left = right;
+					return { start, end, is_rtl: box.is_rtl };
+				});
+			}
+		}
+	}
+
+	/**
+	 * Arrow keys in line with right to left text: cursor goes to the next place on screen, not in text.
+	 *
+	 * @param {boolean} is_right
+	 * @param {boolean} keepSelection
+	 * @returns {boolean} false if line has only left to right text
+	 */
+	move_cursor_visually(is_right, keepSelection) {
+		if (this.hasValueChanged || !this.lineRenderInfo) {
+			this.calculate_text_placement(this.editingCtx, this.layer);
+		}
+		const { line, character } = this.selection.get_position();
+		const { wraps } = this.lineRenderInfo.lines[line];
+		const wrap = wraps.filter((wrap) => wrap.start <= character).pop();
+		if (!wrap || !wrap.visual) {
+			return false;
+		}
+		const is_last = wrap === wraps[wraps.length - 1];
+		const length = wrap.boxes.length;
+
+		//place 0 is before the most left letter
+		const places = wrap.visual.map(({ start, is_rtl }, i) => ({ character: start, place: is_rtl ? i + 1 : i }));
+		const last = wrap.visual.findIndex(({ end }) => end === length);
+		if (is_last && last !== -1) {
+			places.push({ character: length, place: wrap.visual[last].is_rtl ? last : last + 1 });
+		}
+		const current = places.find((item) => item.character === character - wrap.start);
+		if (current) {
+			const step = is_right ? 1 : -1;
+			for (let place = current.place + step; place >= 0 && place <= wrap.visual.length; place += step) {
+				const found = places.filter((item) => item.place === place)
+					.sort((a, b) => Math.abs(a.character - current.character) - Math.abs(b.character - current.character));
+				if (found.length > 0) {
+					this.selection.set_position(line, wrap.start + found[0].character, keepSelection);
+					return true;
+				}
+			}
+		}
+
+		//end of visible line
+		if (is_right !== (this.layer.params.text_direction === 'rtl')) {
+			if (!is_last) {
+				this.selection.set_position(line, wrap.start + length, keepSelection);
+			} else if (line < this.document.lines.length - 1) {
+				this.selection.set_position(line + 1, 0, keepSelection);
+			}
+		} else if (wrap.start > 0) {
+			this.selection.set_position(line, this.document.get_letter_edge(line, wrap.start, -1), keepSelection);
+		} else if (line > 0) {
+			this.selection.set_position(line - 1, this.document.get_line_character_count(line - 1), keepSelection);
+		}
+		return true;
 	}
 
 	calculate_text_placement(ctx, layer) {
@@ -1454,6 +1550,7 @@ class Text_editor_class {
 		const isHorizontalTextDirection = ['ltr', 'rtl'].includes(textDirection);
 		const isNegativeTextDirection = ['rtl', 'btt'].includes(textDirection);
 
+		const oldDirection = ctx.direction;
 		let totalTextDirectionSize = 0;
 		let totalWrapDirectionSize = 0;
 		let textDirectionMaxSize = isHorizontalTextDirection ? layer.width : layer.height;
@@ -1467,7 +1564,12 @@ class Text_editor_class {
 			let wrapAccumulativeSize = 0;
 			let wrapCharacterOffsets = [0];
 			let lineWraps = [];
-			let currentWrapSpans = [...line];
+			let lineText = '';
+			let currentWrapSpans = line.map((span) => {
+				const start = lineText.length; //letters are joined with letters of other spans too
+				lineText += span.text;
+				return { text: span.text, meta: span.meta, start };
+			});
 			let s = 0;
 			let fontMetrics = null;
 			let character = null;
@@ -1482,27 +1584,39 @@ class Text_editor_class {
 				if (isHorizontalTextDirection) {
 					ctx.font = get_css_font(family, size, span.meta);
 				}
-				const letters = split_letters(span.text);
-				// Offset for each character, all characters of letter (e.g. emoji) end at the same place
+				const glyphs = get_glyphs(span.text, lineText.slice(0, span.start), lineText.slice(span.start + span.text.length));
+				// Offset for each character: all characters of letter (e.g. emoji) end at the same place, letters with common
+				// shape share its width
 				const add_offset = () => {
-					for (let i = 0; i < character.length; i++) {
-						wrapCharacterOffsets.push(wrapAccumulativeSize);
-					}
+					const start = wrapCharacterOffsets[wrapCharacterOffsets.length - 1];
+					const parts = split_letters(character);
+					parts.forEach((part, i) => {
+						const offset = i === parts.length - 1 ? wrapAccumulativeSize : start + (wrapAccumulativeSize - start) * (i + 1) / parts.length;
+						for (let j = 0; j < part.length; j++) {
+							wrapCharacterOffsets.push(offset);
+						}
+					});
 				};
 				let c = 0;
-				for (let letterIndex = 0; letterIndex < letters.length; letterIndex++) {
-					character = letters[letterIndex];
+				for (let letterIndex = 0; letterIndex < glyphs.length; letterIndex++) {
+					character = glyphs[letterIndex].text;
 					if (layer.params.kerning === 'metrics') {
-						nextCharacter = letters[letterIndex + 1];
+						nextCharacter = glyphs[letterIndex + 1]?.text;
 						if (!nextCharacter && currentWrapSpans[s + 1]) {
 							const nextSpan = currentWrapSpans[s + 1];
 							if (family === (nextSpan.meta.family || metaDefaults.family) && size === (nextSpan.meta.size || metaDefaults.size)) {
 								nextCharacter = split_letters(nextSpan.text)[0];
 							}
 						}
+						if (is_arabic(character) || is_arabic(nextCharacter)) {
+							//pair of letters has other shapes
+							nextCharacter = null;
+						}
 						fontKerning = isHorizontalTextDirection && nextCharacter ? fontMetrics.get_kerning_offset(character, nextCharacter, span.meta) : 0;
 					}
-					const characterSize = isHorizontalTextDirection ? ctx.measureText(character).width : fontMetrics.height;
+					//arabic letters have joined shapes only with this direction
+					ctx.direction = is_arabic(character) ? 'rtl' : 'ltr';
+					const characterSize = isHorizontalTextDirection ? ctx.measureText(glyphs[letterIndex].shape).width : fontMetrics.height;
 					wrapAccumulativeSize += characterSize + fontKerning + kerning;
 					if (boundary !== 'dynamic' && wrapAccumulativeSize > textDirectionMaxSize && ![' ', '-'].includes(character)) {
 						// Find last span with space
@@ -1531,13 +1645,15 @@ class Text_editor_class {
 							if (beforeText.length > 0) {
 								beforeSpans.push({
 									text: beforeText,
-									meta: currentWrapSpans[bs].meta
+									meta: currentWrapSpans[bs].meta,
+									start: currentWrapSpans[bs].start
 								});
 							}
 							if (afterText.length > 0) {
 								afterSpans.unshift({
 									text: afterText,
-									meta: currentWrapSpans[bs].meta
+									meta: currentWrapSpans[bs].meta,
+									start: currentWrapSpans[bs].start + beforeText.length
 								});
 							}
 						}
@@ -1560,13 +1676,15 @@ class Text_editor_class {
 							if (beforeText.length > 0) {
 								beforeSpans.push({
 									text: beforeText,
-									meta: currentWrapSpans[s].meta
+									meta: currentWrapSpans[s].meta,
+									start: currentWrapSpans[s].start
 								});
 							}
 							if (afterText.length > 0) {
 								afterSpans.unshift({
 									text: afterText,
-									meta: currentWrapSpans[s].meta
+									meta: currentWrapSpans[s].meta,
+									start: currentWrapSpans[s].start + beforeText.length
 								});
 							}
 						}
@@ -1604,11 +1722,19 @@ class Text_editor_class {
 					spans: currentWrapSpans
 				});
 			}
+			let wrapStart = 0;
+			for (const wrap of lineWraps) {
+				wrap.start = wrapStart;
+				wrapStart += this.get_wrap_text(wrap).length;
+			}
 			lineRenderInfo.lines.push({
 				firstWrapIndex: 0,
+				text: lineText,
 				wraps: lineWraps
 			});
 		}
+
+		ctx.direction = oldDirection;
 
 		// Adjust offsets for alignment along the text direction
 		if ((isHorizontalTextDirection && halign !== 'left') || (!isHorizontalTextDirection && valign !== 'top')) {
@@ -1626,6 +1752,10 @@ class Text_editor_class {
 					}
 				}
 			}
+		}
+
+		if (isHorizontalTextDirection) {
+			this.calculate_visual_order(lineRenderInfo, textDirection === 'rtl');
 		}
 
 		// Determine the size of each line (e.g. line height if horizontal typing direction)
@@ -1696,6 +1826,7 @@ class Text_editor_class {
 
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'alphabetic';
+			const oldDirection = ctx.direction;
 
 			const boundary = layer.params.boundary;
 			let drawOffsetTop = layer.y + 1;
@@ -1771,14 +1902,22 @@ class Text_editor_class {
 						
 						
 						// Loop through each letter in each span and draw it
-						const letters = split_letters(span.text);
-						for (const [letterIndex, letter] of letters.entries()) {
+						const glyphs = get_glyphs(span.text, line.text.slice(0, span.start), line.text.slice(span.start + span.text.length));
+						for (const { text: letter, shape } of glyphs) {
+							const box = this.get_letter_box(wrap, characterIndex, letter.length);
 							const lineStart = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset);
-							const letterWidth = characterOffsets[characterIndex + letter.length] - characterOffsets[characterIndex];
+							const letterWidth = box.right - box.left;
 							const letterHeight = Math.round(wrapSizes[wrapIndex].size);
-							const textDirectionOffset = drawOffsetLeft + characterOffsets[characterIndex];
+							const textDirectionOffset = drawOffsetLeft + box.left;
 							const wrapDirectionOffset = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset + wrapSizes[wrapIndex].baseline);
-							const letterDrawX = isHorizontalTextDirection ? textDirectionOffset + kerning : wrapDirectionOffset;
+							let letterDrawX = isHorizontalTextDirection ? textDirectionOffset + kerning : wrapDirectionOffset;
+							//also mirrors brackets
+							ctx.direction = box.is_rtl ? 'rtl' : 'ltr';
+							if (box.is_rtl) {
+								//letter starts at the right side, space after it is on the left
+								letterDrawX = textDirectionOffset + letterWidth - kerning - ctx.measureText(shape).width;
+							}
+							const lineDrawX = isHorizontalTextDirection ? textDirectionOffset : letterDrawX - kerning;
 							const letterDrawY = isHorizontalTextDirection ? wrapDirectionOffset : textDirectionOffset + kerning;
 							let isLetterSelected = false;
 							if (this.selection.isVisible) {
@@ -1800,18 +1939,6 @@ class Text_editor_class {
 										)
 									);
 								}
-								if (cursorLine === lineIndex) {
-									if (cursorCharacter === lineLetterCount) {
-										cursorStartX = (isHorizontalTextDirection ? textDirectionOffset : lineStart) - 0.5;
-										cursorStartY = (isHorizontalTextDirection ? lineStart : textDirectionOffset) - 0.5;
-										cursorSize = isHorizontalTextDirection ? letterHeight : letterWidth;
-									}
-									else if (cursorCharacter === lineLetterCount + letter.length && localWrapIndex === line.wraps.length - 1 && spanIndex === wrap.spans.length - 1 && letterIndex === letters.length - 1) {
-										cursorStartX = (isHorizontalTextDirection ? textDirectionOffset + letterWidth : lineStart) - 0.5;
-										cursorStartY = (isHorizontalTextDirection ? lineStart : textDirectionOffset + letterHeight) - 0.5;
-										cursorSize = isHorizontalTextDirection ? letterHeight : letterWidth;
-									}
-								}
 							}
 							if (isLetterSelected && this.editingCtx === ctx) {
 								const letterStartX = isHorizontalTextDirection ? textDirectionOffset : lineStart;
@@ -1827,20 +1954,20 @@ class Text_editor_class {
 							}
 							ctx.fillStyle = fillStyle;
 							ctx.strokeStyle = strokeStyle;
-							ctx.fillText(letter, letterDrawX, letterDrawY);
+							ctx.fillText(shape, letterDrawX, letterDrawY);
 							if (stroke_size) {
 								ctx.lineWidth = stroke_size;
-								ctx.strokeText(letter, letterDrawX, letterDrawY);
+								ctx.strokeText(shape, letterDrawX, letterDrawY);
 							}
 							if (strikethrough) {
 								ctx.fillStyle = fillStyle;
 								ctx.lineWidth = Math.max(1, fontMetrics.height / 20);
-								ctx.fillRect(letterDrawX - 0.25 - kerning, letterDrawY - (fontMetrics.height * .28), letterWidth + 0.5, ctx.lineWidth);
+								ctx.fillRect(lineDrawX - 0.25, letterDrawY - (fontMetrics.height * .28), letterWidth + 0.5, ctx.lineWidth);
 							}
 							if (underline) {
 								ctx.fillStyle = fillStyle;
 								ctx.lineWidth = Math.max(1, fontMetrics.height / 20);
-								ctx.fillRect(letterDrawX - 0.25 - kerning, letterDrawY + (ctx.lineWidth), letterWidth + 0.5, ctx.lineWidth);
+								ctx.fillRect(lineDrawX - 0.25, letterDrawY + (ctx.lineWidth), letterWidth + 0.5, ctx.lineWidth);
 							}
 							characterIndex += letter.length;
 							lineLetterCount += letter.length;
@@ -1859,6 +1986,19 @@ class Text_editor_class {
 								cursorSize = isHorizontalTextDirection ? letterHeight : letterWidth;
 							}
 						}
+					}
+
+					// Cursor is before its letter, or after the last letter of line
+					const cursorIndex = cursorCharacter - wrap.start;
+					const isAtEnd = cursorIndex === characterIndex;
+					if (this.selection.isVisible && cursorLine === lineIndex && characterIndex > 0 && cursorIndex >= 0
+						&& (cursorIndex < characterIndex || (isAtEnd && localWrapIndex === line.wraps.length - 1))) {
+						const box = this.get_letter_box(wrap, isAtEnd ? cursorIndex - 1 : cursorIndex, 1);
+						const position = drawOffsetLeft + (box.is_rtl === isAtEnd ? box.left : box.right) - 0.5;
+						const lineStart = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset) - 0.5;
+						cursorStartX = isHorizontalTextDirection ? position : lineStart;
+						cursorStartY = isHorizontalTextDirection ? lineStart : position;
+						cursorSize = isHorizontalTextDirection ? Math.round(wrapSizes[wrapIndex].size) : box.right - box.left;
 					}
 
 					// Draw cursor
@@ -1893,6 +2033,7 @@ class Text_editor_class {
 				}
 				lineIndex++;
 			}
+			ctx.direction = oldDirection;
 			if(layer.rotate){
 				ctx.restore();
 			}
@@ -2229,28 +2370,8 @@ class Text_class extends Base_tools_class {
 				selection.move_line_end(e.shiftKey);
 				break;
 			case 'Left': case 'ArrowLeft':
-				if (e.metaKey) {
-					selection.move_line_start(e.shiftKey);
-				} else if (!e.shiftKey && !selection.is_empty()) {
-					selection.isActiveSideEnd = false;
-					selection.move_character_previous(0, false);
-				} else if (e.ctrlKey) {
-					selection.move_word_previous(e.shiftKey);
-				} else {
-					selection.move_character_previous(1, e.shiftKey);
-				}
-				break;
 			case 'Right': case 'ArrowRight':
-				if (e.metaKey) {
-					selection.move_line_end(e.shiftKey);
-				} else if (!e.shiftKey && !selection.is_empty()) {
-					selection.isActiveSideEnd = true;
-					selection.move_character_next(0, false);
-				} else if (e.ctrlKey) {
-					selection.move_word_next(e.shiftKey);
-				} else {
-					selection.move_character_next(1, e.shiftKey);
-				}
+				this.move_cursor(e, layer, editor, e.key.endsWith('Right'));
 				break;
 			case 'Up': case 'ArrowUp':
 				selection.move_line_previous(1, e.shiftKey);
@@ -2263,6 +2384,24 @@ class Text_class extends Base_tools_class {
 		}
 		this.after_key(layer, editor);
 		return true;
+	}
+
+	/**
+	 * Left and right keys
+	 */
+	move_cursor(e, layer, editor, is_right) {
+		const { selection } = editor;
+		const is_forward = is_right !== (layer.params.text_direction === 'rtl');
+		if (e.metaKey) {
+			is_forward ? selection.move_line_end(e.shiftKey) : selection.move_line_start(e.shiftKey);
+		} else if (!e.shiftKey && !selection.is_empty()) {
+			selection.isActiveSideEnd = is_forward;
+			selection.move_character_next(0, false);
+		} else if (e.ctrlKey) {
+			is_forward ? selection.move_word_next(e.shiftKey) : selection.move_word_previous(e.shiftKey);
+		} else if (!editor.move_cursor_visually(is_right, e.shiftKey)) {
+			is_forward ? selection.move_character_next(1, e.shiftKey) : selection.move_character_previous(1, e.shiftKey);
+		}
 	}
 
 	/**
@@ -2614,14 +2753,16 @@ class Text_class extends Base_tools_class {
 				this.GUI_tools.show_action_attributes();
 			}
 			const empty_layer = this.get_empty_layer();
+			//same direction as in the last layer
+			const is_rtl = this.layer.params != null && this.layer.params.text_direction === 'rtl';
 			const layer = {
 				type: this.name,
 				params: {
 					boundary: 'dynamic',
 					kerning: 'metrics',
-					text_direction: 'ltr',
+					text_direction: is_rtl ? 'rtl' : 'ltr',
 					wrap_direction: 'ttb',
-					halign: 'left',
+					halign: is_rtl ? 'right' : 'left',
 					valign: 'top',
 					wrap: 'letter'
 				},

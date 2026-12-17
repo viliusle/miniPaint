@@ -49,6 +49,7 @@ const LIB_SPECS = {
 	'libs/filter-cache': ['filter-cache', 'render'],
 	'libs/transform-': ['transform'],
 	'libs/brush-engine': ['brush'],
+	'libs/text-direction': ['text'],
 	'libs/retouch': ['retouch'],
 	'libs/liquify': ['retouch'],
 	'libs/file-access': ['file'],

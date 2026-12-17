@@ -1,5 +1,5 @@
 /*
- * Text tool: typing, style of letters, input with IME, undo while typing, layers without text.
+ * Text tool: typing, right to left text, style of letters, input with IME, undo while typing, layers without text.
  */
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers.js');
@@ -381,5 +381,172 @@ test('default size depends on image, until user changes it', async ({ page }) =>
 	await page.locator('#action_attributes #size input').fill('25');
 	await open(4000, 3000);
 	expect(await size()).toBe(25);
+	expect(report.errors).toEqual([]);
+});
+
+/**
+ * sets lines of active layer
+ */
+const set_text = (page, lines, params = {}) => page.evaluate(([lines, params]) => {
+	const layer = window.AppConfig.layer;
+	layer.data = lines.map((line) => [{ text: line, meta: {} }]);
+	layer.params = { ...layer.params, ...params };
+	layer._needs_update_data = true;
+	window.AppConfig.need_render_changed_params = true;
+	window.AppConfig.need_render = true;
+}, [lines, params]);
+
+const RTL_TEXTS = [
+	'שלום עולם', 'שלום, עולם!', 'מחיר: 25.50$ (כולל מע"מ)', 'אני אוהב miniPaint 4.16 מאוד', 'שָׁלוֹם', 'abc שלום (אבג) def',
+	'מספר 12-34 [abc] סוף', 'English only.', 'תאריך 2024/01/02', 'הפונקציה foo(bar) כאן',
+	'مرحبا بالعالم', 'السلام عليكم، لا إله', 'السعر 100 درهم (Test)', 'مُحَمَّد', 'پژوهش گفتگو ۱۲۳', 'ab مرحبا 12-34 cd', 'سؤال؟ جزء',
+];
+
+test('right to left: same result as browser draws', async ({ page }, info) => {
+	const report = await setup(page);
+	await click(page, 100, 100);
+	await page.keyboard.type('a');
+	const results = [];
+	for (const direction of ['rtl', 'ltr']) {
+		for (const text of RTL_TEXTS) {
+			await set_text(page, [text], { text_direction: direction });
+			results.push(await edit(page, `
+				const [text, direction] = ${JSON.stringify([text, direction])};
+				const make = (draw) => {
+					const canvas = document.createElement('canvas');
+					canvas.width = 900;
+					canvas.height = 80;
+					const ctx = canvas.getContext('2d', { willReadFrequently: true });
+					draw(ctx);
+					return ctx.getImageData(0, 0, 900, 80).data;
+				};
+				const place = [layer.x, layer.y];
+				layer.x = 9;
+				layer.y = 9;
+				editor.hasValueChanged = true;
+				let baseline;
+				const own = make((ctx) => {
+					editor.calculate_text_placement(ctx, layer);
+					editor.render(ctx, layer);
+					baseline = Math.round(10 + editor.lineRenderInfo.wrapSizes[0].baseline);
+				});
+				let width;
+				const native = make((ctx) => {
+					ctx.font = '40px Arial';
+					ctx.fillStyle = '#008800';
+					ctx.direction = direction;
+					ctx.textAlign = 'left';
+					width = ctx.measureText(text).width;
+					ctx.fillText(text, 10, baseline);
+				});
+				[layer.x, layer.y] = place;
+				const offsets = editor.lineRenderInfo.lines[0].wraps[0].characterOffsets;
+				let ink = 0;
+				let different = 0;
+				for (let i = 3; i < own.length; i += 4) {
+					if (native[i] > 128) ink++;
+					if (Math.abs(native[i] - own[i]) > 128) different++;
+				}
+				return { direction, text, width: Math.round(Math.abs(width - offsets[offsets.length - 1])), different: Math.round(different / ink * 100) };`));
+		}
+	}
+	await info.attach('results', { body: JSON.stringify(results, null, '\t') });
+	expect(results.filter((item) => item.width > 3 || item.different > 12)).toEqual([]);
+	expect(report.errors).toEqual([]);
+});
+
+test('right to left: direction in top bar, typing, cursor, mouse, undo', async ({ page }) => {
+	const report = await setup(page);
+	const state = () => edit(page, 'return [layer.params.text_direction, layer.params.halign]');
+	const position = () => edit(page, 'return editor.selection.get_position().character');
+	const press = async (...keys) => {
+		const result = [];
+		for (const key of keys) {
+			await page.keyboard.press(key);
+			result.push(await position());
+		}
+		return result;
+	};
+	await click(page, 200, 100);
+	await page.keyboard.type('אב ab');
+	await page.keyboard.press('Escape');
+	const before = await h.wait_idle(page);
+	await page.evaluate(() => {
+		const select = document.querySelector('#action_attributes #text_direction');
+		select.value = 'rtl';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+	});
+	const after = await h.wait_idle(page);
+	expect(await state()).toEqual(['rtl', 'right']);
+	await h.check_undo_redo(page, before, after);
+
+	//on screen: ab בא
+	await page.evaluate((id) => document.getElementById(id).focus(), INPUT);
+	expect(await press('Home')).toEqual([0]);
+	expect(await press('ArrowLeft', 'ArrowLeft')).toEqual([1, 2]);
+	expect((await press('End', 'Home', 'End')).pop()).toBe(5);
+	const visited = new Set(await press('Home', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft'));
+	expect(visited.size).toBeGreaterThanOrEqual(5);
+
+	//mouse: the first letter is on the right
+	const [x, y, width, height] = await edit(page, 'return [layer.x, layer.y, layer.width, layer.height]');
+	await click(page, x + width - 2, y + height / 2);
+	expect(await position()).toBe(0);
+	await page.keyboard.type('ג');
+	expect((await get_layers(page))[0].text).toBe('גאב ab');
+	await page.keyboard.press('Backspace');
+	await page.keyboard.press('Control+ArrowLeft');
+	expect(await position()).toBe(2);
+
+	//lines, and the next layer
+	await page.keyboard.press('End');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('ד');
+	expect(await press('Home', 'ArrowRight')).toEqual([0, 5]);
+	await page.keyboard.press('Escape');
+	await click(page, 300, 250);
+	expect(await state()).toEqual(['rtl', 'right']);
+	await page.keyboard.type('א');
+	expect((await get_layers(page)).map((layer) => layer.text)).toEqual(['אב ab\nד', 'א']);
+	expect(report.errors).toEqual([]);
+});
+
+test('right to left: text in box is aligned to the right, spans of one word are joined', async ({ page }) => {
+	const report = await setup(page);
+	await click(page, 100, 100);
+	await page.keyboard.type('a');
+	await page.keyboard.press('Escape');
+	await set_text(page, ['שלום עולם שלום'], { text_direction: 'rtl', halign: 'right', boundary: 'box' });
+	await edit(page, 'layer.width = 150; layer.height = 150;');
+	await h.wait_idle(page);
+	const lines = await edit(page, `return editor.lineRenderInfo.lines[0].wraps.map((wrap) =>
+		[editor.get_wrap_text(wrap), Math.round(wrap.boxes[0].right), wrap.boxes[0].left > wrap.boxes[3].left])`);
+	expect(lines).toEqual([['שלום ', 150, true], ['עולם ', 150, true], ['שלום', 150, true]]);
+
+	const widths = await edit(page, `
+		const measure = (spans) => {
+			layer.data = [spans.map((text, i) => ({ text, meta: { fill_color: i ? '#ff0000' : '#000000' } }))];
+			layer.params = { ...layer.params, boundary: 'dynamic' };
+			layer._needs_update_data = true;
+			tool.get_editor(layer).calculate_text_placement(document.createElement('canvas').getContext('2d'), layer);
+			return editor.lineRenderInfo.lines[0].wraps[0].characterOffsets[5];
+		};
+		return [measure(['مرحبا']), measure(['مر', 'حبا']), measure(['مرح', 'با'])];`);
+	expect(widths[1]).toBeCloseTo(widths[0], 3);
+	expect(widths[2]).toBeCloseTo(widths[0], 3);
+
+	//the same letters in one and in two spans, placed several times
+	const places = await edit(page, `
+		const measure = (spans) => {
+			layer.data = [spans.map((text, i) => ({ text, meta: { underline: i === 1 } }))];
+			layer._needs_update_data = true;
+			tool.get_editor(layer).calculate_text_placement(document.createElement('canvas').getContext('2d'), layer);
+			return editor.lineRenderInfo.lines[0].wraps[0].boxes.map((box) => Math.round(box.left));
+		};
+		return [['مرحبا بالعالم'], ['مرحبا ', 'بالعالم'], ['مرحبا ', 'بالعالم'], ['مرحبا بال', 'عالم']].map(measure);`);
+	expect(places[0].length).toBe(13);
+	for (const item of places) {
+		expect(item).toEqual(places[0]);
+	}
 	expect(report.errors).toEqual([]);
 });
