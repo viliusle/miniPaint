@@ -78,7 +78,7 @@ test('tools are selected with Photoshop keys', async ({ page }) => {
 	await expect(page.locator('#tools_container #brush')).toHaveAttribute('title', 'Brush (B)');
 
 	await page.keyboard.press('u');
-	await expect(page.locator('#popups .popup h2')).toHaveText('Shapes');
+	await expect.poll(() => get_tool(page)).toBe('rectangle');
 	expect(report.errors).toEqual([]);
 });
 
@@ -315,20 +315,18 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 		await page.reload();
 		await page.waitForFunction(() => window.Shortcuts && document.body.classList.contains('loaded'));
 	};
-	const default_order = ['preview', 'colors', 'info', 'details', 'layers', 'history'];
+	const default_order = ['preview', 'colors', 'info', 'layers', 'history'];
 	expect(await get_docked(page)).toEqual(default_order);
 
 	//collapse
 	await panel(page, 'layers').locator('h2').click();
 	await expect(page.locator('#layers_base')).toBeHidden();
-	await panel(page, 'details').locator('h2').click();
-	await expect(page.locator('#toggle_details')).toBeVisible();
 
 	//other place in sidebar
 	await panel(page, 'history').locator('h2').scrollIntoViewIfNeeded();
 	const info = await panel(page, 'info').boundingBox();
 	await drag(page, panel(page, 'history').locator('h2'), info.x + 50, info.y + 3);
-	const order = ['preview', 'colors', 'history', 'info', 'details', 'layers'];
+	const order = ['preview', 'colors', 'history', 'info', 'layers'];
 	expect(await get_docked(page)).toEqual(order);
 	await expect(page.locator('#history_list')).toBeVisible();
 
@@ -348,19 +346,18 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 	await page.evaluate(() => window.State.undo_action()); //no question on exit
 
 	await reload();
-	expect(await get_docked(page)).toEqual(order.slice(0, 5));
+	expect(await get_docked(page)).toEqual(order.slice(0, 4));
 	expect(await panel(page, 'layers').boundingBox()).toMatchObject({ x: position.x, y: position.y });
-	await expect(page.locator('#toggle_details')).toBeVisible();
 
 	//back to sidebar, last place
-	const details = await panel(page, 'details').boundingBox();
-	await drag(page, panel(page, 'layers').locator('h2'), details.x + 60, details.y + 300);
+	const last = await panel(page, 'info').boundingBox();
+	await drag(page, panel(page, 'layers').locator('h2'), last.x + 60, last.y + 300);
 	expect(await get_docked(page)).toEqual(order);
 
 	//menu
 	await page.locator('#main_menu .menu_bar a', { hasText: 'View' }).click();
 	await page.locator('#main_menu .menu_dropdown a', { hasText: 'Panels' }).click();
-	await expect(page.locator('#main_menu a[aria-checked="true"]')).toHaveCount(6);
+	await expect(page.locator('#main_menu a[aria-checked="true"]')).toHaveCount(5);
 	await page.locator('#main_menu .menu_dropdown a[aria-checked]', { hasText: 'Preview' }).click();
 	await expect(panel(page, 'preview')).toBeHidden();
 	await page.keyboard.press('F7');
@@ -370,7 +367,6 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 	await menu(page, 'view/panels.reset');
 	expect(await get_docked(page)).toEqual(default_order);
 	await expect(page.locator('#canvas_preview')).toBeVisible();
-	await expect(page.locator('#toggle_details')).toBeHidden();
 	await expect(page.locator('#layers_base')).toBeVisible();
 	expect(report.errors).toEqual([]);
 });
@@ -408,7 +404,7 @@ test('panels: width, hide all, canvas uses free space', async ({ page }) => {
 	await drag(page, panel(page, 'info').locator('h2'), 500, 300);
 	await expect(page.locator('#floating_panels > [data-panel="info"]')).toBeVisible();
 	await page.setViewportSize({ width: 600, height: 800 });
-	await expect.poll(async () => (await get_docked(page)).length).toBe(6);
+	await expect.poll(async () => (await get_docked(page)).length).toBe(5);
 	await page.setViewportSize({ width: 1400, height: 900 });
 	await expect(page.locator('#floating_panels > [data-panel="info"]')).toBeVisible();
 	expect(report.errors).toEqual([]);

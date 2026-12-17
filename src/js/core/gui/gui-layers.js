@@ -22,6 +22,8 @@ import { get_ancestors } from './../../libs/layer-groups.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 
 var template = `
+	<div class="layer_blending" id="layer_blending"></div>
+
 	<button type="button" class="layer_add trn" id="insert_layer" title="Insert new layer">+</button>
 	<button type="button" class="layer_duplicate trn" id="layer_duplicate" title="Duplicate layer">D</button>
 	<button type="button" class="layer_raster trn" id="layer_raster" title="Convert layer to raster">R</button>

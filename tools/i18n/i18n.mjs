@@ -333,12 +333,14 @@ async function get_runtime_strings() {
 		//Base_shortcuts_class.get_tool_title()
 		strings.push(tool.title || ucfirst(tool.name).replace(/_/, ' '));
 		for (var key in tool.attributes || {}) {
-			//GUI_tools: toggle buttons and labels in tool settings
+			//attribute-fields.js: toggle buttons and labels in tool settings
 			strings.push(ucfirst(key).replace(/_/g, ' '));
 			strings.push(ucfirst(key).replace(/_/g, ' ') + ':');
-			//GUI_details: labels of layer attributes
-			strings.push(ucfirst(key).replace('_', ' '));
 		}
+	}
+	//GUI_object: labels of object properties, attribute-fields.js adds the colon
+	for (var title of ['X', 'Y', 'Width', 'Height', 'Length', 'Angle', 'Color', 'Opacity', 'Bounds', 'H. Align', 'Auto Kerning', 'Wrap At']) {
+		strings.push(title + ':');
 	}
 	//titles of layer filters: Effects_common_class, name of file is the type
 	for (var file of fs.readdirSync(path.join(ROOT, 'src/js/modules/effects/common'))) {

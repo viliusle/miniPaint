@@ -11,7 +11,7 @@ class Cog_class extends Base_shape_class {
 	}
 
 	set_demo_styles(ctx) {
-		ctx.fillStyle = '#777';
+		ctx.fillStyle = '#000';
 	}
 
 	draw(ctx, x, y, width, height) {

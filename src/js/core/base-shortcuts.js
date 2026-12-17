@@ -192,8 +192,11 @@ class Base_shortcuts_class {
 		}
 
 		var GUI_tools = app.GUI.GUI_tools;
-		if (command.tool != undefined) {
-			if (config.TOOL.name != command.tool || ['shape', 'media'].includes(command.tool)) {
+		if (command.tool == 'shape') {
+			GUI_tools.tools_modules.shape.object.on_button(true);
+		}
+		else if (command.tool != undefined) {
+			if (config.TOOL.name != command.tool || command.tool == 'media') {
 				GUI_tools.activate_tool(command.tool);
 			}
 		}

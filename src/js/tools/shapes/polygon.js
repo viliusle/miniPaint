@@ -14,21 +14,16 @@ class Polygon_class extends Base_point_shape_class {
 	load() {
 		super.load();
 		document.addEventListener('keydown', (event) => {
-			if (config.TOOL.name == this.name && event.code == 'Escape') {
-				config.layer.status = null;
+			if (config.TOOL.name == this.name && event.code == 'Escape' && this.is_adding()) {
+				this.finish_point_layer();
 			}
 		});
 	}
 
-	mousedown(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false) {
-			return;
-		}
+	add_point(e, mouse) {
 		var point = this.get_snapped_position(e, mouse.x, mouse.y);
 
-		if (config.layer.type != this.name || this.get_params_hash() != this.params_hash
-			|| (config.layer.data != null && config.layer.status != 'draft')) {
+		if (!this.is_adding() || this.get_params_hash() != this.params_hash) {
 			//current layer is not ours, is finished, or params changed
 			this.insert_point_layer([point]);
 		}
@@ -38,36 +33,10 @@ class Polygon_class extends Base_point_shape_class {
 		this.Base_layers.render();
 	}
 
-	mousemove(e) {
-		if (this.get_mouse_info(e).is_drag) {
-			this.move_last_point(e);
-		}
-	}
-
-	mouseup(e) {
-		this.move_last_point(e);
-		this.snap_line_info = {x: null, y: null};
-	}
-
-	move_last_point(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false) {
-			return;
-		}
+	move_added_point(e, mouse) {
 		var data = config.layer.data;
 		data[data.length - 1] = this.get_snapped_position(e, Math.round(mouse.x), Math.round(mouse.y), config.layer.id);
 		this.Base_layers.render();
-	}
-
-	render_overlay() {
-		super.render_overlay();
-
-		if (config.TOOL.name == 'select' && config.layer.type == this.name) {
-			this.control_points = {};
-			for (var i in config.layer.data) {
-				this.draw_control_point(i);
-			}
-		}
 	}
 
 	draw(ctx, x, y, width, height, params, layer) {

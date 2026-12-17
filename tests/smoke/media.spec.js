@@ -79,13 +79,13 @@ test('search images: previews, credit, paging and large image', async ({ page })
 	expect(report.errors).toEqual([]);
 });
 
-test('canvas expands when only height, or only width of opened image is bigger', async ({ page }) => {
+test('image is fitted when only height, or only width of it is bigger, document is not changed', async ({ page }) => {
 	await mock_service(page);
 	const report = await h.open_app(page);
 	const get_size = () => page.evaluate(() => [window.AppConfig.WIDTH, window.AppConfig.HEIGHT]);
 
 	for (const size of [[1280, 500], [1600, 500], [700, 960], [700, 1200]]) {
-		await h.add_test_layers(page); //several layers: canvas is never reduced
+		await h.add_test_layers(page); //not empty document
 		await page.evaluate(([width, height]) => {
 			window.AppConfig.WIDTH = width;
 			window.AppConfig.HEIGHT = height;
@@ -97,7 +97,13 @@ test('canvas expands when only height, or only width of opened image is bigger',
 		await page.locator('.media-results .item img').nth(1).click();
 		await page.waitForFunction(() => window.AppConfig.layer?.width_original == 1280);
 		await h.wait_idle(page);
-		expect(await get_size()).toEqual([Math.max(size[0], 1280), Math.max(size[1], 960)]);
+		expect(await get_size()).toEqual(size);
+		const scale = Math.min(1, size[0] / 1280, size[1] / 960);
+		const layer = await page.evaluate(() => window.AppConfig.layer);
+		expect([layer.width, layer.height]).toEqual([Math.round(1280 * scale), Math.round(960 * scale)]);
+		expect(Math.abs(layer.x * 2 + layer.width - size[0])).toBeLessThan(2);
+		expect(Math.abs(layer.y * 2 + layer.height - size[1])).toBeLessThan(2);
+		expect(await page.evaluate(() => window.AppConfig.TOOL.name)).toBe('select');
 
 		//tool was changed after opening, so image can be one or two steps back
 		await page.evaluate(async () => {

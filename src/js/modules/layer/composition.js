@@ -4,6 +4,38 @@ import Dialog_class from './../../libs/popup.js';
 import Base_gui_class from "../../core/base-gui.js";
 import { PASS_THROUGH, is_group } from './../../libs/layer-groups.js';
 
+//no-translate BEGIN
+export const COMPOSITIONS = [
+	'source-over',
+	'color',
+	'color-burn',
+	'color-dodge',
+	'copy',
+	'darken',
+	'darker',
+	'destination-atop',
+	'destination-in',
+	'destination-out',
+	'destination-over',
+	'difference',
+	'exclusion',
+	'hard-light',
+	'hue',
+	'lighten',
+	'lighter',
+	'luminosity',
+	'multiply',
+	'overlay',
+	'saturation',
+	'screen',
+	'soft-light',
+	'source-atop',
+	'source-in',
+	'source-out',
+	'xor',
+];
+//no-translate END
+
 class Layer_composition_class {
 
 	constructor() {
@@ -12,36 +44,7 @@ class Layer_composition_class {
 	}
 
 	composition() {
-		var compositions = [
-			"-- Default --",
-			"color",
-			"color-burn",
-			"color-dodge",
-			"copy",
-			"darken",
-			"darker",
-			"destination-atop",
-			"destination-in",
-			"destination-out",
-			"destination-over",
-			"difference",
-			"exclusion",
-			"hard-light",
-			"hue",
-			"lighten",
-			"lighter",
-			"luminosity",
-			"multiply",
-			"overlay",
-			"saturation",
-			"screen",
-			"soft-light",
-			"source-atop",
-			"source-in",
-			"source-out",
-			"source-over",
-			"xor",
-		];
+		var compositions = ['-- Default --', ...COMPOSITIONS];
 
 		//active layer and other selected layers
 		var layers = app.Layers.get_selected_layers();

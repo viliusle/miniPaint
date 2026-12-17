@@ -20,7 +20,7 @@ config.google_webfonts_key = 'AIzaSyBES3AipG'+'YVYNLtS,Vk-hJ11bbhJ9sTpRbA'.repla
 config.layers = [];
 config.layer = null;
 config.need_render = false;
-config.need_render_changed_params = false; // Set specifically when param change in layer details triggered render
+config.need_render_changed_params = false; // Set specifically when param change in top bar triggered render
 config.mouse = {};
 config.mouse_lock = null;
 config.swatches = {
@@ -301,13 +301,9 @@ config.TOOLS = [
 		},
 	},
 	{
-		name: 'shape',
-		on_activate: 'on_activate',
+		name: 'shape', //button with menu of shapes, it is never active
 		title: 'Shapes',
-		attributes: {
-			size: 3,
-			stroke: '#00aa00',
-		},
+		attributes: {},
 	},
 	{
 		name: 'line',

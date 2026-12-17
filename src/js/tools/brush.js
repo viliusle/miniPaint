@@ -630,7 +630,7 @@ class Brush_class extends Base_brush_class {
 	}
 
 	/**
-	 * without pressure size can be changed later in layer details
+	 * without pressure size can be changed later in top bar
 	 */
 	get_dab_size(layer, size) {
 		return layer.params.pressure === true ? size : layer.params.size;

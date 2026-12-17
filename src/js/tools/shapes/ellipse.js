@@ -15,11 +15,6 @@ class Ellipse_class extends Base_shape_class {
 		return params.circle == true ? { rotate: null } : {};
 	}
 
-	set_demo_styles(ctx) {
-		super.set_demo_styles(ctx);
-		ctx.lineWidth = 3;
-	}
-
 	draw(ctx, x, y, width, height) {
 		var kappa = .5522848,
 			ox = (width / 2) * kappa, // control point offset horizontal

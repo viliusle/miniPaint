@@ -2575,6 +2575,38 @@ class Text_class extends Base_tools_class {
 		return returnValue;
 	}
 
+	/**
+	 * activates this tool for text of active layer
+	 */
+	async edit_layer() {
+		await this.GUI_tools.activate_tool('text');
+		this.layer = config.layer;
+		this.textarea.focus();
+		config.need_render = true;
+	}
+
+	/**
+	 * @param {object} layer
+	 * @param {string} key of metaDefaults
+	 * @returns {*} undefined if letters have different values
+	 */
+	get_layer_style(layer, key) {
+		const { document } = this.get_editor(layer);
+		const last = document.lines.length - 1;
+		const values = document.get_meta_range(0, 0, last, document.get_line_character_count(last))[key];
+		return values.length === 1 ? values[0] : undefined;
+	}
+
+	/**
+	 * @param {object} layer
+	 * @param {object} meta
+	 * @returns {Array} new data of layer, all letters have this style
+	 */
+	get_styled_data(layer, meta) {
+		return layer.data.map((line) =>
+			line.map((span) => ({ text: span.text, meta: { ...span.meta, ...meta } })));
+	}
+
 	update_tool_attributes(layer, editor) {
 		if (layer && layer.params) {
 			const meta = editor.document.get_meta_range(editor.selection.start.line, editor.selection.start.character, editor.selection.end.line, editor.selection.end.character);

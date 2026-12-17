@@ -16,6 +16,12 @@ const DRAG_TYPE_BOTTOM = 2;
 const DRAG_TYPE_LEFT = 4;
 const DRAG_TYPE_RIGHT = 8;
 
+//of handles, each is turned by 45 degrees
+const CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
+
+//degrees, with Shift
+const ROTATE_STEP = 15;
+
 /**
  * Selection class - draws rectangular selection on canvas, can be resized.
  */
@@ -161,10 +167,49 @@ class Base_selection_class {
 		if (settings.data != null && (settings.data.locked === true
 			|| config.layers.includes(settings.data) && app.Layers.is_locked(settings.data))) {
 			//locked layer: frame without handles
-			return Object.assign({}, settings, { enable_controls: false, enable_rotation: false, enable_move: false });
+			settings = Object.assign({}, settings, { enable_controls: false, enable_rotation: false, enable_move: false });
+		}
+		if (config.layers.includes(settings.data) && this.is_line(settings.data)) {
+			//its ends are dragged instead, see Line_class
+			settings = Object.assign({}, settings, { enable_borders: false, enable_controls: false, enable_rotation: false, enable_move: false });
 		}
 
 		return settings;
+	}
+
+	is_line(layer) {
+		return layer.render_function != null && ['line', 'arrow'].includes(layer.render_function[0]);
+	}
+
+	/**
+	 * state of layer when its handle is grabbed, see get_resize_action()
+	 */
+	get_geometry(layer) {
+		var { x, y, width, height, rotate } = layer;
+		return { x, y, width, height, rotate };
+	}
+
+	/**
+	 * Handle was released: layer gets its old geometry back, and returned action changes it.
+	 *
+	 * @param {object} layer
+	 * @param {object} start get_geometry() when handle was grabbed
+	 * @returns {Bundle_action|null} null if nothing was changed
+	 */
+	get_resize_action(layer, start) {
+		var changes = {};
+		for (var key in start) {
+			if (layer[key] !== start[key]) {
+				changes[key] = layer[key];
+				layer[key] = start[key];
+			}
+		}
+		if (Object.keys(changes).length == 0) {
+			return null;
+		}
+		return new app.Actions.Bundle_action('resize_layer', 'Resize Layer', [
+			new app.Actions.Update_layer_action(layer.id, changes)
+		]);
 	}
 
 	calcRotateDistanceFromX(layerW) {
@@ -285,19 +330,12 @@ class Base_selection_class {
 
 		//draw corners
 		var corner = (x, y, dx, dy, drag_type, cursor) => {
-			var angle = 0;
-			if (settings.data.rotate != null && settings.data.rotate != 0) {
-				angle = settings.data.rotate;
+			if (isRotated) {
+				const turn = Math.round(data.rotate / 45) % CURSORS.length;
+				cursor = CURSORS[(CURSORS.indexOf(cursor) + turn + CURSORS.length) % CURSORS.length];
 			}
-
-			if (settings.enable_controls == false || angle != 0) {
-				ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
-				ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
-			}
-			else {
-				ctx.strokeStyle = "#000000";
-				ctx.fillStyle = "#ffffff";
-			}
+			ctx.strokeStyle = "#000000";
+			ctx.fillStyle = "#ffffff";
 			ctx.lineWidth = wholeLineWidth;
 
 			//create path
@@ -385,12 +423,17 @@ class Base_selection_class {
 			return;
 		}
 
+		//handles are checked in rotated coordinates
 		this.ctx.save();
 		if (data.rotate != null && data.rotate != 0) {
 			this.ctx.translate(data.x + data.width / 2, data.y + data.height / 2);
 			this.ctx.rotate(data.rotate * Math.PI / 180);
 		}
+		this.use_handles(e, settings);
+		this.ctx.restore();
+	}
 
+	use_handles(e, settings) {
 		var x = settings.data.x;
 		var y = settings.data.y;
 		var w = settings.data.width;
@@ -406,11 +449,16 @@ class Base_selection_class {
 			return;
 
 		const mainWrapper = document.getElementById('main_wrapper');
-		const defaultCursor = config.TOOL && config.TOOL.name === 'text' ? 'text' : 'default';
+		const defaultCursor = app.GUI.GUI_tools.get_default_cursor();
 		if (mainWrapper.style.cursor != defaultCursor) {
 			mainWrapper.style.cursor = defaultCursor;
 		}
 		if (event_type == 'mousedown' && config.mouse.valid == false || settings.enable_controls == false) {
+			return;
+		}
+		if (app.GUI.GUI_object.is_over_point || app.GUI.GUI_object.is_point_drag) {
+			//point of shape is above handles
+			mainWrapper.style.cursor = 'pointer';
 			return;
 		}
 
@@ -423,6 +471,7 @@ class Base_selection_class {
 				y: settings.data.y,
 				width: settings.data.width,
 				height: settings.data.height,
+				rotate: settings.data.rotate,
 			};
 			this.current_angle = null;
 		}
@@ -433,11 +482,6 @@ class Base_selection_class {
 
 			mainWrapper.style.cursor = "pointer";
 			
-			var is_ctrl = false;
-			if (e.ctrlKey == true || e.metaKey) {
-				is_ctrl = true;
-			}
-
 			const is_drag_type_left = Math.floor(drag_type / DRAG_TYPE_LEFT) % 2 === 1;
 			const is_drag_type_right = Math.floor(drag_type / DRAG_TYPE_RIGHT) % 2 === 1;
 			const is_drag_type_top = Math.floor(drag_type / DRAG_TYPE_TOP) % 2 === 1;
@@ -462,15 +506,27 @@ class Base_selection_class {
 				var dy = mouse.y - (y + h / 2);
 				var angle = Math.atan2(dy, dx) / Math.PI * 180 + original_angle;
 
-				//settings.data.rotate = angle;
+				angle = e.shiftKey ? Math.round(angle / ROTATE_STEP) * ROTATE_STEP : Math.round(angle * 10) / 10;
+				if (angle > 180) {
+					angle -= 360;
+				}
 				this.current_angle = angle;
 
 				config.need_render = true;
 			}
 			else if (e.buttons == 1 || typeof e.buttons == "undefined") {
 				// Do transformations
-				var dx = Math.round(mouse.x - mouse.click_x);
-				var dy = Math.round(mouse.y - mouse.click_y);
+				var dx = mouse.x - mouse.click_x;
+				var dy = mouse.y - mouse.click_y;
+				const angle = (this.click_details.rotate || 0) * Math.PI / 180;
+				if (angle != 0) {
+					//along sides of rotated layer
+					[dx, dy] = [dx * Math.cos(angle) + dy * Math.sin(angle), dy * Math.cos(angle) - dx * Math.sin(angle)];
+				}
+				//Alt: from center, both sides are moved
+				const is_center = e.altKey === true;
+				dx = Math.round(dx) * (is_center ? 2 : 1);
+				dy = Math.round(dy) * (is_center ? 2 : 1);
 				var width = this.click_details.width + dx;
 				var height = this.click_details.height + dy;
 				if (is_drag_type_top)
@@ -479,8 +535,8 @@ class Base_selection_class {
 					width = this.click_details.width - dx;
 
 				// Keep ratio - (if drag_type power of 2, only dragging on single axis)
-				if (drag_type && (drag_type & (drag_type - 1)) !== 0 && (settings.keep_ratio == true && is_ctrl == false) 
-					|| (settings.keep_ratio !== true && is_ctrl == true)){
+				// Shift changes the default
+				if (drag_type && (drag_type & (drag_type - 1)) !== 0 && (settings.keep_ratio == true) != (e.shiftKey === true)) {
 					var ratio = this.click_details.width / this.click_details.height;
 					var width_new = Math.round(height * ratio);
 					var height_new = Math.round(width / ratio);
@@ -524,6 +580,9 @@ class Base_selection_class {
 						}
 					}
 				}
+				if (is_center || angle != 0) {
+					this.move_resized(settings.data, is_center, angle);
+				}
 				config.need_render = true;
 			}
 			return;
@@ -535,7 +594,7 @@ class Base_selection_class {
 
 		if (!this.mouse_lock) {
 			//set mouse move cursor
-			if(settings.enable_move && mouse.x > x &&  mouse.x < x + w && mouse.y > y &&  mouse.y < y + h){
+			if (settings.enable_move && this.is_inside(settings.data, mouse)) {
 				mainWrapper.style.cursor = "move";
 			}
 
@@ -571,9 +630,33 @@ class Base_selection_class {
 					mainWrapper.style.cursor = position.cursor;
 				}
 			}
-
-			this.ctx.restore();
 		}
+	}
+
+	/**
+	 * Position of layer after its size was changed by dragging: center stays in place, or side opposite to the handle of
+	 * rotated layer (layer is rotated around its center, so it moves together with the center).
+	 */
+	move_resized(data, is_center, angle) {
+		var start = this.click_details;
+		var start_x = start.x + start.width / 2;
+		var start_y = start.y + start.height / 2;
+		//move of center, along sides of layer
+		var dx = is_center ? 0 : data.x + data.width / 2 - start_x;
+		var dy = is_center ? 0 : data.y + data.height / 2 - start_y;
+		data.x = Math.round(start_x + dx * Math.cos(angle) - dy * Math.sin(angle) - data.width / 2);
+		data.y = Math.round(start_y + dx * Math.sin(angle) + dy * Math.cos(angle) - data.height / 2);
+	}
+
+	/**
+	 * true if document point is inside of box, also rotated
+	 */
+	is_inside(data, point) {
+		var angle = (data.rotate || 0) * Math.PI / 180;
+		var dx = point.x - data.x - data.width / 2;
+		var dy = point.y - data.y - data.height / 2;
+		return Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) < Math.abs(data.width / 2)
+			&& Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle)) < Math.abs(data.height / 2);
 	}
 
 }

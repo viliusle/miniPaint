@@ -288,12 +288,6 @@ const menuDefinition = [
 						checkable: true
 					},
 					{
-						name: 'Layer details',
-						target: 'view/panels.toggle',
-						parameter: 'details',
-						checkable: true
-					},
-					{
 						name: 'History',
 						target: 'view/panels.toggle',
 						parameter: 'history',

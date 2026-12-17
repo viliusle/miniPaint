@@ -1,5 +1,10 @@
+import app from './../../app.js';
 import config from './../../config.js';
 import Base_shape_class from './../../core/base-shape.js';
+
+//screen pixels: distance of radius point from sides if radius is smaller, and smallest side that has the point
+const RADIUS_DISTANCE = 20;
+const RADIUS_MIN_SIZE = 70;
 
 class Rectangle_class extends Base_shape_class {
 
@@ -10,6 +15,31 @@ class Rectangle_class extends Base_shape_class {
 
 	is_fixed_ratio(e, params) {
 		return params.square == true || super.is_fixed_ratio(e, params);
+	}
+
+	/**
+	 * point that changes radius of corners
+	 */
+	get_points(layer) {
+		var side = Math.min(layer.width, layer.height);
+		if (side * config.ZOOM < RADIUS_MIN_SIZE) {
+			return {};
+		}
+		var offset = Math.min(side / 2, Math.max(layer.params.radius || 0, RADIUS_DISTANCE / config.ZOOM));
+		var point = app.Selection.get_box_matrix(layer)
+			.transformPoint(new DOMPoint(offset / layer.width, offset / layer.height));
+		return { radius: { x: point.x, y: point.y } };
+	}
+
+	move_point(start, key, position, e) {
+		//distance along diagonal of corner, snapping is not used
+		var { x, y, click_x, click_y } = config.mouse;
+		var angle = (start.rotate || 0) * Math.PI / 180;
+		var dx = (x - click_x) * Math.cos(angle) + (y - click_y) * Math.sin(angle);
+		var dy = (y - click_y) * Math.cos(angle) - (x - click_x) * Math.sin(angle);
+		var limit = Math.floor(Math.min(start.width, start.height) / 2);
+		var radius = Math.round((start.params.radius || 0) + (dx + dy) / 2);
+		return { params: Object.assign({}, start.params, { radius: Math.max(0, Math.min(limit, radius)) }) };
 	}
 
 	draw(ctx, x, y, width, height, params) {

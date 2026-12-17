@@ -70,6 +70,7 @@ class Tools_translate_class {
 		$(element || 'body').translate({lang: lang_code, t: this.translations});
 		if (element == undefined && app.GUI != null) {
 			app.GUI.GUI_tools.update_titles();
+			app.GUI.GUI_tools.show_action_attributes();
 		}
 	}
 

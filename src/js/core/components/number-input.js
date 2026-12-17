@@ -49,11 +49,11 @@ var Helper = new Helper_class();
 
     const on_wheel_number_input = (event) => {
         const $el = $(event.target.closest('.ui_number_input'));
-        const { value, step, disabled } = $el.data();
+        const { value, step, buttonStep, disabled } = $el.data();
         event.preventDefault();
         const delta = (event.originalEvent.deltaY > 0 ? -1 : (event.originalEvent.deltaY < 0 ? 1 : 0));
         if (!disabled && delta !== 0) {
-            set_value($el, (isNaN(value) ? 0 : value) + (step * delta)); // Intentionally not using get_step_amount
+            set_value($el, (isNaN(value) ? 0 : value) + ((buttonStep || step) * delta)); // Intentionally not using get_step_amount
             $el.trigger('input');
         }
     }
@@ -159,7 +159,7 @@ var Helper = new Helper_class();
     };
 
     const get_step_amount = ($el, increasing) => {
-        const { value, step, exponentialStepButtons } = $el.data();
+        const { value, step, buttonStep, exponentialStepButtons } = $el.data();
         if (exponentialStepButtons) {
             let amount = step;
             let absValue = Math.abs((isNaN(value) ? 0 : value));
@@ -175,7 +175,7 @@ var Helper = new Helper_class();
                 amount = 1;
             return amount;
         } else {
-            return step;
+            return buttonStep || step;
         }
     };
 
@@ -252,6 +252,7 @@ var Helper = new Helper_class();
                     min,
                     max,
                     step,
+                    buttonStep: definition.button_step, // when typed numbers can be more exact
                     stepDecimalPlaces,
                     exponentialStepButtons
                 });

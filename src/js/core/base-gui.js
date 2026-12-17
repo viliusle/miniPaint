@@ -11,7 +11,7 @@ import GUI_preview_class from './gui/gui-preview.js';
 import GUI_colors_class from './gui/gui-colors.js';
 import GUI_layers_class from './gui/gui-layers.js';
 import GUI_information_class from './gui/gui-information.js';
-import GUI_details_class from './gui/gui-details.js';
+import GUI_object_class from './gui/gui-object.js';
 import GUI_history_class from './gui/gui-history.js';
 import GUI_panels_class from './gui/gui-panels.js';
 import GUI_menu_class from './gui/gui-menu.js';
@@ -66,7 +66,7 @@ class Base_gui_class {
 		this.GUI_colors = new GUI_colors_class(this);
 		this.GUI_layers = new GUI_layers_class(this);
 		this.GUI_information = new GUI_information_class(this);
-		this.GUI_details = new GUI_details_class(this);
+		this.GUI_object = new GUI_object_class();
 		this.GUI_history = new GUI_history_class(this);
 		this.GUI_panels = new GUI_panels_class();
 		this.GUI_menu = new GUI_menu_class();
@@ -185,7 +185,6 @@ class Base_gui_class {
 		this.GUI_colors.render_main_colors();
 		this.GUI_layers.render_main_layers();
 		this.GUI_information.render_main_information();
-		this.GUI_details.render_main_details();
 		this.GUI_history.render_main_history();
 		this.GUI_menu.render_main();
 
@@ -248,13 +247,15 @@ class Base_gui_class {
 	}
 
 	/**
-	 * applies changes of active tool that are not applied yet (free transform)
+	 * applies changes that are not applied yet: value that is changed in top bar, free transform
 	 *
 	 * @returns {Promise|null} null if there is nothing to apply
 	 */
 	finish_tool_changes() {
 		var tool = this.GUI_tools.tools_modules[config.TOOL.name];
-		return tool && tool.object.finish_changes ? tool.object.finish_changes() : null;
+		var commit = this.GUI_object.commit();
+		var pending = tool && tool.object.finish_changes ? tool.object.finish_changes() : null;
+		return commit != null && pending != null ? Promise.all([commit, pending]) : commit || pending;
 	}
 
 	check_canvas_offset() {

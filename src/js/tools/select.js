@@ -64,7 +64,7 @@ class Select_tool_class extends Base_tools_class {
 		this.moving = false;
 		this.resizing = false;
 		this.snap_line_info = {x: null, y: null};
-		this.rotate_initial = null;
+		this.resize_start = null;
 		this.group_positions = null; //start positions of layers, when group is moved
 		this.moving_locked = false; //drag on locked layer
 
@@ -115,7 +115,7 @@ class Select_tool_class extends Base_tools_class {
 
 		//keyboard actions
 		document.addEventListener('keydown', (event) => {
-			if (config.TOOL.name != this.name)
+			if (!this.is_keyboard_used())
 				return;
 			if (this.POP.get_active_instances() > 0) {
 				return;
@@ -124,6 +124,11 @@ class Select_tool_class extends Base_tools_class {
 				return;
 			var k = event.key;
 
+			if (k == "Escape" && config.TOOL.name != this.name) {
+				//shape tool: next shape will be new
+				app.GUI.GUI_object.deselect();
+				return;
+			}
 			if (k == "Escape" && this.marquee != null) {
 				this.marquee = null;
 				config.need_render = true;
@@ -152,7 +157,7 @@ class Select_tool_class extends Base_tools_class {
 			}
 		});
 		document.addEventListener('keyup', (event) => {
-			if (config.TOOL.name != this.name)
+			if (!this.is_keyboard_used())
 				return;
 			if (this.POP.active == true)
 				return;
@@ -181,6 +186,13 @@ class Select_tool_class extends Base_tools_class {
 
 	on_leave() {
 		this.marquee = null;
+	}
+
+	/**
+	 * true if keys move or delete active layer: also object that is edited with shape tool
+	 */
+	is_keyboard_used() {
+		return config.TOOL.name == this.name || app.GUI.GUI_object.get_target() != null;
 	}
 
 	/**
@@ -245,7 +257,7 @@ class Select_tool_class extends Base_tools_class {
 			return;
 		}
 
-		this.rotate_initial = config.layer.rotate;
+		this.resize_start = this.Base_selection.get_geometry(config.layer);
 		this.set_hover(null);
 
 		if (this.Base_selection.mouse_lock != null && this.is_multi_move()) {
@@ -331,12 +343,13 @@ class Select_tool_class extends Base_tools_class {
 		}
 		else if (this.moving && this.group_positions) {
 			//move all layers of group
-			this.move_group(Math.round(mouse.x - mouse.click_x), Math.round(mouse.y - mouse.click_y));
+			this.move_group(...this.get_drag_distance(e, mouse));
 		}
 		else if (this.moving) {
 			//move object
-			config.layer.x = Math.round(mouse.x - mouse.click_x + this.mousedown_dimensions.x);
-			config.layer.y = Math.round(mouse.y - mouse.click_y + this.mousedown_dimensions.y);
+			let [dx, dy] = this.get_drag_distance(e, mouse);
+			config.layer.x = this.mousedown_dimensions.x + dx;
+			config.layer.y = this.mousedown_dimensions.y + dy;
 
 			//apply snap
 			var snap_info = this.calc_snap(e, config.layer.x, config.layer.y);
@@ -363,49 +376,18 @@ class Select_tool_class extends Base_tools_class {
 			return;
 		}
 		if (this.resizing) {
-			let x = config.layer.x;
-			let y = config.layer.y;
-			let width = config.layer.width;
-			let height = config.layer.height;
-
-			//reset values
-			config.layer.x = this.mousedown_dimensions.x;
-			config.layer.y = this.mousedown_dimensions.y;
-			config.layer.width = this.mousedown_dimensions.width;
-			config.layer.height = this.mousedown_dimensions.height;
-			if (
-				this.mousedown_dimensions.x !== x || this.mousedown_dimensions.y !== y ||
-				this.mousedown_dimensions.width !== width || this.mousedown_dimensions.height !== height
-			) {
-				app.State.do_action(
-					new app.Actions.Bundle_action('resize_layer', 'Resize Layer', [
-						new app.Actions.Update_layer_action(config.layer.id, {
-							x, y, width, height
-						})
-					])
-				);
-			}
-
-			//also handle rotation
-			let rotate = this.Base_selection.current_angle;
-			if(this.rotate_initial != rotate && rotate !== null){
-				//save state
-				config.layer.rotate = this.rotate_initial;
-				app.State.do_action(
-					new app.Actions.Bundle_action('resize_layer', 'Resize Layer', [
-						new app.Actions.Update_layer_action(config.layer.id, {
-							rotate
-						})
-					])
-				);
+			let action = this.Base_selection.get_resize_action(config.layer, this.resize_start);
+			if (action != null) {
+				app.State.do_action(action);
 			}
 		}
 		else if (this.moving && this.group_positions) {
 			this.finish_group_move();
 		}
 		else if (this.moving) {
-			var new_x = Math.round(mouse.x - mouse.click_x + this.mousedown_dimensions.x);
-			var new_y = Math.round(mouse.y - mouse.click_y + this.mousedown_dimensions.y);
+			var [dx, dy] = this.get_drag_distance(e, mouse);
+			var new_x = this.mousedown_dimensions.x + dx;
+			var new_y = this.mousedown_dimensions.y + dy;
 			config.layer.x = this.mousedown_dimensions.x;
 			config.layer.y = this.mousedown_dimensions.y;
 
@@ -442,12 +424,26 @@ class Select_tool_class extends Base_tools_class {
 		}
 	}
 
+	/**
+	 * distance from pressed place, Shift keeps one direction
+	 *
+	 * @returns {int[]} [x, y]
+	 */
+	get_drag_distance(e, mouse) {
+		var dx = Math.round(mouse.x - mouse.click_x);
+		var dy = Math.round(mouse.y - mouse.click_y);
+		if (e.shiftKey) {
+			return Math.abs(dx) > Math.abs(dy) ? [dx, 0] : [0, dy];
+		}
+		return [dx, dy];
+	}
+
 	render_overlay(ctx){
 		var ctx = this.Base_layers.ctx;
 		var mouse = this.get_mouse_info(event);
 
 		//maybe related tool have additional overlay render handlers?
-		if(config.layer.render_function != null) {
+		if (config.layer.render_function != null && this.Base_layers.get_selected_layers().length == 1) {
 			var render_class = config.layer.render_function[0];
 			var render_function = 'select';
 			if (
@@ -839,7 +835,7 @@ class Select_tool_class extends Base_tools_class {
 		var snap_position = { x: null, y: null };
 		var params = this.getParams();
 
-		if(config.SNAP === false || event.shiftKey == true){
+		if (config.SNAP === false || event.shiftKey == true || event.ctrlKey == true || event.metaKey == true) {
 			this.snap_line_info = {x: null, y: null};
 			return null;
 		}

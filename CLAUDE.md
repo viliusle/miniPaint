@@ -23,8 +23,10 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **Brushes** extend `Base_brush_class` (`stroke_start/move/end`); no own mouse/touch listeners; don't mix `config.mouse` with stroke points.
 - **Keep CPU and GPU versions in sync:** `adjustments(-gl)`, `distance-field`, `transform-mesh` / `transform-gl`.
 - **Pending tool changes:** implement `finish_changes()`; menu and shortcuts wait for it.
+- **Top bar** (`core/gui/gui-object.js`): edits selected object (`GUI_object.get_target()`), or attributes of the next one when a shape tool has nothing selected. Never change layer from attributes of shape tool in other way. New layer properties get a field there; opacity and composition are in layers panel. Fields: `attribute-fields.js`.
+- **Shapes** (`core/base-shape.js`): drawn shape stays selected; own handles with `get_points()` / `move_point()`. Toolbar button and menu of shapes: `tools/shape.js` (new shape needs only its file and `config.TOOLS`). Keys everywhere: Shift - ratio / 45°, Alt - from center, Ctrl - no snapping.
 - **Shortcuts:** only in `config-shortcuts.js`; no `keydown` listeners in modules, no keys in titles.
-- **Document file:** code replacing the document bundles `Set_document_file_action`; files open via `File_open_class.open_files()`; read `DataTransfer` before the first `await`. PSD: new layer properties go into `libs/psd/`, or `warn()` with a fixed string.
+- **Document file:** code replacing the document bundles `Set_document_file_action`; files open via `File_open_class.open_files()`, images are added with `add_image_layer()` (empty document gets image size, otherwise image is centered and fitted); read `DataTransfer` before the first `await`. PSD: new layer properties go into `libs/psd/`, or `warn()` with a fixed string.
 - **AI** (`libs/ai/`): local only, use `run_with_progress()`, re-check layer afterwards.
 - **Panels** may float: don't select through `.sidebar_right`; call `update_canvas()` on size changes.
 - **Translations:** English text is the key (`languages/*.json`); `//no-translate BEGIN/END`; To update translations, run: `npm run i18n:extract`.

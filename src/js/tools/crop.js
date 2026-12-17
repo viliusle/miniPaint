@@ -83,8 +83,8 @@ class Crop_class extends Base_tools_class {
 		var width = mouse.x - mouse.click_x;
 		var height = mouse.y - mouse.click_y;
 		
-		if(e.ctrlKey == true || e.metaKey){
-			//ctrl is pressed - crop will be calculated based on global width and height ratio
+		if (e.shiftKey == true) {
+			//Shift is pressed - crop will be calculated based on global width and height ratio
 			var ratio = config.WIDTH / config.HEIGHT;
 			var width_new = Math.round(height * ratio);
 			var height_new = Math.round(width / ratio);

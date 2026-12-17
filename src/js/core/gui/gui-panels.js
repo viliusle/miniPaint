@@ -8,17 +8,13 @@ import Helper_class from './../../libs/helpers.js';
 const STORAGE_KEY = 'panels';
 
 //default order, same as data-panel in index.html
-const PANELS = ['preview', 'colors', 'info', 'details', 'layers', 'history'];
-
-//layers and history must be visible without scrolling
-const COLLAPSED_BY_DEFAULT = ['details'];
+const PANELS = ['preview', 'colors', 'info', 'layers', 'history'];
 
 //cookies that were used before, only for collapsed panels
 const OLD_COOKIES = {
 	preview: 'toggle_preview',
 	colors: 'toggle_colors',
 	info: 'toggle_info',
-	details: 'toggle_details',
 };
 
 const DEFAULT_WIDTH = 200;
@@ -124,7 +120,7 @@ class GUI_panels_class {
 	get_default_layout() {
 		var panels = {};
 		for (var name of PANELS) {
-			panels[name] = { collapsed: COLLAPSED_BY_DEFAULT.includes(name), hidden: false, floating: null };
+			panels[name] = { collapsed: false, hidden: false, floating: null };
 		}
 		return { width: DEFAULT_WIDTH, order: [...PANELS], panels };
 	}

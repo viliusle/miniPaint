@@ -105,25 +105,30 @@ test('opacity and composition of selected layers', async ({ page }) => {
 
 	//opacity field
 	var before = await h.wait_idle(page);
-	//details panel can be collapsed: events of field
-	await page.evaluate(() => {
-		var input = document.getElementById('detail_opacity');
-		input.dispatchEvent(new Event('focus'));
-		input.value = '40';
-		input.dispatchEvent(new Event('change'));
-	});
+	const opacity = page.locator('#layer_opacity input');
+	await opacity.fill('40');
 	//preview
 	expect(await get(page, 'opacity')).toEqual({ A: 40, B: 40, C: 100, D: 40 });
-	await page.evaluate(() => document.getElementById('detail_opacity').dispatchEvent(new Event('blur')));
+	expect(await page.evaluate(() => window.State.action_history_index)).toBe(before.history);
+	await opacity.press('Enter');
 	var after = await h.wait_idle(page);
 	expect(after.history).toBe(before.history + 1);
 	expect(await get(page, 'opacity')).toEqual({ A: 40, B: 40, C: 100, D: 40 });
 	await h.check_undo_redo(page, before, after);
 
-	//reset
-	await page.evaluate(() => document.getElementById('reset_opacity').click());
-	await h.wait_idle(page);
-	expect(await get(page, 'opacity')).toEqual({ A: 100, B: 100, C: 100, D: 100 });
+	//Escape cancels
+	await opacity.fill('10');
+	await opacity.press('Escape');
+	expect((await h.wait_idle(page)).history).toBe(after.history);
+	expect(await get(page, 'opacity')).toEqual({ A: 40, B: 40, C: 100, D: 40 });
+
+	//composition in layers panel
+	before = await h.wait_idle(page);
+	await page.locator('#layer_composition').selectOption('screen');
+	after = await h.wait_idle(page);
+	expect(after.history).toBe(before.history + 1);
+	expect(await get(page, 'composition')).toEqual({ A: 'screen', B: 'screen', C: 'source-over', D: 'screen' });
+	await h.check_undo_redo(page, before, after);
 
 	//composition
 	before = await h.wait_idle(page);
@@ -264,7 +269,7 @@ test('move tool: click selects one layer, Ctrl + click adds or removes layer', a
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });
 
-test('layer details: box of selected layers, only basic fields, units', async ({ page }) => {
+test('top bar: box of selected layers, only basic fields, units', async ({ page }) => {
 	const report = await setup(page);
 	await page.evaluate(async () => {
 		window.AppConfig.WIDTH = 400;
@@ -277,23 +282,15 @@ test('layer details: box of selected layers, only basic fields, units', async ({
 			}
 		}
 		window.AppConfig.layers.find((layer) => layer.name == 'B').rotate = 30;
+		await window.Layers.Base_gui.GUI_tools.activate_tool('select');
 		await window.__select(['A', 'B']);
 		window.Layers.render();
 	});
 	await h.wait_idle(page);
-	//details panel can be collapsed: events of field
-	const field = (key) => page.evaluate((key) => {
-		var input = document.getElementById('detail_' + key);
-		return { value: input.value, placeholder: input.placeholder, disabled: input.disabled };
-	}, key);
+	const input = (key) => page.locator('#action_attributes .item.' + key + ' input').first();
 	const type = async (key, value) => {
-		await page.evaluate(([key, value]) => {
-			var input = document.getElementById('detail_' + key);
-			input.dispatchEvent(new Event('focus'));
-			input.value = value;
-			input.dispatchEvent(new Event('change'));
-			input.dispatchEvent(new Event('blur'));
-		}, [key, value]);
+		await input(key).fill(value);
+		await input(key).press('Enter');
 		return h.wait_idle(page);
 	};
 	const geometry = async () => {
@@ -304,7 +301,7 @@ test('layer details: box of selected layers, only basic fields, units', async ({
 
 	//X: box around both layers, B is rotated
 	const box = await page.evaluate(() => window.Layers.Base_gui.GUI_tools.tools_modules.transform.object.get_layers_box());
-	expect((await field('x')).value).toBe(String(Math.round(box.x)));
+	await expect(input('x')).toHaveValue(String(Math.round(box.x)));
 	var before = await h.wait_idle(page);
 	var after = await type('x', String(Math.round(box.x) + 40));
 	expect(after.history).toBe(before.history + 1);
@@ -312,12 +309,8 @@ test('layer details: box of selected layers, only basic fields, units', async ({
 	await h.check_undo_redo(page, before, after);
 
 	//only basic fields: no rotation, color, text and parameters of layer kind
-	const visible = () => page.evaluate(() => ({
-		rotate: document.getElementById('detail_rotate').closest('.row').style.display != 'none',
-		color: document.getElementById('detail_color').closest('.row').style.display != 'none',
-		text: document.getElementById('text_detail_params').style.display != 'none',
-		params: document.getElementById('parameters_container').children.length > 0,
-	}));
+	const visible = () => page.evaluate(() => Object.fromEntries(['angle', 'color', 'font', 'border_size', 'width'].map(
+		(key) => [key, document.querySelector('#action_attributes .item.' + key) != null])));
 	await page.evaluate(async () => {
 		for (var name of ['S1', 'S2']) {
 			await window.Layers.insert({ name: name, type: 'rectangle', render_function: ['rectangle', 'render'], x: 200,
@@ -325,33 +318,31 @@ test('layer details: box of selected layers, only basic fields, units', async ({
 		}
 	});
 	await h.wait_idle(page);
-	expect(await visible()).toEqual({ rotate: true, color: true, text: false, params: true });
+	expect(await visible()).toEqual({ angle: true, color: true, font: false, border_size: true, width: true });
 	await page.evaluate(() => window.__select(['S2', 'S1']));
 	await h.wait_idle(page);
-	expect(await visible()).toEqual({ rotate: false, color: false, text: false, params: false });
+	expect(await visible()).toEqual({ angle: false, color: false, font: false, border_size: false, width: true });
 	await page.evaluate(() => window.__select(['A', 'B']));
 	await h.wait_idle(page);
 
 	//not changed text: nothing
 	before = await h.wait_idle(page);
-	expect((await type('x', (await field('x')).value)).history).toBe(before.history);
+	expect((await type('x', await input('x').inputValue())).history).toBe(before.history);
 
-	//reset X: box to 0
-	await page.evaluate(() => document.getElementById('reset_x').click());
-	await h.wait_idle(page);
+	await type('x', '0');
 	expect(await page.evaluate(() => window.Layers.Base_gui.GUI_tools.tools_modules.transform.object
 		.get_layers_box().x)).toBeCloseTo(0, 0);
 
 	//one layer in centimeters: undo restores value in pixels
 	await page.evaluate(async () => {
-		window.Layers.Base_gui.GUI_details.Helper.setCookie('default_units', 'centimeters');
+		window.Layers.Base_gui.GUI_object.Helper.setCookie('default_units', 'centimeters');
 		await window.__select(['C']);
 	});
 	before = await h.wait_idle(page);
 	after = await type('x', '1');
 	expect((await get(page, 'x')).C).toBe(29);
 	await h.check_undo_redo(page, before, after);
-	await page.evaluate(() => window.Layers.Base_gui.GUI_details.Helper.setCookie('default_units', 'pixels'));
+	await page.evaluate(() => window.Layers.Base_gui.GUI_object.Helper.setCookie('default_units', 'pixels'));
 
 	expect(report.errors).toEqual([]);
 	expect(await h.get_alert_errors(page)).toEqual([]);

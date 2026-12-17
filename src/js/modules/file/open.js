@@ -296,22 +296,8 @@ class File_open_class {
 				tmpCanvasCtx.drawImage(video, 0, 0);
 				
 				//create requested layer
-				var new_layer = {
-					name: "Webcam #" + _this.Base_layers.auto_increment,
-					type: 'image',
-					data: tmpCanvas,
-					..._this.get_open_position(width, height),
-					width: width,
-					height: height,
-					width_original: width,
-					height_original: height,
-				};
-				app.State.do_action(
-					new app.Actions.Bundle_action('open_file_webcam', 'Open File Webcam', [
-						new app.Actions.Insert_layer_action(new_layer),
-						new app.Actions.Autoresize_canvas_action(width, height, null, true, true)
-					])
-				);
+				_this.add_image_layer(tmpCanvas, "Webcam #" + _this.Base_layers.auto_increment,
+					{ id: 'open_file_webcam', title: 'Open File Webcam' });
 				
 				//destroy
 				if(track != null){
@@ -382,25 +368,7 @@ class File_open_class {
 		var img = new Image();
 		img.crossOrigin = "Anonymous";
 		img.onload = function () {
-			var new_layer = {
-				name: "Data URL",
-				type: 'image',
-				link: img,
-				..._this.get_open_position(img.width, img.height),
-				width: img.width,
-				height: img.height,
-				width_original: img.width,
-				height_original: img.height,
-			};
-			app.State.do_action(
-				new app.Actions.Bundle_action('open_file_data_url', 'Open File Data URL', [
-					new app.Actions.Insert_layer_action(new_layer),
-					new app.Actions.Autoresize_canvas_action(img.width, img.height, null, true, true)
-				])
-			);
-			img.onload = function () {
-				config.need_render = true;
-			};
+			_this.add_image_layer(img, "Data URL", { id: 'open_file_data_url', title: 'Open File Data URL' });
 		};
 		img.onerror = function (ex) {
 			alertify.error('Sorry, image could not be loaded. Try copy image and paste it.');
@@ -498,13 +466,15 @@ class File_open_class {
 			if (documents.length > 0) {
 				await this.open_document_file(documents[0]);
 			}
+			//several images opened to empty document: it gets size of the largest one
+			var is_new = this.is_document_empty();
 			for (var item of images) {
 				if (!this.is_image(item.file)) {
 					alertify.error('Wrong file type, must be image, PSD or JSON.');
 					continue;
 				}
 				var is_document = options.is_document !== false && items.length == 1 && this.is_document_empty();
-				await this.open_image_file(item, is_document);
+				await this.open_image_file(item, is_document, is_new);
 			}
 		}
 		finally {
@@ -543,8 +513,9 @@ class File_open_class {
 	 *
 	 * @param {object} item
 	 * @param {boolean} is_document true if image is the whole document, then "Save" writes to its file
+	 * @param {boolean} is_new true if document gets size of image
 	 */
-	async open_image_file({ file, handle, name }, is_document) {
+	async open_image_file({ file, handle, name }, is_document, is_new) {
 		var url = await new Promise((resolve) => {
 			var reader = new FileReader();
 			reader.onload = () => resolve(reader.result);
@@ -562,26 +533,54 @@ class File_open_class {
 			return;
 		}
 
-		var actions = [
-			new app.Actions.Insert_layer_action({
-				name: name || file.name,
-				type: 'image',
-				data: url,
-				...this.get_open_position(image.width, image.height),
-				_exif: this.extract_exif(file),
-			}),
-		];
 		var document_file = null;
 		if (is_document) {
 			document_file = app.DocumentFile.create_file(file.name, { handle: handle || null, last_modified: file.lastModified });
-			if (document_file != null) {
-				actions.push(new app.Actions.Set_document_file_action(document_file));
-			}
 		}
-		await app.State.do_action(
-			new app.Actions.Bundle_action('open_image', 'Open Image', actions)
-		);
+		await this.add_image_layer(image, name || file.name, {
+			is_new: is_new,
+			settings: { _exif: this.extract_exif(file) },
+			actions: document_file != null ? [new app.Actions.Set_document_file_action(document_file)] : [],
+		});
 		app.DocumentFile.mark_saved(document_file);
+	}
+
+	/**
+	 * adds loaded image as layer. Empty document gets its size. Otherwise document is not changed: image is centered,
+	 * larger one is scaled down to fit, and "Select" tool is activated, so it can be moved and resized.
+	 *
+	 * @param {HTMLImageElement|HTMLCanvasElement} image it is used directly, so it must not be changed later
+	 * @param {string} name
+	 * @param {object} options
+	 *     id, title: history step
+	 *     is_new: true if document gets size of image, default - if document is empty
+	 *     settings: other properties of layer
+	 *     actions: other actions of the same history step
+	 */
+	async add_image_layer(image, name, { id = 'open_image', title = 'Open Image', is_new = null, settings = {}, actions = [] } = {}) {
+		var { width, height } = image;
+		await app.GUI.finish_tool_changes();
+		if (is_new == null) {
+			is_new = this.is_document_empty();
+		}
+		var position = is_new ? { x: 0, y: 0, width, height } : app.GUI.GUI_object.get_fit_size(image, 1);
+
+		await app.State.do_action(
+			new app.Actions.Bundle_action(id, title, [
+				new app.Actions.Insert_layer_action({
+					name: name,
+					type: 'image',
+					link: image,
+					...position,
+					width_original: width,
+					height_original: height,
+					...settings,
+				}),
+				is_new ? new app.Actions.Autoresize_canvas_action(width, height, null, true, true)
+					: new app.Actions.Activate_tool_action('select'),
+				...actions,
+			])
+		);
 	}
 
 	/**
@@ -590,23 +589,6 @@ class File_open_class {
 	is_document_empty() {
 		return config.layers.length == 1 && config.layers[0].type == null && this.Base_layers.is_layer_empty(config.layers[0].id)
 			&& this.Tools_settings.get_setting('enable_autoresize') != false && !config.SIZE_LOCKED;
-	}
-
-	/**
-	 * position of opened image: centered if user chose document size (canvas keeps it), else top left
-	 *
-	 * @param {int} width
-	 * @param {int} height
-	 * @returns {object} keys: x, y
-	 */
-	get_open_position(width, height) {
-		if (!config.SIZE_LOCKED) {
-			return { x: 0, y: 0 };
-		}
-		return {
-			x: Math.max(0, Math.round((config.WIDTH - width) / 2)),
-			y: Math.max(0, Math.round((config.HEIGHT - height) / 2)),
-		};
 	}
 
 	/**
@@ -735,25 +717,7 @@ class File_open_class {
 		var img = new Image();
 		img.crossOrigin = "Anonymous";
 		img.onload = function () {
-			var new_layer = {
-				name: layer_name,
-				type: 'image',
-				link: img,
-				..._this.get_open_position(img.width, img.height),
-				width: img.width,
-				height: img.height,
-				width_original: img.width,
-				height_original: img.height,
-			};
-			img.onload = function () {
-				config.need_render = true;
-			};
-			app.State.do_action(
-				new app.Actions.Bundle_action('open_file_url', 'Open File URL', [
-					new app.Actions.Insert_layer_action(new_layer),
-					new app.Actions.Autoresize_canvas_action(img.width, img.height, null, true, true)
-				])
-			);
+			_this.add_image_layer(img, layer_name, { id: 'open_file_url', title: 'Open File URL' });
 		};
 		img.onerror = function (ex) {
 			alertify.error('Sorry, image could not be loaded. Try copy image and paste it.');

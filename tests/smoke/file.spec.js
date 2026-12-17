@@ -139,7 +139,8 @@ test('second image is a layer, flat file asks before merging layers', async ({ p
 	await page.keyboard.press('Control+s');
 	await ok(page);
 	await expect.poll(() => title(page)).toBe('a.png - miniPaint');
-	expect(await page.evaluate(() => window.__info('a.png'))).toEqual({ width: 60, height: 40, color: [0, 255, 0, 255] });
+	//second image is in center
+	expect(await page.evaluate(() => window.__info('a.png', 25, 15))).toEqual({ width: 60, height: 40, color: [0, 255, 0, 255] });
 	expect((await page.evaluate(() => window.__info('b.png'))).width).toBe(20);
 
 	//not asked again
@@ -171,13 +172,10 @@ test('document size chosen by user is kept, opened image is centered', async ({ 
 	//not the document: "Save" does not write 100x80 picture into small.png
 	expect(await title(page)).not.toContain('small.png');
 
-	//larger image still grows canvas
+	//larger image is scaled down to 100x13
 	await page.evaluate(() => window.__open('wide.png'));
 	await h.wait_idle(page);
-	expect(await state()).toEqual({ size: [150, 80], locked: true, position: [0, 30] });
-
-	await page.evaluate(() => window.State.undo_action());
-	expect((await state()).size).toEqual([100, 80]);
+	expect(await state()).toEqual({ size: [100, 80], locked: true, position: [0, 34] });
 
 	//undo of New: auto size again, opened image becomes the document
 	await page.evaluate(async () => {
@@ -453,6 +451,75 @@ test('paste: image, file, SVG, data URL, text', async ({ page }) => {
 	expect(await layers(page)).toHaveLength(4);
 	await transfer(page, 'paste', [['image.png', 'image/png', '#ff0000']], {}, '#test_input');
 	expect(await layers(page)).toHaveLength(5);
+	await finish(page, report);
+});
+
+test('image added to document: centered, fitted, Select tool, document is not changed', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(async () => {
+		await window.__write('base.png', await window.__image(200, 100, '#ff0000'));
+		await window.__open('base.png');
+		window.__large = await window.__image(600, 600, '#00ff00');
+		window.__url = await new Promise((resolve) => {
+			var reader = new FileReader();
+			reader.onload = () => resolve(reader.result);
+			reader.readAsDataURL(window.__large);
+		});
+	});
+	await h.wait_idle(page);
+	const fitted = { x: 50, y: 0, width: 100, height: 100, width_original: 600, height_original: 600 };
+	const ways = {
+		open: () => page.evaluate(() => window.FileOpen.open_files([{ file: new File([window.__large], 'a.png', { type: 'image/png' }) }])),
+		paste: () => page.evaluate(() => window.FileOpen.open_pasted_files([new File([window.__large], 'image.png', { type: 'image/png' })])),
+		'data URL': () => page.evaluate(() => window.FileOpen.file_open_data_url_handler(window.__url)),
+		URL: () => page.evaluate(() => window.FileOpen.file_open_url_handler({ url: URL.createObjectURL(window.__large) })),
+	};
+	for (const [name, run] of Object.entries(ways)) {
+		await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('brush'));
+		const before = await h.wait_idle(page);
+		await run();
+		await expect.poll(() => page.evaluate(() => window.AppConfig.layers.length), { message: name }).toBe(2);
+		const after = await h.wait_idle(page);
+		expect(await page.evaluate(() => {
+			var { x, y, width, height, width_original, height_original } = window.AppConfig.layer;
+			return { x, y, width, height, width_original, height_original };
+		}), name).toEqual(fitted);
+		expect([after.document.width, after.document.height], name).toEqual([200, 100]);
+		expect(await page.evaluate(() => window.AppConfig.TOOL.name), name).toBe('select');
+		await h.check_undo_redo(page, before, after);
+		await page.evaluate(() => window.State.undo_action());
+	}
+
+	//buttons of top bar, center stays in place
+	await ways.paste();
+	await h.wait_idle(page);
+	const geometry = () => page.evaluate(() => ['x', 'y', 'width', 'height'].map((key) => window.AppConfig.layer[key]));
+	await page.locator('#action_attributes #original_size').click();
+	await expect.poll(geometry).toEqual([-200, -250, 600, 600]);
+	await page.locator('#action_attributes #fit_canvas').click();
+	await expect.poll(geometry).toEqual([50, 0, 100, 100]);
+
+	//small image keeps its size
+	await transfer(page, 'paste', [['image.png', 'image/png', '#ff0000']]);
+	expect(await geometry()).toEqual([85, 40, 30, 20]);
+	await finish(page, report);
+});
+
+test('several images opened to empty document: it gets size of the largest one', async ({ page }) => {
+	const report = await setup(page);
+	const before = await h.wait_idle(page);
+	await page.evaluate(async () => {
+		var files = [];
+		for (var [name, width, height] of [['a.png', 60, 40], ['b.png', 100, 30], ['c.png', 20, 90]]) {
+			files.push({ file: new File([await window.__image(width, height, '#ff0000')], name, { type: 'image/png' }) });
+		}
+		await window.FileOpen.open_files(files);
+	});
+	const after = await h.wait_idle(page);
+	expect([after.document.width, after.document.height]).toEqual([100, 90]);
+	expect(await page.evaluate(() => window.AppConfig.layers.map((layer) => [layer.name, layer.x, layer.y, layer.width, layer.height])))
+		.toEqual([['a.png', 0, 0, 60, 40], ['b.png', 0, 0, 100, 30], ['c.png', 0, 0, 20, 90]]);
+	await h.check_undo_redo(page, before, after);
 	await finish(page, report);
 });
 
