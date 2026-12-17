@@ -55,6 +55,7 @@ const LIB_SPECS = {
 	'libs/data-transfer': ['file'],
 	'core/base-embed': ['embed'],
 	'core/base-document-file': ['file', 'embed'],
+	'core/shape-attributes': ['shapes'],
 	'core/gui/gui-colors': ['colors'],
 	'core/components/swatches': ['colors'],
 	'core/components/color-': ['colors'],

@@ -117,6 +117,24 @@ function get_line_style() {
 	return { value: 'Solid', values: ['Solid', 'Dashed', 'Dotted'] };
 }
 
+//colors of new shapes
+const SHAPE_FILL_COLOR = '#90caf9';
+const SHAPE_BORDER_COLOR = '#1e88e5';
+
+/**
+ * attributes of shapes with fill, they share values, see core/shape-attributes.js
+ */
+function get_shape_style() {
+	return {
+		border_size: 4,
+		line_style: get_line_style(),
+		border: true,
+		fill: true,
+		border_color: SHAPE_BORDER_COLOR,
+		fill_color: SHAPE_FILL_COLOR,
+	};
+}
+
 config.TOOLS = [
 	{
 		name: 'select',
@@ -341,12 +359,7 @@ config.TOOLS = [
 		name: 'rectangle',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 			radius: {
 				value: 0,
 				min: 0,
@@ -358,12 +371,7 @@ config.TOOLS = [
 		name: 'ellipse',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 			circle: false,
 		},
 	},
@@ -379,134 +387,79 @@ config.TOOLS = [
 		name: 'triangle',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'right_triangle',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'romb',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'parallelogram',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'trapezoid',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'plus',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'pentagon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'hexagon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'star',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
+			...get_shape_style(),
 			corners: 5,
 			inner_radius: 40,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
 		},
 	},
 	{
 		name: 'heart',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'cylinder',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
@@ -516,27 +469,22 @@ config.TOOLS = [
 			border_size: 4,
 			line_style: get_line_style(),
 			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			border_color: SHAPE_BORDER_COLOR,
+			fill_color: SHAPE_FILL_COLOR,
 		},
 	},
 	{
 		name: 'tear',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'cog',
 		visible: false,
 		attributes: {
-			fill_color: '#555555',
+			fill_color: SHAPE_FILL_COLOR,
 		},
 	},
 	{
@@ -551,41 +499,26 @@ config.TOOLS = [
 		name: 'moon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'callout',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'pie',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
+			...get_shape_style(),
 			angle: {
 				value: 270,
 				min: 1,
 				max: 360,
 			},
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
 		},
 	},
 	{
@@ -837,12 +770,7 @@ config.TOOLS = [
 		name: 'polygon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			line_style: get_line_style(),
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 ];

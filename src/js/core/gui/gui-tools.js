@@ -9,6 +9,7 @@ import Helper_class from './../../libs/helpers.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 import Base_gui_class from '../base-gui.js';
 import { render_fields, get_attributes_layout, get_title } from './attribute-fields.js';
+import { load_shape_attributes, save_shape_attribute } from './../shape-attributes.js';
 
 var instance = null;
 
@@ -86,6 +87,7 @@ class GUI_tools_class {
 			this.active_tool = saved_tool;
 		}
 		this.load_saved_attributes();
+		load_shape_attributes(this.tools_modules.shape.object.get_shapes());
 
 		//left menu
 		for (var i in config.TOOLS) {
@@ -179,7 +181,7 @@ class GUI_tools_class {
 	}
 
 	/**
-	 * tool attributes that are remembered between page loads, stored as "<tool>_<attribute>" cookie
+	 * tool attributes that are remembered between page loads (shapes: core/shape-attributes.js), stored as "<tool>_<attribute>" cookie
 	 */
 	get_saved_attributes() {
 		return {
@@ -276,6 +278,10 @@ class GUI_tools_class {
 		}
 		else {
 			tool.attributes[key] = value;
+		}
+		var Shape = this.tools_modules.shape.object;
+		if (Shape.is_shape(tool.name)) {
+			save_shape_attribute(Shape.get_shapes(), tool, key, value);
 		}
 	}
 

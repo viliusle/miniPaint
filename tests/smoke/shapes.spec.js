@@ -451,3 +451,63 @@ test('line style: dashed and dotted, new and drawn shape, undo', async ({ page }
 	expect((await count_parts(100, 300, 150)).parts).toBe(1);
 	expect(report.errors).toEqual([]);
 });
+
+test('attributes: style is shared between shapes, remembered after reload, broken data is ignored', async ({ page }) => {
+	const report = await setup(page);
+	const get = (name) => page.evaluate((name) => Object.fromEntries(
+		Object.entries(window.AppConfig.TOOLS.find((tool) => tool.name == name).attributes)
+			.map(([key, item]) => [key, item !== null && typeof item == 'object' ? item.value : item])), name);
+	const reload = async () => {
+		await page.reload();
+		await page.waitForFunction(() => window.Layers && window.AppConfig && window.Layers.Base_gui
+			&& document.querySelector('#tools_container > #shape'));
+	};
+	page.removeAllListeners('dialog');
+	page.on('dialog', (dialog) => dialog.accept()); //question on exit
+	const defaults = await get('rectangle');
+
+	//attributes of next shape
+	await activate(page, 'rectangle');
+	await type(page, 'radius', 15);
+	await page.locator('#action_attributes #line_style').selectOption('Dashed');
+	//drawn shape
+	await drag(page, [100, 100], [300, 220]);
+	await type(page, 'border_size', 9);
+	await page.evaluate(() => {
+		const { GUI_tools } = window.Layers.Base_gui;
+		GUI_tools.on_attribute_change(window.AppConfig.TOOL, 'fill_color', '#ff0000');
+	});
+	await activate(page, 'line');
+	await type(page, 'size', 12);
+
+	const check = async () => {
+		expect(await get('rectangle')).toEqual({ ...defaults, radius: 15, line_style: 'Dashed', border_size: 9, fill_color: '#ff0000' });
+		expect(await get('ellipse')).toMatchObject({ line_style: 'Dashed', border_size: 9, fill_color: '#ff0000', circle: false });
+		expect(await get('cog')).toEqual({ fill_color: '#ff0000' });
+		expect(await get('line')).toEqual({ size: 12, line_style: 'Solid' });
+		expect(await get('arrow')).toEqual({ size: 12, line_style: 'Solid' });
+		expect((await get('brush')).size).toBe(4);
+	};
+	await check();
+	await reload();
+	await check();
+
+	const set_saved = (value) => page.evaluate((value) => localStorage.setItem('shape_attributes', value), value);
+	await set_saved(JSON.stringify({
+		shape_style: { fill_color: 'red', border_color: 5, border_size: -1, line_style: 'Other', fill: 'yes', unknown: 1 },
+		rectangle: { radius: null, square: 1 }, line_style: 'text',
+	}));
+	await reload();
+	expect(await get('rectangle')).toEqual(defaults);
+	for (const value of ['{broken', 'null', '[]', '5']) {
+		await set_saved(value);
+		await reload();
+		expect(await get('rectangle')).toEqual(defaults);
+	}
+
+	//shape without fill and border is not visible
+	await set_saved(JSON.stringify({ shape_style: { fill: false, border: false } }));
+	await reload();
+	expect(await get('rectangle')).toMatchObject({ fill: true, border: false });
+	expect(report.errors).toEqual([]);
+});
