@@ -688,6 +688,223 @@ test('clone: layer grows when stroke goes over its edge', async ({ page }) => {
 	await finish(page, report);
 });
 
+/**
+ * texture document with clone tool, source is set with right click
+ */
+async function setup_clone(page, source, values = {}) {
+	const report = await setup(page, TEXTURE);
+	const original = await read(page);
+	await activate(page, 'clone', { size: 20, hardness: 100, ...values });
+	const at = await get_position(page);
+	await page.mouse.click(...at(source), { button: 'right' });
+	return { report, original, at, before: await h.wait_idle(page) };
+}
+
+/**
+ * pixels around x, y must be copied from dx, dy further
+ */
+function expect_copied(pixel, original, x, y, dx, dy) {
+	for (var i = -4; i <= 4; i++) {
+		for (var j = -4; j <= 4; j++) expect(pixel(x + i, y + j)).toEqual(original(x + i - dx, y + j - dy));
+	}
+}
+
+const get_clone = (page, key) => page.evaluate((key) =>
+	window.Layers.Base_gui.GUI_tools.tools_modules.clone.object[key], key);
+
+test('clone: Shift + click continues previous stroke', async ({ page }) => {
+	const { report, original, before } = await setup_clone(page, [60, 50]);
+	await drag(page, [[150, 100], [150, 100]]);
+	await page.keyboard.down('Shift');
+	await drag(page, [[200, 100], [200, 100]]);
+	await page.keyboard.up('Shift');
+	const after = await h.wait_idle(page);
+	const pixel = await read(page);
+	for (const x of [150, 175, 200]) expect_copied(pixel, original, x, 100, 90, 50);
+	await h.check_undo_redo(page, before, after);
+	await finish(page, report);
+});
+
+test('clone: aligned strokes keep distance to source', async ({ page }) => {
+	const { report, original, at } = await setup_clone(page, [60, 50]);
+	await drag(page, [[150, 60], [150, 60]]);
+	await drag(page, [[200, 60], [200, 60]]);
+	var pixel = await read(page);
+	expect_copied(pixel, original, 150, 60, 90, 10);
+	expect_copied(pixel, original, 200, 60, 140, 10);
+
+	await activate(page, 'clone', { aligned: true });
+	await page.mouse.click(...at([60, 120]), { button: 'right' });
+	await drag(page, [[150, 150], [150, 150]]);
+	await drag(page, [[200, 160], [200, 160]]);
+	pixel = await read(page);
+	expect_copied(pixel, original, 150, 150, 90, 30);
+	expect_copied(pixel, original, 200, 160, 90, 30);
+
+	//new source starts new distance
+	await page.mouse.click(...at([30, 30]), { button: 'right' });
+	await drag(page, [[250, 100], [250, 100]]);
+	expect_copied(await read(page), original, 250, 100, 220, 70);
+	await finish(page, report);
+});
+
+test('clone: source mark is shown and follows stroke', async ({ page }) => {
+	const { report, at } = await setup_clone(page, [60, 50]);
+	const marks = () => page.evaluate(async () => {
+		var tool = window.Layers.Base_gui.GUI_tools.tools_modules.clone.object;
+		var list = [];
+		tool.draw_source_mark = function (ctx, x, y) {
+			list.push([Math.round(x), Math.round(y)]);
+			Object.getPrototypeOf(Object.getPrototypeOf(tool)).draw_source_mark.call(tool, ctx, x, y);
+		};
+		window.AppConfig.need_render = true;
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		delete tool.draw_source_mark;
+		return list.pop();
+	});
+	const near = (mark, x, y) => {
+		expect(Math.abs(mark[0] - x)).toBeLessThanOrEqual(1);
+		expect(Math.abs(mark[1] - y)).toBeLessThanOrEqual(1);
+	};
+	near(await marks(), 60, 50);
+	const with_mark = await read_screen(page);
+	await drag(page, [[150, 100], [180, 110]], { up: false });
+	near(await marks(), 90, 60);
+	await page.mouse.up();
+	near(await marks(), 60, 50);
+	await activate(page, 'clone', { aligned: true });
+	await page.mouse.move(...at([200, 120]));
+	near(await marks(), 110, 70);
+	await activate(page, 'brush');
+	expect(max_difference(await read_screen(page), with_mark), 'mark is drawn on screen').toBeGreaterThan(50);
+	await finish(page, report);
+});
+
+test('clone: long press chooses source without painting, right click during stroke is ignored', async ({ page }) => {
+	const { report, original, at, before } = await setup_clone(page, [60, 50]);
+	const session = await page.context().newCDPSession(page);
+	const [x, y] = at([200, 120]);
+	await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] });
+	await page.waitForTimeout(2300);
+	await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	const after = await h.wait_idle(page);
+	expect(after.document).toEqual(before.document);
+	expect(after.history).toBe(before.history);
+	const source = await get_clone(page, 'clone_coords');
+	expect(Math.abs(source.x - 200)).toBeLessThanOrEqual(1);
+	expect(Math.abs(source.y - 120)).toBeLessThanOrEqual(1);
+	expect(await page.locator('.ajs-message.ajs-success').count(), 'one message for each source').toBe(2);
+
+	//mouse: waiting before stroke does not cancel it
+	await page.mouse.click(...at([60, 50]), { button: 'right' });
+	const old_source = await get_clone(page, 'clone_coords');
+	await page.mouse.move(...at([150, 100]));
+	await page.mouse.down();
+	await page.waitForTimeout(2300);
+	await page.mouse.move(...at([180, 100]), { steps: 3 });
+	await page.mouse.down({ button: 'right' });
+	await page.mouse.up({ button: 'right' });
+	await page.mouse.move(...at([210, 100]), { steps: 3 });
+	await page.mouse.up();
+	expect((await h.wait_idle(page)).history - before.history).toBe(1);
+	expect(await get_clone(page, 'clone_coords')).toEqual(old_source);
+	const pixel = await read(page);
+	for (const px of [150, 180, 210]) expect_copied(pixel, original, px, 100, 90, 50);
+	expect(await get_clone(page, 'copy'), 'source image is released').toBe(null);
+	expect(await page.evaluate(() =>
+		typeof window.Layers.Base_gui.GUI_tools.tools_modules.clone.object.get_params_hash())).toBe('string');
+	await finish(page, report);
+});
+
+test('clone: previous layer is copied as it looks', async ({ page }) => {
+	const report = await setup(page, TEXTURE);
+	const original = await read(page);
+	const before = await page.evaluate(async () => {
+		var make = (color) => {
+			var canvas = document.createElement('canvas');
+			canvas.width = 300;
+			canvas.height = 200;
+			var ctx = canvas.getContext('2d');
+			ctx.fillStyle = color;
+			ctx.fillRect(0, 0, 300, 200);
+			return canvas;
+		};
+		await window.Layers.insert({ name: 'Red', type: 'image', data: make('#ff0000') });
+		await window.Layers.insert({ name: 'Empty' });
+		return window.State.action_history_index;
+	});
+	await activate(page, 'clone', { size: 20, hardness: 100, source_layer: 'Previous' });
+	const at = await get_position(page);
+	const history = (await h.wait_idle(page)).history;
+	expect(history).toBeGreaterThanOrEqual(before);
+
+	//choosing source does not change document, locked layer is not changed
+	await page.mouse.click(...at([60, 50]), { button: 'right' });
+	expect((await h.wait_idle(page)).history).toBe(history);
+	const set_red = (values) => page.evaluate((values) => {
+		var layer = window.AppConfig.layers.find((item) => item.name == 'Red');
+		if (values.mask) {
+			//left half is visible
+			values.mask = document.createElement('canvas');
+			values.mask.width = 300;
+			values.mask.height = 200;
+			values.mask.getContext('2d').fillRect(0, 0, 60, 200);
+		}
+		Object.assign(layer, values);
+		window.Layers.invalidate_render_cache();
+	}, values);
+	const top = () => read(page, true);
+
+	await drag(page, [[150, 30], [150, 30]]);
+	expect((await top())(150, 30)).toEqual([255, 0, 0, 255]);
+	await set_red({ opacity: 50 });
+	await drag(page, [[200, 30], [200, 30]]);
+	const alpha = (await top())(200, 30)[3];
+	expect(alpha).toBeGreaterThan(125);
+	expect(alpha).toBeLessThan(130);
+	await set_red({ opacity: 100, mask: true });
+	await drag(page, [[150, 80], [150, 80]]);
+	expect((await top())(146, 80)).toEqual([255, 0, 0, 255]);
+	expect((await top())(154, 80)[3], 'hidden by mask').toBe(0);
+	await set_red({ visible: false });
+	await drag(page, [[200, 80], [200, 80]]);
+	expect_copied(await top(), original, 200, 80, 140, 30);
+
+	//group
+	await set_red({ visible: true, mask: null });
+	await page.evaluate(async () => {
+		var config = window.AppConfig;
+		var top_id = config.layer.id;
+		await window.Layers.insert({ name: 'Group', type: 'group' });
+		var group = config.layer;
+		var red = config.layers.find((item) => item.name == 'Red');
+		group.order = red.order;
+		red.parent_id = group.id;
+		group.parent_id = null;
+		config.layer = config.layers.find((item) => item.id == top_id);
+		window.Layers.invalidate_render_cache();
+	});
+	expect(await page.evaluate(() => window.Layers.find_previous(window.AppConfig.layer.id).type)).toBe('group');
+	await drag(page, [[250, 80], [250, 80]]);
+	expect((await top())(250, 80)).toEqual([255, 0, 0, 255]);
+	await finish(page, report);
+});
+
+test('clone: locked empty layer shows one error', async ({ page }) => {
+	await setup(page, TEXTURE);
+	await page.evaluate(async () => {
+		await window.Layers.insert({ name: 'Empty' });
+		window.AppConfig.layer.locked = true;
+	});
+	await activate(page, 'clone', { source_layer: 'Previous' });
+	const at = await get_position(page);
+	await page.mouse.click(...at([60, 50]), { button: 'right' });
+	const before = await h.wait_idle(page);
+	const after = await drag(page, [[150, 100], [150, 100]]);
+	expect(after.document).toEqual(before.document);
+	expect(await h.get_alert_errors(page)).toEqual(['Layer is locked.']);
+});
+
 test('moving canvas with space does not paint', async ({ page }) => {
 	const report = await setup(page);
 	const before = await activate(page, 'brush', { size: 10 });

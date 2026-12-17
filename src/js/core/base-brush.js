@@ -198,6 +198,29 @@ class Base_brush_class extends Base_tools_class {
 		this.show_mouse_cursor(mouse.x, mouse.y, this.getParams().size, 'circle');
 	}
 
+	/**
+	 * draws cross at position from which pixels are copied
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {number} x
+	 * @param {number} y
+	 */
+	draw_source_mark(ctx, x, y) {
+		var size = 8 / config.ZOOM;
+		ctx.save();
+		for (var [color, width] of [['#ffffff', 3], ['#000000', 1]]) {
+			ctx.strokeStyle = color;
+			ctx.lineWidth = width / config.ZOOM;
+			ctx.beginPath();
+			ctx.moveTo(x - size, y);
+			ctx.lineTo(x + size, y);
+			ctx.moveTo(x, y - size);
+			ctx.lineTo(x, y + size);
+			ctx.stroke();
+		}
+		ctx.restore();
+	}
+
 	stroke_start(e, point, input) {}
 
 	stroke_move(e, points, input) {}

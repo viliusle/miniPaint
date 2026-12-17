@@ -590,6 +590,7 @@ config.TOOLS = [
 				max: 100,
 			},
 			pressure: false,
+			aligned: false,
 			source_layer: {
 				value: 'Current',
 				values: ['Current', 'Previous'],

@@ -159,19 +159,7 @@ class Heal_class extends Remove_class {
 			position.x += config.mouse.x - config.mouse.click_x;
 			position.y += config.mouse.y - config.mouse.click_y;
 		}
-		var size = 8 / config.ZOOM;
-		ctx.save();
-		for (var [color, width] of [['#ffffff', 3], ['#000000', 1]]) {
-			ctx.strokeStyle = color;
-			ctx.lineWidth = width / config.ZOOM;
-			ctx.beginPath();
-			ctx.moveTo(position.x - size, position.y);
-			ctx.lineTo(position.x + size, position.y);
-			ctx.moveTo(position.x, position.y - size);
-			ctx.lineTo(position.x, position.y + size);
-			ctx.stroke();
-		}
-		ctx.restore();
+		this.draw_source_mark(ctx, position.x, position.y);
 	}
 
 }
