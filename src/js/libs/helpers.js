@@ -160,7 +160,7 @@ class Helper_class {
 
 	hsvToHex(h, s, v) {
 		const rgb = this.hsvToRgb(h, s, v);
-		return this.rgbToHex(rgb.r, rgb.g, rgb.b);
+		return this.rgbToHex(Math.round(rgb.r), Math.round(rgb.g), Math.round(rgb.b));
 	}
 
 	/**

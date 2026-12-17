@@ -346,6 +346,9 @@ class Base_shape_class extends Base_tools_class {
 			is_vector: true,
 			...settings,
 		};
+		if (this.layer.color != null) {
+			app.GUI.GUI_colors.add_recent(this.layer.color);
+		}
 		return app.State.do_action(
 			new app.Actions.Bundle_action('new_' + this.name + '_layer', 'New ' + this.title + ' Layer', [
 				new app.Actions.Insert_layer_action(this.layer)

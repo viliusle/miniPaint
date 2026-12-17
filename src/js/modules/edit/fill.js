@@ -25,6 +25,8 @@ class Edit_fill_class {
 			return;
 		}
 
+		app.GUI.GUI_colors.add_recent();
+
 		var canvas = document.createElement('canvas');
 		canvas.width = is_empty ? config.WIDTH : layer.width_original;
 		canvas.height = is_empty ? config.HEIGHT : layer.height_original;

@@ -75,6 +75,7 @@ Spec files:
   `examples/open-edit-save.html`.
 - **layout.spec.js** - keyboard shortcuts (defaults, Photoshop keys of tools, other keyboard layouts, inputs and dialogs, changing them in
   Help > Keyboard Shortcuts), History panel, panels (collapse, order, floating, hidden, width, remembered layout), preview (proportions, navigation, zoom), status bar, themes.
+- **colors.spec.js** - colors panel and color picker dialog: hex input, alpha, exact slider values, swatches, recent colors.
 - **ai.spec.js** - remove background, select subject (with a tiny model made in the test, nothing is downloaded), AI upscale with the
   real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection

@@ -7,80 +7,91 @@
 		</div>
 	`;
 
+	const HEX = /^#[0-9A-F]{6}$/i;
+
 	const on_key_down_swatches = (event) => {
 		const $el = $(event.target.closest('.ui_swatches'));
-		const key = event.key;
-		const { rows, count, selectedIndex } = $el.data();
-		if (['Left', 'ArrowLeft'].includes(key)) {
-			event.preventDefault();
-			set_selected_index($el, selectedIndex - 1);
-			$el.trigger('input');
+		const { cols, hexes, selectedIndex, editable } = $el.data();
+		const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols };
+		if (event.target.closest('button') || event.ctrlKey || event.metaKey || event.altKey) {
+			return;
 		}
-		else if (['Right', 'ArrowRight'].includes(key)) {
+		if (moves[event.key] != undefined) {
 			event.preventDefault();
-			set_selected_index($el, selectedIndex + 1);
-			$el.trigger('input');
+			choose($el, selectedIndex == -1 ? 0 : selectedIndex + moves[event.key]);
 		}
-		else if (['Up', 'ArrowUp'].includes(key)) {
+		else if (event.key == 'Delete' && editable && hexes[selectedIndex] != undefined) {
 			event.preventDefault();
-			set_selected_index($el, selectedIndex - Math.floor(count / rows));
-			$el.trigger('input');
-		}
-		else if (['Down', 'ArrowDown'].includes(key)) {
-			event.preventDefault();
-			set_selected_index($el, selectedIndex + Math.floor(count / rows));
-			$el.trigger('input');
+			$el.trigger('swatch_delete', [selectedIndex]);
 		}
 	};
 
 	const on_click_swatches = (event) => {
-		const target = event.target;
-		const $el = $(target.closest('.ui_swatches'));
-		if (target.classList.contains('swatch')) {
-			const { swatches } = $el.data();
-			set_selected_index($el, swatches.indexOf(target));
+		const $el = $(event.target.closest('.ui_swatches'));
+		if (event.target.closest('button')) {
+			$el.trigger('swatch_add');
+			return;
+		}
+		choose($el, get_index($el, event.target));
+	};
+
+	const on_context_menu_swatches = (event) => {
+		const $el = $(event.target.closest('.ui_swatches'));
+		event.preventDefault();
+		const index = get_index($el, event.target);
+		if ($el.data('editable') && index != -1) {
+			$el.trigger('swatch_menu', [index, event.clientX, event.clientY]);
+		}
+	};
+
+	const get_index = ($el, target) => {
+		return $el.find('.swatch').get().indexOf(target);
+	};
+
+	const choose = ($el, index) => {
+		if ($el.data('hexes')[index] != undefined) {
+			set_selected_index($el, index);
 			$el.trigger('input');
 		}
 	};
 
 	const set_selected_index = ($el, index) => {
-		const { readonly, swatches } = $el.data();
-		if (swatches[index]) {
-			$el.data('selectedIndex', index);
-			if (!readonly) {
-				$el.find('.active').removeClass('active');
-				$(swatches[index]).addClass('active');
-			}
-		}
+		$el.data('selectedIndex', index);
+		$el.find('.swatch').each((i, swatch) => {
+			swatch.classList.toggle('active', i === index);
+		});
 	};
 
+	/**
+	 * highlights swatch that has this color
+	 */
 	const set_selected_hex = ($el, hex) => {
-		const { selectedIndex, swatches } = $el.data();
-		if (/^\#[0-9A-F]{6}$/gi.test(hex)) {
-			const swatch = swatches[selectedIndex];
-			$(swatch)
-				.data('hex', hex)
-				.css('background-color', hex);
+		const { hexes, selectedIndex } = $el.data();
+		const index = hexes.indexOf(hex.toLowerCase());
+		if (index !== selectedIndex) {
+			set_selected_index($el, index);
 		}
+		$el.find('button').prop('disabled', index != -1);
 	};
 
-	const set_all_hex = ($el, hexArray) => {
-		hexArray = hexArray || [];
-		const { swatches } = $el.data();
-		for (let i = 0; i < swatches.length; i++) {
-			if (hexArray[i]) {
-				const hex = hexArray[i];
-				if (/^\#[0-9A-F]{6}$/gi.test(hex)) {
-					$(swatches[i])
-						.data('hex', hex)
-						.css('background-color', hex);
-				}
-			} else {
-				break;
-			}
-		}
-	}
+	const set_all_hex = ($el, hexes) => {
+		hexes = hexes.filter((hex) => HEX.test(hex)).map((hex) => hex.toLowerCase());
+		const group = $el.find('.swatch_group')[0];
+		group.querySelectorAll('.swatch').forEach((swatch) => swatch.remove());
+		group.prepend(...hexes.map((hex) => {
+			const swatch = document.createElement('div');
+			swatch.className = 'swatch';
+			swatch.title = hex;
+			swatch.style.backgroundColor = hex;
+			return swatch;
+		}));
+		$el.data({ hexes, selectedIndex: -1 });
+	};
 
+	/**
+	 * Grid of colors. Events: input - color was chosen. If it is editable, also swatch_add, swatch_delete (index) and
+	 * swatch_menu (index, x, y).
+	 */
 	$.fn.uiSwatches = function(behavior, ...args) {
 		let returnValues = [];
 		for (let i = 0; i < this.length; i++) {
@@ -91,11 +102,8 @@
 				const definition = behavior || {};
 
 				const id = definition.id != null ? definition.id : el.getAttribute('id');
-				const cols = definition.cols;
-				const rows = definition.rows || 1;
-				const count = definition.count || 10;
-				const readonly = definition.readonly || false;
-				const selectedIndex = definition.selectedIndex != null ? definition.selectedIndex : 0;
+				const cols = definition.cols || 7;
+				const editable = definition.editable || false;
 
 				$(el).after(template);
 				const oldEl = el;
@@ -104,60 +112,38 @@
 				this[i] = el;
 
 				const $el = $(el);
-
 				const swatchGroup = $el.find('.swatch_group')[0];
-
+				swatchGroup.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
 				if (id) {
 					el.setAttribute('id', id);
 				}
-				if (cols) {
-					swatchGroup.classList.add('cols_' + cols);
-				}
-				swatchGroup.classList.add('rows_' + rows);
-
-				const swatches = [];
-				for (let i = 0; i < count; i++) {
-					const swatch = document.createElement('div');
-					swatch.classList.add('swatch');
-					$(swatch).data('hex', '#ffffff');
-					swatches.push(swatch);
-					swatchGroup.appendChild(swatch);
-					if (i === selectedIndex && !readonly) {
-						swatch.classList.add('active');
-					}
+				if (editable) {
+					const button = document.createElement('button');
+					button.type = 'button';
+					button.className = 'swatch_add trn';
+					button.title = 'Add Color to Swatches';
+					button.textContent = '+';
+					swatchGroup.appendChild(button);
 				}
 
-				$el.data({
-					selectedIndex,
-					swatchGroup,
-					swatches,
-					count,
-					cols,
-					rows,
-					readonly
-				});
+				$el.data({ cols, editable });
+				set_all_hex($el, []);
 
 				$el
 					.on('click', on_click_swatches)
+					.on('contextmenu', on_context_menu_swatches)
 					.on('keydown', on_key_down_swatches);
 			}
 			// Behaviors
 			else if (behavior === 'set_selected_hex') {
-				const newValue = args[0] + '';
-				set_selected_hex($(el), newValue);
+				set_selected_hex($(el), args[0] + '');
 			}
 			else if (behavior === 'get_selected_hex') {
-				const { selectedIndex, swatches } = $(el).data();
-				returnValues.push($(swatches[selectedIndex]).data('hex'));
+				const { selectedIndex, hexes } = $(el).data();
+				returnValues.push(hexes[selectedIndex]);
 			}
 			else if (behavior === 'set_all_hex') {
-				set_all_hex($(el), args[0]);
-			}
-			else if (behavior === 'get_all_hex') {
-				const { swatches } = $(el).data();
-				for (let swatch of swatches) {
-					returnValues.push($(swatch).data('hex'));
-				}
+				set_all_hex($(el), args[0] || []);
 			}
 		}
 		if (returnValues.length > 0) {

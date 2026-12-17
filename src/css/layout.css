@@ -1107,6 +1107,82 @@ canvas{
 	}
 }
 
+/* ========== colors ======================================================== */
+
+.color_panel{
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.color_panel [hidden]{
+	display: none;
+}
+.color_panel .ui_input_grid{
+	margin: 0;
+}
+.color_panel_top{
+	display: flex;
+	gap: 5px;
+}
+.color_panel_top .ui_color_sample{
+	cursor: pointer;
+	flex-shrink: 0;
+}
+.color_panel_top .color_hex{
+	flex: 1;
+	min-width: 0;
+	width: 0;
+}
+.color_panel_top .ui_icon_button{
+	padding: 0 4px;
+}
+.color_hex:invalid{
+	border-color: var(--text-color-red);
+}
+/* fixed height, because panel can be wide */
+.color_panel .ui_color_picker_gradient{
+	height: 120px;
+	padding: 0;
+}
+.color_channels_mode{
+	margin-bottom: 4px;
+}
+.color_channels_mode button{
+	flex: 1;
+	padding: 2px 0;
+	font-size: 11px;
+}
+.color_recent{
+	margin-top: 5px;
+}
+.color_recent > .text_muted{
+	margin-bottom: 2px;
+	font-size: 11px;
+}
+#swatch_menu{
+	position: fixed;
+	z-index: 10;
+	padding: 4px;
+	background-color: var(--area-background-color);
+	border: 1px solid var(--border-color);
+	border-radius: var(--button-border-radius);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+#swatch_menu button{
+	display: block;
+	width: 100%;
+	padding: 5px 10px;
+	background: none;
+	border: 0;
+	box-shadow: none;
+	text-align: start;
+}
+#swatch_menu button:hover,
+#swatch_menu button:focus-visible{
+	background-color: var(--background-color-hover);
+	outline: 0;
+}
+
 /* ========== dialogs ======================================================= */
 
 #dialog_color_picker_group {

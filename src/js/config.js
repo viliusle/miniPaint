@@ -24,7 +24,13 @@ config.need_render_changed_params = false; // Set specifically when param change
 config.mouse = {};
 config.mouse_lock = null;
 config.swatches = {
-	default: [] // Only default used right now, object format for swatch swapping in future.
+	//user can change them, see core/gui/gui-colors.js
+	default: [
+		'#000000', '#404040', '#808080', '#c0c0c0', '#ffffff', '#795548', '#f4c7a1',
+		'#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa',
+		'#ef9a9a', '#ffcc80', '#fff59d', '#a5d6a7', '#90caf9', '#ce93d8',
+	],
+	recent: [], //last used colors
 };
 config.user_fonts = {};
 config.guides_enabled = true;

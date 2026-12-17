@@ -1,3 +1,4 @@
+import app from './../../app.js';
 import Helper_class from './../../libs/helpers.js';
 import Dialog_class from './../../libs/popup.js';
 import GUI_colors_class from './../gui/gui-colors.js';
@@ -40,6 +41,7 @@ const Helper = new Helper_class();
 				set_value($el, colorsDialog.COLOR + (colorsDialog.ALPHA < 255 ? colorsDialog.ALPHA.toString(16).padStart(2, '0') : ''));
 				$el.trigger('input');
 				$el.trigger('change');
+				app.GUI.GUI_colors.add_recent(colorsDialog.COLOR);
 				colorsDialog = null;
 			},
 			params: [

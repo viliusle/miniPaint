@@ -148,6 +148,7 @@ class Fill_class extends Base_tools_class {
 	}
 
 	fill_with_color(ctx) {
+		app.GUI.GUI_colors.add_recent();
 		var color = this.Helper.hexToRgb(config.COLOR);
 		ctx.fillStyle = 'rgba(' + color.r + ', ' + color.g + ', ' + color.b + ', ' + (config.ALPHA / 255) + ')';
 		ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);

@@ -1,3 +1,4 @@
+import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import colorThief_class from './../../libs/color-thief.js';
@@ -33,14 +34,26 @@ class Image_color_class {
 			params: [
 				{title: "Dominant color:", html: this.generate_color_box(dominant, 200)},
 			],
+			on_load: (params, popup) => {
+				popup.el.querySelector('#palette_add_swatches').addEventListener('click', () => {
+					if (app.GUI.GUI_colors.add_swatches(colors)) {
+						alertify.success('Colors were added to swatches.');
+					}
+				});
+			},
 		};
+		var colors = [dominant];
 		for (var i in palette) {
 			var rgb = this.to_hex(palette[i]);
+			colors.push(rgb);
 			i = parseInt(i);
 			settings.params.push(
 				{title: "Color #" + (i + 1) + ":", html: this.generate_color_box(rgb, 100)}
 			);
 		}
+		settings.params.push(
+			{title: "", html: '<button type="button" class="trn" id="palette_add_swatches">Add to Swatches</button>'}
+		);
 		this.POP.show(settings);
 	}
 

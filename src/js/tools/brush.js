@@ -72,6 +72,7 @@ class Brush_class extends Base_brush_class {
 		var params_hash = this.get_params_hash();
 		var params = this.get_layer_params(input.params);
 		var in_selection = this.needs_new_draft();
+		app.GUI.GUI_colors.add_recent();
 		if (!this.can_continue_layer(params, params_hash) || in_selection) {
 			//register new object - current layer is not ours or params changed, or painting in selection
 			var previous_layer = config.layer;
