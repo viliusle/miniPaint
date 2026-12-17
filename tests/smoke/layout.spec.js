@@ -315,7 +315,7 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 		await page.reload();
 		await page.waitForFunction(() => window.Shortcuts && document.body.classList.contains('loaded'));
 	};
-	const default_order = ['preview', 'colors', 'info', 'layers', 'history'];
+	const default_order = ['preview', 'colors', 'layers', 'history'];
 	expect(await get_docked(page)).toEqual(default_order);
 
 	//collapse
@@ -324,9 +324,9 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 
 	//other place in sidebar
 	await panel(page, 'history').locator('h2').scrollIntoViewIfNeeded();
-	const info = await panel(page, 'info').boundingBox();
-	await drag(page, panel(page, 'history').locator('h2'), info.x + 50, info.y + 3);
-	const order = ['preview', 'colors', 'history', 'info', 'layers'];
+	const layers = await panel(page, 'layers').boundingBox();
+	await drag(page, panel(page, 'history').locator('h2'), layers.x + 50, layers.y + 3);
+	const order = ['preview', 'colors', 'history', 'layers'];
 	expect(await get_docked(page)).toEqual(order);
 	await expect(page.locator('#history_list')).toBeVisible();
 
@@ -346,18 +346,18 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 	await page.evaluate(() => window.State.undo_action()); //no question on exit
 
 	await reload();
-	expect(await get_docked(page)).toEqual(order.slice(0, 4));
+	expect(await get_docked(page)).toEqual(order.slice(0, 3));
 	expect(await panel(page, 'layers').boundingBox()).toMatchObject({ x: position.x, y: position.y });
 
 	//back to sidebar, last place
-	const last = await panel(page, 'info').boundingBox();
+	const last = await panel(page, 'history').boundingBox();
 	await drag(page, panel(page, 'layers').locator('h2'), last.x + 60, last.y + 300);
 	expect(await get_docked(page)).toEqual(order);
 
 	//menu
 	await page.locator('#main_menu .menu_bar a', { hasText: 'View' }).click();
 	await page.locator('#main_menu .menu_dropdown a', { hasText: 'Panels' }).click();
-	await expect(page.locator('#main_menu a[aria-checked="true"]')).toHaveCount(5);
+	await expect(page.locator('#main_menu a[aria-checked="true"]')).toHaveCount(5); //4 panels and status bar
 	await page.locator('#main_menu .menu_dropdown a[aria-checked]', { hasText: 'Preview' }).click();
 	await expect(panel(page, 'preview')).toBeHidden();
 	await page.keyboard.press('F7');
@@ -401,12 +401,102 @@ test('panels: width, hide all, canvas uses free space', async ({ page }) => {
 	expect(await get_width()).toBe(width);
 
 	//small screen has no floating panels
-	await drag(page, panel(page, 'info').locator('h2'), 500, 300);
-	await expect(page.locator('#floating_panels > [data-panel="info"]')).toBeVisible();
+	await drag(page, panel(page, 'colors').locator('h2'), 500, 300);
+	await expect(page.locator('#floating_panels > [data-panel="colors"]')).toBeVisible();
 	await page.setViewportSize({ width: 600, height: 800 });
-	await expect.poll(async () => (await get_docked(page)).length).toBe(5);
+	await expect.poll(async () => (await get_docked(page)).length).toBe(4);
 	await page.setViewportSize({ width: 1400, height: 900 });
-	await expect(page.locator('#floating_panels > [data-panel="info"]')).toBeVisible();
+	await expect(page.locator('#floating_panels > [data-panel="colors"]')).toBeVisible();
+	expect(report.errors).toEqual([]);
+});
+
+//status bar
+
+test('status bar: zoom, size, mouse position, selection', async ({ page }) => {
+	const report = await h.open_app(page);
+	const zoom = page.locator('#status_zoom');
+	const size = page.locator('#status_size');
+	const position = page.locator('#status_position');
+	const selection = page.locator('#status_selection');
+	const { width, height } = await page.evaluate(() => ({ width: window.AppConfig.WIDTH, height: window.AppConfig.HEIGHT }));
+	await expect(size).toHaveText(width + ' × ' + height + ' px');
+	await expect(selection).toBeHidden();
+
+	//first pixel is 0, 0, same position as tools use
+	await menu(page, 'view/zoom.original');
+	await expect(zoom).toHaveText('100%');
+	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	await page.mouse.move(canvas.x + 1, canvas.y + 1);
+	const get_mouse = () => page.evaluate(() => {
+		var { x, y } = window.AppConfig.mouse;
+		return 'X: ' + Math.floor(x) + '  Y: ' + Math.floor(y);
+	});
+	expect(await position.textContent()).toMatch(/^X: [01] {2}Y: [01]$/);
+	expect(await position.textContent()).toBe(await get_mouse());
+	await page.mouse.move(canvas.x + 300, canvas.y + 200);
+	expect(await position.textContent()).toBe(await get_mouse());
+
+	//zoom with mouse wheel, mouse does not move
+	const before = await position.textContent();
+	await page.mouse.move(canvas.x + 10, canvas.y + 10);
+	await page.mouse.wheel(0, -100);
+	await expect(zoom).toHaveText('150%');
+	await expect(position).not.toHaveText(before);
+	await page.mouse.move(5, 300);
+	await expect(position).toHaveText('');
+
+	//click: 100%, then fit
+	await zoom.click();
+	await expect(zoom).toHaveText('100%');
+	await zoom.click();
+	await expect(zoom).not.toHaveText('100%');
+	expect(await page.evaluate(() => document.activeElement.id)).not.toBe('status_zoom');
+
+	//selection and size, also with undo and without moving the mouse
+	await page.evaluate(() => window.Layers.Selection.select_rect(10, 10, 200, 150));
+	await expect(selection).toHaveText(/200 × 150 px/);
+	await page.evaluate(() => window.State.undo_action());
+	await expect(selection).toBeHidden();
+	await size.click();
+	await expect(page.locator('#popups')).toContainText('Canvas Size');
+	await page.locator('#pop_data_w').fill('500');
+	await page.keyboard.press('Enter');
+	await expect(size).toHaveText('500 × ' + height + ' px');
+	await page.evaluate(() => window.State.undo_action());
+	await expect(size).toHaveText(width + ' × ' + height + ' px');
+	expect(report.errors).toEqual([]);
+});
+
+test('status bar: units, hide, small screen', async ({ page }) => {
+	const report = await h.open_app(page);
+	const bar = page.locator('#status_bar');
+	const get_height = () => page.evaluate(() => document.getElementById('main_wrapper').clientHeight);
+	const height = await get_height();
+
+	await page.keyboard.press('F8');
+	await expect(bar).toBeHidden();
+	expect(await get_height()).toBe(height + 22);
+	expect(await page.evaluate(() => document.getElementById('canvas_minipaint_overlay').height)).toBe(height + 22);
+	await page.reload();
+	await page.waitForFunction(() => window.Shortcuts && document.body.classList.contains('loaded'));
+	await expect(bar).toBeHidden();
+	await page.keyboard.press('F8');
+	await expect(bar).toBeVisible();
+	expect(await get_height()).toBe(height);
+
+	await page.evaluate(() => {
+		var settings = window.Layers.Base_gui.Tools_settings;
+		settings.save_setting('default_units', 'inches');
+		settings.save_setting('default_units_short', '"');
+		window.Layers.Base_gui.GUI_status_bar.update_units();
+		window.Layers.Base_gui.set_size(720, 360);
+		window.Layers.render();
+	});
+	await expect(page.locator('#status_size')).toHaveText('10 × 5 "');
+
+	await page.setViewportSize({ width: 400, height: 700 });
+	await expect(page.locator('#status_size')).toBeVisible();
+	await expect(page.locator('#status_position')).toBeHidden();
 	expect(report.errors).toEqual([]);
 });
 

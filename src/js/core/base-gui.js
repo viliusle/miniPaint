@@ -10,7 +10,7 @@ import GUI_tools_class from './gui/gui-tools.js';
 import GUI_preview_class from './gui/gui-preview.js';
 import GUI_colors_class from './gui/gui-colors.js';
 import GUI_layers_class from './gui/gui-layers.js';
-import GUI_information_class from './gui/gui-information.js';
+import GUI_status_bar_class from './gui/gui-status-bar.js';
 import GUI_object_class from './gui/gui-object.js';
 import GUI_history_class from './gui/gui-history.js';
 import GUI_panels_class from './gui/gui-panels.js';
@@ -65,7 +65,7 @@ class Base_gui_class {
 		this.GUI_preview = new GUI_preview_class(this);
 		this.GUI_colors = new GUI_colors_class(this);
 		this.GUI_layers = new GUI_layers_class(this);
-		this.GUI_information = new GUI_information_class(this);
+		this.GUI_status_bar = new GUI_status_bar_class(this);
 		this.GUI_object = new GUI_object_class();
 		this.GUI_history = new GUI_history_class(this);
 		this.GUI_panels = new GUI_panels_class();
@@ -174,6 +174,7 @@ class Base_gui_class {
 	}
 
 	render_main_gui() {
+		this.GUI_status_bar.render_main_status_bar();
 		this.GUI_panels.render_main_panels();
 		this.autodetect_dimensions();
 
@@ -184,7 +185,6 @@ class Base_gui_class {
 		this.GUI_preview.render_main_preview();
 		this.GUI_colors.render_main_colors();
 		this.GUI_layers.render_main_layers();
-		this.GUI_information.render_main_information();
 		this.GUI_history.render_main_history();
 		this.GUI_menu.render_main();
 

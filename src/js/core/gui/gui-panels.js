@@ -8,13 +8,12 @@ import Helper_class from './../../libs/helpers.js';
 const STORAGE_KEY = 'panels';
 
 //default order, same as data-panel in index.html
-const PANELS = ['preview', 'colors', 'info', 'layers', 'history'];
+const PANELS = ['preview', 'colors', 'layers', 'history'];
 
 //cookies that were used before, only for collapsed panels
 const OLD_COOKIES = {
 	preview: 'toggle_preview',
 	colors: 'toggle_colors',
-	info: 'toggle_info',
 };
 
 const DEFAULT_WIDTH = 200;

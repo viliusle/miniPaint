@@ -57,6 +57,7 @@ const LIB_SPECS = {
 	'core/base-document-file': ['file', 'embed'],
 	'core/gui/gui-history': ['history'],
 	'core/gui/gui-panels': ['layout'],
+	'core/gui/gui-status-bar': ['layout'],
 	'core/gui/gui-menu': ['layout', 'menu has targets'],
 };
 

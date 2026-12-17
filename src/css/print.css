@@ -14,6 +14,7 @@
 	.sidebar_right,
 	.sidebar_resizer,
 	.floating_panels,
+	.status_bar,
 	.submenu,
 	.main_menu{
 		display: none;

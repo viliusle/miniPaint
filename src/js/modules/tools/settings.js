@@ -92,7 +92,7 @@ class Tools_settings_class {
 		config.guides_enabled = this.get_setting('guides');
 		this.Base_gui.change_theme(this.get_setting('theme'));
 		this.Base_gui.set_large_tool_icons(this.get_setting('large_tool_icons'));
-		this.Base_gui.GUI_information.update_units();
+		this.Base_gui.GUI_status_bar.update_units();
 		
 		//finish
 		this.Base_gui.prepare_canvas();
@@ -137,6 +137,7 @@ class Tools_settings_class {
 			'thick_guides': false,
 			'enable_autoresize': config.enable_autoresize_by_default,
 			'large_tool_icons': false,
+			'status_bar': true,
 			'grid': false,
 			'grid_size': 50,
 			'grid_subdivisions': 5,

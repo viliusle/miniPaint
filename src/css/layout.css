@@ -11,13 +11,14 @@
 	overflow: hidden;
 
 	-ms-grid-rows: auto 1fr;
-	grid-template-rows: auto 1fr;
+	grid-template-rows: auto 1fr auto;
 	-ms-grid-columns: auto 1fr auto;
 	grid-template-columns: auto 1fr auto;
 
 	grid-template-areas:
 		"submenu submenu submenu"
-		"sidebar_left main sidebar_right";
+		"sidebar_left main sidebar_right"
+		"sidebar_left status_bar sidebar_right";
 }
 .trn{}
 .toggle{
@@ -1001,6 +1002,57 @@ canvas{
 	}
 }
 
+/* ========== status bar ==================================================== */
+
+.status_bar{
+	grid-area: status_bar;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-color);
+	user-select: none;
+}
+.status_bar.hidden{
+	display: none;
+}
+.status_bar > *{
+	flex: none;
+	padding: 2px 8px;
+}
+.status_bar button{
+	border: none;
+	border-radius: 3px;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.status_bar button:hover{
+	background-color: var(--background-color-hover);
+}
+.status_bar button:focus-visible{
+	outline: 2px solid var(--background-color-active);
+	outline-offset: -2px;
+}
+.status_position{
+	/* selection size does not move together with the mouse */
+	min-width: 130px;
+	white-space: pre;
+}
+@media screen and (max-width:700px){
+	.status_position,
+	.status_selection{
+		display: none;
+	}
+}
+
 /* ========== dialogs ======================================================= */
 
 #dialog_color_picker_group {
@@ -1245,6 +1297,7 @@ body.drop_active::after{
 	bottom: 0;
 }
 .panels_hidden .submenu,
+.panels_hidden .status_bar,
 .panels_hidden .sidebar_left,
 .panels_hidden #shapes_menu,
 .panels_hidden .sidebar_right,
@@ -1309,8 +1362,8 @@ html[dir="rtl"] input[type="range"],
 html[dir="rtl"] input[type="color"]{
 	direction: ltr;
 }
-html[dir="rtl"] #toggle_info span:not(.label){
-	/* "1024 x 768" must not be reordered by surrounding Arabic text */
+html[dir="rtl"] .status_bar .value{
+	/* "1024 × 768" must not be reordered by surrounding Arabic text */
 	unicode-bidi: isolate;
 	direction: ltr;
 }

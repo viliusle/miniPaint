@@ -67,7 +67,7 @@ const shortcutsDefinition = {
 	'view/full_screen.fs': ['F'],
 	'view/panels.toggle(colors)': ['F6'],
 	'view/panels.toggle(layers)': ['F7'],
-	'view/panels.toggle(info)': ['F8'],
+	'view/status_bar.status_bar': ['F8'],
 	'view/panels.toggle_all': ['Tab'],
 
 	//image

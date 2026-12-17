@@ -264,6 +264,11 @@ const menuDefinition = [
 				target: 'view/ruler.ruler'
 			},
 			{
+				name: 'Status Bar',
+				target: 'view/status_bar.status_bar',
+				checkable: true
+			},
+			{
 				divider: true
 			},
 			{
@@ -279,12 +284,6 @@ const menuDefinition = [
 						name: 'Colors',
 						target: 'view/panels.toggle',
 						parameter: 'colors',
-						checkable: true
-					},
-					{
-						name: 'Information',
-						target: 'view/panels.toggle',
-						parameter: 'info',
 						checkable: true
 					},
 					{

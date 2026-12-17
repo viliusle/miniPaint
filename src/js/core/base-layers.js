@@ -287,6 +287,7 @@ class Base_layers_class {
 			this.last_zoom = config.ZOOM;
 
 			this.Base_gui.GUI_object.update();
+			this.Base_gui.GUI_status_bar.update();
 			this.View_ruler.render_ruler();
 			if (this.Base_gui.GUI_layers) {
 				//layer masks can change without layers list update
