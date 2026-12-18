@@ -334,13 +334,16 @@ body .sp-preview{
 	background-color: var(--section-background-color);
 	padding: 0 5px 5px 0;
 	margin-right: 5px;
-	overflow: hidden;
 	align-self: start;
-	width: 40px;
-	overflow-y: auto;
 	max-height: 100%;
+	box-sizing: border-box;
+	/* vertical inline direction: items flow down and wrap into new columns, width follows content */
+	writing-mode: vertical-lr;
+	overflow: hidden auto;
 }
 .sidebar_left .item{
+	writing-mode: horizontal-tb;
+	flex: none;
 	position: relative;
 	display:block;
 	background-color: var(--area-background-color);
@@ -450,9 +453,6 @@ body .sp-preview{
 }
 
 /* large tool icons (accessibility setting) */
-.large_tool_icons .sidebar_left{
-	width: 54px;
-}
 .large_tool_icons .sidebar_left .item{
 	height: 36px;
 	width: 44px;
@@ -991,12 +991,15 @@ body .sp-preview{
 	}
 	.sidebar_left{
 		position: absolute;
-		left: -90px;
+		left: 0;
+		transform: translateX(-100%);
+		visibility: hidden;
 		background: var(--background);
 	}
 	.sidebar_left.active{
 		box-shadow: -5px 0px 10px 0px rgba(0,0,0,0.75);
-		left: 0;
+		transform: none;
+		visibility: visible;
 		z-index: 3;
 	}
 	.sidebar_right{
@@ -1225,34 +1228,6 @@ canvas{
 @media screen and (max-width:550px){
 	.canvas_wrapper{
 		margin-left: 0px;
-	}
-}
-@media screen and (max-height: 690px){
-	.sidebar_left{
-		width: 75px;
-	}
-}
-@media screen and (max-height:450px){
-	.sidebar_left{
-		width: 88px;
-	}
-}
-@media screen and (max-height: 690px){
-	.large_tool_icons .sidebar_left{
-		width: 103px;
-	}
-}
-@media screen and (max-height:450px){
-	.large_tool_icons .sidebar_left{
-		width: 116px;
-	}
-}
-@media screen and (max-width:700px){
-	.large_tool_icons .sidebar_left{
-		left: -130px;
-	}
-	.large_tool_icons .sidebar_left.active{
-		left: 0;
 	}
 }
 
