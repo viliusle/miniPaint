@@ -73,6 +73,8 @@ Spec files:
 - **file.spec.js** - file of document: Save writes to the opened file, Save As, unsaved changes (title, question on exit),
   questions before something is lost, errors, download in browsers without file access, drop and paste. Browser file dialogs
   are replaced with files in private storage of browser; all other tests run without them (`open_app`), so files are downloaded.
+- **sample.spec.js** - sample document (Help > Open Sample Image, `images/sample.json`) and JSON saved by version 4.7.1
+  (`fixtures/legacy-4.7.1.json`): opened without errors, old layer types migrated, JSON save + open keeps them exactly.
 - **embed.spec.js** - API for pages that show miniPaint in iframe (`window.miniPaint`), with values created in the parent page, and
   `examples/open-edit-save.html`.
 - **layout.spec.js** - keyboard shortcuts (defaults, Photoshop keys of tools, other keyboard layouts, inputs and dialogs, changing them in

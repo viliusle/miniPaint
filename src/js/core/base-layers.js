@@ -88,7 +88,6 @@ class Base_layers_class {
 		this.last_zoom = 1;
 		this.auto_increment = 1;
 		this.stable_dimensions = [];
-		this.debug_rendering = false;
 		this.render_success = null;
 		this.disabled_filter_id = null;
 		this.compare_preview = null;
@@ -214,10 +213,6 @@ class Base_layers_class {
 
 		if (config.need_render == true) {
 			this.render_success = null;
-
-			if (this.debug_rendering === true) {
-				console.log("Rendering...");
-			}
 
 			if (this.last_zoom != config.ZOOM) {
 				//change zoom

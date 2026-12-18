@@ -639,18 +639,23 @@ class File_open_class {
 		}
 	}
 
-	open_template_test(){
-		var _this = this;
-
-		this.Base_layers.debug_rendering = true;
-		
-		window.fetch("images/test-collection.json").then(function(response) {
-			return response.json();
-		}).then(function(json) {
-			_this.load_json(json);
-		}).catch(function(ex) {
+	/**
+	 * opens sample document that shows main features (Help menu)
+	 */
+	async open_sample() {
+		var json;
+		try {
+			var response = await window.fetch('images/sample.json');
+			if (!response.ok)
+				throw new Error(response.status);
+			json = await response.json();
+		}
+		catch (error) {
+			console.warn(error);
 			alertify.error('Sorry, image could not be loaded.');
-		});
+			return;
+		}
+		await this.load_json(json, app.DocumentFile.create_file('sample.json'));
 	}
 
 	/**
