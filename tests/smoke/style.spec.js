@@ -741,9 +741,7 @@ test('clear, duplicate, raster, trim, resize, JSON', async ({ page }) => {
 	await undo();
 
 	//trim uses only pixels of layer: nothing to remove
-	const trim = await page.evaluate(() => window.Layers.Image_trim.trim_layer(10, false, 0)
-		.map((action) => action.settings).find((settings) => settings));
-	expect([trim.x, trim.y, trim.width, trim.height]).toEqual([150, 100, 100, 80]);
+	expect(await page.evaluate(() => window.Layers.Image_trim.trim_layer(10, false, 0))).toBe(false);
 
 	//raster: styles become pixels
 	await run_target(page, 'layer/raster.raster');

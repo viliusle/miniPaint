@@ -23,141 +23,232 @@ class Image_trim_class {
 	}
 
 	trim() {
-		var _this = this;
-		var removeWhiteColor = false;
-		if(config.TRANSPARENCY == false)
-			removeWhiteColor = true;
-
 		var settings = {
 			title: 'Trim',
 			params: [
-				{name: "trim_layer", title: "Trim layer:", value: true},
-				{name: "trim_all", title: "Trim borders:", value: true},
-				{name: "power", title: "Power:", value: 0, max: 255},
-				{name: "remove_white", title: "Trim white color?", value: removeWhiteColor},
+				{name: "target", title: "Trim:", value: "Layer", values: ["Layer", "Canvas", "Layer and canvas"]},
+				{name: "based_on", title: "Remove:", value: config.TRANSPARENCY == false ? "Transparent and white" : "Transparent",
+					values: ["Transparent", "Transparent and white"]},
+				{name: "tolerance", title: "Tolerance:", value: 0, min: 0, max: 255},
 			],
-			on_finish: async (params) => {
-				if (params.trim_layer == true) {
-					//first trim
-					let actions = this.trim_layer(config.layer.id, params.remove_white, params.power);
-					if (actions !== false) {
-						await app.State.do_action(
-							new app.Actions.Bundle_action('trim_layers', 'Trim Layers', actions)
-						);
-					}
-				}
-				if (params.trim_all == true) {
-					//second trim
-					let actions = [];
-					actions = actions.concat(_this.trim_all(params.remove_white, params.power));
-					app.State.do_action(
-						new app.Actions.Bundle_action('trim_layers', 'Trim Layers', actions),
-						{ ignore_locks: true }
-					);
-				}
-			},
+			on_finish: (params) => this.do_trim(params.target, params.based_on != "Transparent", parseInt(params.tolerance) || 0),
 		};
 		this.Dialog.show(settings);
 	}
 
 	/**
-	 * removes empty (white/transparent) area from top, right, bottom and left sides
-	 * This affects layer data
+	 * Trim layer: removes empty edges of pixels of selected image layers, content stays at same place in document.
+	 * Trim canvas: changes canvas size to visible content of document, never makes it bigger.
+	 * Both are one history step.
 	 *
-	 * @param layer_id
-	 * @param removeWhiteColor
-	 * @param {int} power
+	 * @param {string} target "Layer", "Canvas" or "Layer and canvas"
+	 * @param {boolean} trim_white white pixels are empty too
+	 * @param {int} tolerance 0-255: alpha up to it is empty, and color this close to white
 	 */
-	trim_layer(layer_id, removeWhiteColor = false, power = 0) {
+	async do_trim(target, trim_white = false, tolerance = 0) {
+		var trim_layers = target != "Canvas";
+		var trim_canvas = target != "Layer";
+		var layer_trims = [];
+		var canvas_trim = null;
+
+		if (trim_layers) {
+			var layers = this.get_target_layers();
+			if (layers.length == 0) {
+				alertify.error('Layer must be image.');
+				if (!trim_canvas) {
+					return;
+				}
+			}
+			else if (this.Base_layers.warn_if_locked(layers)) {
+				return;
+			}
+			for (var layer of layers) {
+				var info = this.get_layer_trim(layer, trim_white, tolerance);
+				if (info != null) {
+					layer_trims.push(info);
+				}
+			}
+		}
+		if (trim_canvas) {
+			canvas_trim = this.get_canvas_trim(trim_white, tolerance);
+			if (canvas_trim == null && !trim_layers) {
+				alertify.error('Canvas is empty.');
+				return;
+			}
+		}
+		if (layer_trims.length == 0 && canvas_trim == null) {
+			alertify.success('Nothing to trim.');
+			return;
+		}
+
+		var actions = [];
+		var shift_x = canvas_trim ? -canvas_trim.left : 0;
+		var shift_y = canvas_trim ? -canvas_trim.top : 0;
+		for (var trim of layer_trims) {
+			trim.settings.x += shift_x;
+			trim.settings.y += shift_y;
+			actions.push(...this.get_layer_trim_actions(trim));
+		}
+		if (canvas_trim != null) {
+			var trimmed = layer_trims.map((trim) => trim.layer);
+			actions.push(...this.get_canvas_trim_actions(canvas_trim, trimmed));
+		}
+		var name = trim_canvas ? (trim_layers ? 'Trim Layer and Canvas' : 'Trim Canvas') : 'Trim Layer';
+		return app.State.do_action(
+			new app.Actions.Bundle_action('trim_layers', name, actions),
+			//canvas trim moves all layers, also locked; locks of trimmed layers were checked
+			{ ignore_locks: true }
+		);
+	}
+
+	/**
+	 * image layers to trim: selected layers, and image layers inside selected groups
+	 *
+	 * @returns {object[]}
+	 */
+	get_target_layers() {
+		var result = [];
+		for (var layer of this.Base_layers.get_selected_top_layers()) {
+			var list = this.Base_layers.is_group(layer) ? this.Base_layers.get_group_layers(layer) : [layer];
+			for (var item of list) {
+				if (item.type == 'image' && item.link != null && !result.includes(item)) {
+					result.push(item);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * removes empty (white/transparent) area from top, right, bottom and left sides of image layer pixels.
+	 * Content stays at same place in document, also on rotated or stretched layer.
+	 *
+	 * @param {int} layer_id
+	 * @param {boolean} trim_white
+	 * @param {int} tolerance
+	 * @returns {object[]|false} actions, false if nothing to trim
+	 */
+	trim_layer(layer_id, trim_white = false, tolerance = 0) {
 		var layer = this.Base_layers.get_layer(layer_id);
-		
-		if (layer.type != 'image') {
-			alertify.error('Skip - layer must be image.');
+		if (layer == null || layer.type != 'image' || layer.link == null) {
+			alertify.error('Layer must be image.');
 			return false;
 		}
-		
-		//only pixels, without styles around them
-		var trim = this.Base_layers.without_styles(() => this.get_trim_info(layer_id, removeWhiteColor, power));
-		trim = trim.relative;
-	
-		//if image was stretched
-		var width_ratio = (layer.width / layer.width_original);
-		var height_ratio = (layer.height / layer.height_original);
+		var trim = this.get_layer_trim(layer, trim_white, tolerance);
+		if (trim == null) {
+			return false;
+		}
+		return this.get_layer_trim_actions(trim);
+	}
 
-		//create smaller canvas
+	/**
+	 * finds content of image layer pixels and its new geometry
+	 *
+	 * @param {object} layer image layer
+	 * @param {boolean} trim_white
+	 * @param {int} tolerance
+	 * @returns {{layer: object, bounds: object, settings: object}|null} null if layer is empty or nothing to remove
+	 */
+	get_layer_trim(layer, trim_white, tolerance) {
+		//layer pixels in their own space: not rotated, not stretched, also outside of canvas. Mask does not
+		//remove pixels, it can be changed later.
+		var source = layer.link;
+		var width_original = source.width;
+		var height_original = source.height;
+		var bounds = this.get_content_bounds(source, trim_white, tolerance);
+		if (bounds == null) {
+			alertify.error('Layer is empty.');
+			return null;
+		}
+		if (bounds.left == 0 && bounds.top == 0 && bounds.width == width_original && bounds.height == height_original) {
+			return null;
+		}
+
+		var scale_x = layer.width / width_original;
+		var scale_y = layer.height / height_original;
+		var width = bounds.width * scale_x;
+		var height = bounds.height * scale_y;
+		var x, y;
+		if (layer.rotate) {
+			//layer rotates around its center: keep center of content at same place in document
+			var matrix = app.Selection.get_layer_matrix(layer);
+			var center = matrix.transformPoint(new DOMPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2));
+			x = center.x - width / 2;
+			y = center.y - height / 2;
+		}
+		else {
+			x = layer.x + bounds.left * scale_x;
+			y = layer.y + bounds.top * scale_y;
+		}
+		return {
+			layer: layer,
+			bounds: bounds,
+			settings: {
+				x: x,
+				y: y,
+				width: width,
+				height: height,
+				width_original: bounds.width,
+				height_original: bounds.height,
+			},
+		};
+	}
+
+	/**
+	 * @param {{layer: object, bounds: object, settings: object}} trim from get_layer_trim()
+	 * @returns {object[]} actions
+	 */
+	get_layer_trim_actions(trim) {
+		var layer = trim.layer;
+		var bounds = trim.bounds;
 		var canvas = document.createElement('canvas');
-		var ctx = canvas.getContext("2d");
-		canvas.width = trim.width / width_ratio;
-		canvas.height = trim.height / height_ratio;
+		canvas.width = bounds.width;
+		canvas.height = bounds.height;
 
 		//cut required part (of pixels and mask)
 		var draw = function (draw_ctx, source) {
-			draw_ctx.translate(-trim.left / width_ratio, -trim.top / height_ratio);
-			draw_ctx.drawImage(source, 0, 0);
+			draw_ctx.drawImage(source, -bounds.left, -bounds.top);
 		};
-		draw(ctx, layer.link);
+		draw(canvas.getContext("2d"), layer.link);
 		var mask_action = this.Base_layers.get_mask_transform_action(layer, canvas.width, canvas.height, draw);
 
 		return [
 			new app.Actions.Update_layer_image_action(canvas, layer.id, null, { selection: false, target: 'link' }),
 			...(mask_action ? [mask_action] : []),
-			new app.Actions.Update_layer_action(layer.id, {
-				x: layer.x + trim.left,
-				y: layer.y + trim.top,
-				width: Math.ceil(canvas.width * width_ratio),
-				height: Math.ceil(canvas.height * height_ratio),
-				width_original: canvas.width,
-				height_original: canvas.height
-			})
+			new app.Actions.Update_layer_action(layer.id, trim.settings),
 		];
 	}
 
 	/**
-	 * change canvas size, so there is no empty (white/transparent) areas on top, right, bottom and left sides
-	 * this affect canvas size and all layers positions
+	 * finds visible content of document, inside canvas
 	 *
-	 * @param removeWhiteColor
-	 * @param {int} power
+	 * @param {boolean} trim_white
+	 * @param {int} tolerance
+	 * @returns {{left: int, top: int, width: int, height: int}|null} null if document is empty or nothing to remove
 	 */
-	trim_all(removeWhiteColor = false, power = 0) {
-		let actions = [];
-
-		var all_top = config.HEIGHT;
-		var all_left = config.WIDTH;
-		var all_bottom = config.HEIGHT;
-		var all_right = config.WIDTH;
-
-		if (removeWhiteColor == undefined) {
-			removeWhiteColor = false;
-			if (config.TRANSPARENCY == false) {
-				removeWhiteColor = true;
-			}
+	get_canvas_trim(trim_white, tolerance) {
+		var canvas = document.createElement('canvas');
+		canvas.width = config.WIDTH;
+		canvas.height = config.HEIGHT;
+		this.Base_layers.convert_layers_to_canvas(canvas.getContext('2d'), null, false);
+		var bounds = this.get_content_bounds(canvas, trim_white, tolerance);
+		if (bounds == null || (bounds.width == config.WIDTH && bounds.height == config.HEIGHT)) {
+			return null;
 		}
+		return bounds;
+	}
 
-		//collect info
-		for (let i = 0; i < config.layers.length; i++) {
-			let layer = config.layers[i];
-
-			if (this.Base_layers.is_adjustment(layer) || this.Base_layers.is_group(layer)) {
-				//has no own pixels
-				continue;
-			}
-			if (layer.width == null || layer.height == null || layer.x == null || layer.y == null) {
-				//layer without dimensions
-				const trim_info = this.get_trim_info(layer.id, removeWhiteColor, power);
-
-				all_top = Math.min(all_top, trim_info.top);
-				all_left = Math.min(all_left, trim_info.left);
-				all_bottom = Math.min(all_bottom, trim_info.bottom);
-				all_right = Math.min(all_right, trim_info.right);
-			}
-			else{
-				all_top = Math.min(all_top, layer.y);
-				all_left = Math.min(all_left, layer.x);
-				all_bottom = Math.min(all_bottom, config.HEIGHT - layer.height - layer.y);
-				all_right = Math.min(all_right, config.WIDTH - layer.width - layer.x);
-			}
-		}
+	/**
+	 * crops canvas to bounds and moves all layers
+	 *
+	 * @param {{left: int, top: int, width: int, height: int}} bounds
+	 * @param {object[]} skip layers that are already moved
+	 * @returns {object[]} actions
+	 */
+	get_canvas_trim_actions(bounds, skip = []) {
+		var actions = [];
+		var all_left = bounds.left;
+		var all_top = bounds.top;
 
 		//move every layer
 		for (let i = 0; i < config.layers.length; i++) {
@@ -166,9 +257,9 @@ class Image_trim_class {
 			if (group_mask_action) {
 				actions.push(group_mask_action);
 			}
-			if (layer.x == null || layer.y == null || layer.type == null)
+			if (skip.includes(layer) || layer.x == null || layer.y == null || layer.type == null)
 				continue;
-			
+
 			actions.push(
 				new app.Actions.Update_layer_action(layer.id, {
 					x: layer.x - all_left,
@@ -178,8 +269,8 @@ class Image_trim_class {
 		}
 
 		//resize
-		var width = Math.max(1, config.WIDTH - all_left - all_right);
-		var height = Math.max(1, config.HEIGHT - all_top - all_bottom);
+		var width = bounds.width;
+		var height = bounds.height;
 		actions.push(
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
@@ -197,7 +288,63 @@ class Image_trim_class {
 		}
 		return actions;
 	}
-	
+
+	/**
+	 * finds box of pixels that are not empty
+	 *
+	 * @param {CanvasImageSource} source
+	 * @param {boolean} trim_white white pixels are empty too
+	 * @param {int} tolerance 0-255
+	 * @returns {{left: int, top: int, width: int, height: int}|null} null if all pixels are empty
+	 */
+	get_content_bounds(source, trim_white = false, tolerance = 0) {
+		var width = source.width;
+		var height = source.height;
+		if (!width || !height) {
+			return null;
+		}
+		var canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		var ctx = canvas.getContext('2d', { willReadFrequently: true });
+		ctx.drawImage(source, 0, 0);
+		var data = ctx.getImageData(0, 0, width, height).data;
+		var white = 255 - tolerance;
+		var is_content = function (x, y) {
+			var k = (y * width + x) * 4;
+			if (data[k + 3] <= tolerance) {
+				return false;
+			}
+			return !(trim_white && data[k] >= white && data[k + 1] >= white && data[k + 2] >= white);
+		};
+		var row_has_content = (y, from, to) => {
+			for (var x = from; x < to; x++) {
+				if (is_content(x, y)) return true;
+			}
+			return false;
+		};
+		var column_has_content = (x, from, to) => {
+			for (var y = from; y < to; y++) {
+				if (is_content(x, y)) return true;
+			}
+			return false;
+		};
+
+		var top = 0;
+		while (top < height && !row_has_content(top, 0, width)) top++;
+		if (top == height) {
+			return null;
+		}
+		var bottom = height;
+		while (!row_has_content(bottom - 1, 0, width)) bottom--;
+		var left = 0;
+		while (!column_has_content(left, top, bottom)) left++;
+		var right = width;
+		while (!column_has_content(right - 1, top, bottom)) right--;
+
+		return { left: left, top: top, width: right - left, height: bottom - top };
+	}
+
 	/**
 	 * get painted area coords
 	 * 
