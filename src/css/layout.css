@@ -1091,6 +1091,32 @@ body.guide_cursor_h #mouse{
 .main_wrapper.compare_preview #canvas_minipaint{
 	cursor: ew-resize !important;
 }
+/* save dialog: preview is not calculated or is being encoded */
+.save_preview_notice{
+	position: absolute;
+	left: 50%;
+	top: 12px;
+	transform: translateX(-50%);
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	max-width: calc(100% - 40px);
+	padding: 12px 16px;
+	background-color: rgba(0, 0, 0, 0.85);
+	border: 2px solid var(--background-color-active);
+	color: #ffffff;
+	font-size: 14px;
+	border-radius: 6px;
+	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+.save_preview_notice button{
+	flex-shrink: 0;
+	padding: 6px 14px;
+	font-size: 14px;
+	font-weight: bold;
+	cursor: pointer;
+}
 .main_wrapper.space_pan,
 .main_wrapper.space_pan *{
 	cursor: grab !important;

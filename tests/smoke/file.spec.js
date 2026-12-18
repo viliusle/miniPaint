@@ -586,3 +586,59 @@ test('PSD with parts that were not opened exactly asks before overwriting', asyn
 	await page.keyboard.press('Escape');
 	expect(report.errors).toEqual([]);
 });
+
+test('export preview: old result is not shown for other type, slow encoding has Calculate & Preview', async ({ page }) => {
+	const report = await setup(page);
+	await page.evaluate(async () => {
+		await window.__write('photo.png', await window.__image(60, 40, '#ff0000'));
+		await window.__open('photo.png');
+	});
+	await h.wait_idle(page);
+
+	//AVIF is "slow" (ms per pixel), JPG is fast
+	await page.evaluate(() => {
+		window.FileSave.encode_speed = { AVIF: 1, JPG: 0 };
+		window.FileSave.export();
+	});
+	const preview = () => page.evaluate(() => {
+		var data = window.Layers.compare_preview;
+		return data == null ? null : { image: data.image != null, type: data.type, label: data.label_right };
+	});
+	const notice = page.locator('#save_preview_notice');
+
+	await page.check('#popups input[name="type"][value^="JPG "]');
+	await expect.poll(preview).toEqual({ image: true, type: 'JPG', label: 'JPG 90%' });
+	await expect(notice).toHaveCount(0);
+
+	//other quality: old result stays until new one is ready, label names shown result
+	const encoded = await page.evaluate(() => {
+		window.FileSave.set_dialog_quality(70);
+		window.FileSave.save_dialog_onchange();
+		return window.Layers.compare_preview.label_right;
+	});
+	expect(encoded).toBe('JPG 90% ...');
+	await expect.poll(preview).toEqual({ image: true, type: 'JPG', label: 'JPG 70%' });
+	await page.evaluate(() => window.FileSave.set_dialog_quality(90));
+
+	//slow type: original is shown, not old JPG result
+	await page.check('#popups input[name="type"][value^="AVIF "]');
+	expect(await preview()).toEqual({ image: false, type: 'AVIF', label: 'AVIF 60%' });
+	await expect(notice).toBeVisible();
+	const wrapper_box = await page.locator('#main_wrapper').boundingBox();
+	expect((await notice.boundingBox()).y - wrapper_box.y, 'banner on top').toBeLessThan(30);
+	await expect(notice.locator('button')).toHaveText('Calculate & Preview');
+	await expect(page.locator('#save_calc_size')).toHaveText('Calculate & Preview');
+
+	await notice.locator('button').click();
+	await expect.poll(preview, { timeout: 20000 }).toEqual({ image: true, type: 'AVIF', label: 'AVIF 60%' });
+	await expect(notice).toHaveCount(0);
+	expect(await page.locator('#file_size').textContent()).toMatch(/B$/);
+
+	//back to fast type, then dialog closed
+	await page.check('#popups input[name="type"][value^="JPG "]');
+	await expect.poll(preview).toEqual({ image: true, type: 'JPG', label: 'JPG 90%' });
+	await page.keyboard.press('Escape');
+	expect(await preview()).toBe(null);
+	await expect(notice).toHaveCount(0);
+	await finish(page, report);
+});

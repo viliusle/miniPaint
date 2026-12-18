@@ -402,9 +402,11 @@ class Base_layers_class {
 			ctx.fill();
 		}
 
-		//labels
-		this.render_compare_label(ctx, data.label_left, split_x - 8 * px, view_top, true);
-		this.render_compare_label(ctx, data.label_right, split_x + 8 * px, view_top, false);
+		//labels, only with result: without it both sides are original
+		if (data.image != null) {
+			this.render_compare_label(ctx, data.label_left, split_x - 8 * px, view_top, true);
+			this.render_compare_label(ctx, data.label_right, split_x + 8 * px, view_top, false);
+		}
 
 		ctx.restore();
 	}

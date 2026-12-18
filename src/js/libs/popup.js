@@ -241,13 +241,15 @@ class Dialog_class {
 				var dy = this.resize_clicked.y - event.pageY;
 
 				var target = this.el;
+				//side panels are anchored by right: with left and right both set, auto margins center the box between them
+				target.style.right = 'auto';
 				target.style.left = (this.element_offset.x - dx) + "px";
 				target.style.top = (this.element_offset.y - dy) + "px";
 			}
 		}, false);
 
 		this.addEventListener(document, 'mouseup', (event) => {
-			if(event.target != this.el.querySelector('h2'))
+			if(this.resize_clicked.x == null)
 				return;
 			event.preventDefault();
 			this.resize_clicked.x = null;
@@ -258,6 +260,7 @@ class Dialog_class {
 			var target = this.el;
 			target.style.top = null;
 			target.style.left = null;
+			target.style.right = null;
 		}, false);
 	}
 

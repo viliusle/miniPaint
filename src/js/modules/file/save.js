@@ -8,6 +8,7 @@ import filesaver from './../../../../node_modules/file-saver/dist/FileSaver.min.
 import GIF from './../../../../node_modules/gif.js.optimized/';
 import CanvasToTIFF from './../../libs/canvastotiff.js';
 import Tools_settings_class from "../tools/settings";
+import Tools_translate_class from './../tools/translate.js';
 import { remove_extension } from './../../libs/file-access.js';
 
 var instance = null;
@@ -30,6 +31,7 @@ class File_save_class {
 		this.Helper = new Helper_class();
 		this.POP = new Dialog_class();
 		this.Tools_settings = new Tools_settings_class();
+		this.Tools_translate = new Tools_translate_class();
 
 		//save types config
 		this.SAVE_TYPES = {
@@ -62,7 +64,6 @@ class File_save_class {
 		this.save_dialog_key = null;
 		this.save_preview_request = 0;
 		this.save_preview_image_request = 0;
-		this.dialog_encodes_running = 0;
 		this.gui_blocker = null;
 		this.compare_handlers = null;
 		this.encode_timer = null;
@@ -361,6 +362,8 @@ class File_save_class {
 					return;
 				if (target.closest('#popups, .canvas_preview_wrapper, .canvas_preview_details'))
 					return;
+				if (event.type == 'click' && target.closest('.save_preview_notice'))
+					return; //button on canvas, mousedown still must not reach tools
 
 				event.stopPropagation();
 				if (target.closest('#main_wrapper') == null) {
@@ -554,20 +557,30 @@ class File_save_class {
 			}
 		}
 
+		var show_result = preview_enabled && lossy;
+
 		if (manual !== true && this.is_slow_encoding(type, pixels)) {
-			//slow (AVIF, big images) - encode only on request. Old preview stays, its label shows its settings.
+			//slow (AVIF, big images) - encode only on request. Old result must not look like the current one.
 			clearTimeout(this.encode_timer);
 			this.save_preview_request++;
-			if (this.dialog_encodes_running == 0) {
-				//no result is coming, remove "..." mark
-				this.restore_save_preview_label();
+			var button_text = show_result ? 'Calculate & Preview' : 'Calculate';
+			if (show_result) {
+				this.save_preview_image_request++; //pending results are for other settings
+				this.show_save_preview(null, 0, 0, label);
+				this.show_save_preview_notice(this.Tools_translate.get_text('Preview is not calculated') + ': ' + label,
+					button_text);
 			}
-			document.getElementById('file_size').innerHTML =
-				'<a href="#" id="save_calc_size" class="trn">Calculate</a>';
-			document.getElementById('save_calc_size').addEventListener('click', function (event) {
-				event.preventDefault();
+			var target = document.getElementById('file_size');
+			target.innerHTML = '';
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.id = 'save_calc_size';
+			button.className = 'button';
+			button.textContent = this.Tools_translate.get_text(button_text);
+			button.addEventListener('click', function () {
 				_this.save_dialog_onchange(true);
 			});
+			target.appendChild(button);
 			return;
 		}
 
@@ -584,11 +597,19 @@ class File_save_class {
 		var request_id = ++this.save_preview_request;
 		var image_request_id = ++this.save_preview_image_request;
 		this.update_file_size('...');
-		if (preview_enabled && lossy) {
-			this.Base_layers.update_compare_preview({label_right: label + ' ...'});
+		if (show_result) {
+			var shown = this.Base_layers.compare_preview;
+			if (manual === true || shown == null || shown.image == null || shown.type != type) {
+				//other type (or slow): old result would be misleading, show original until result is ready
+				this.show_save_preview(null, 0, 0, label);
+				this.show_save_preview_notice(this.Tools_translate.get_text('Encoding') + ' ' + label + '...');
+			}
+			else {
+				//same type, other quality: keep old result while encoding, to avoid flicker. Label names shown result.
+				this.Base_layers.update_compare_preview({label_right: shown.label_image + ' ...'});
+			}
 		}
 		var layers = user_response.layers;
-		var show_result = preview_enabled && lossy;
 		clearTimeout(this.encode_timer);
 		this.encode_timer = setTimeout(function () {
 			if (type == 'PSD') {
@@ -621,7 +642,6 @@ class File_save_class {
 		var promise = this.encode(data.canvas, type, quality);
 		this.set_save_cache(type, quality, layers, promise);
 
-		this.dialog_encodes_running++;
 		promise.then(function (blob) {
 			//remember speed, to decide if next encoding can be automatic
 			_this.encode_speed[type] = (performance.now() - start) / pixels;
@@ -646,8 +666,6 @@ class File_save_class {
 			if (show_result && image_request_id == _this.save_preview_image_request) {
 				_this.clear_save_preview();
 			}
-		}).finally(function () {
-			_this.dialog_encodes_running--;
 		});
 	}
 
@@ -668,7 +686,6 @@ class File_save_class {
 		var promise = this.encode_psd();
 		this.set_save_cache('PSD', quality, layers, promise);
 
-		this.dialog_encodes_running++;
 		promise.then(function (result) {
 			_this.encode_speed.PSD = (performance.now() - start) / pixels;
 			if (request_id == _this.save_preview_request)
@@ -677,8 +694,6 @@ class File_save_class {
 			console.warn(error);
 			if (request_id == _this.save_preview_request)
 				_this.update_file_size('-');
-		}).finally(function () {
-			_this.dialog_encodes_running--;
 		});
 	}
 
@@ -762,12 +777,15 @@ class File_save_class {
 	/**
 	 * shows result over main canvas, right from split line
 	 *
-	 * @param {HTMLCanvasElement|ImageBitmap} image
+	 * @param {HTMLCanvasElement|ImageBitmap|null} image null: result is not ready, original is shown on both sides
 	 * @param {int} x
 	 * @param {int} y
-	 * @param {string} label
+	 * @param {string} label starts with type, e.g. "JPG 90%"
 	 */
 	show_save_preview(image, x, y, label) {
+		if (image != null) {
+			this.show_save_preview_notice(null);
+		}
 		var params = this.POP.get_params();
 		var split = (params != null && params.compare != undefined) ? params.compare / 100 : 0.5;
 		if (this.Base_layers.compare_preview != null) {
@@ -784,17 +802,47 @@ class File_save_class {
 			label_left: 'Original',
 			//no-translate END
 			label_right: label,
-			label_image: label,
+			label_image: label, //settings of shown image
+			type: label.split(' ')[0],
 		});
 	}
 
 	/**
-	 * sets label of shown preview back, e.g. after canceled encoding
+	 * message over canvas, e.g. when preview is not calculated. Must be clearly visible.
+	 *
+	 * @param {string|null} text translated text, null to hide
+	 * @param {string} [button_text] English text of "calculate" button
 	 */
-	restore_save_preview_label() {
-		var preview = this.Base_layers.compare_preview;
-		if (preview != null && preview.label_image != undefined) {
-			this.Base_layers.update_compare_preview({label_right: preview.label_image});
+	show_save_preview_notice(text, button_text) {
+		var _this = this;
+		var notice = document.getElementById('save_preview_notice');
+		if (text == null) {
+			if (notice != null)
+				notice.remove();
+			return;
+		}
+
+		if (notice == null) {
+			notice = document.createElement('div');
+			notice.id = 'save_preview_notice';
+			notice.className = 'save_preview_notice';
+			document.getElementById('main_wrapper').appendChild(notice);
+		}
+		notice.innerHTML = '';
+
+		var message = document.createElement('span');
+		message.textContent = text;
+		notice.appendChild(message);
+
+		if (button_text != undefined) {
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'button';
+			button.textContent = this.Tools_translate.get_text(button_text);
+			button.addEventListener('click', function () {
+				_this.save_dialog_onchange(true);
+			});
+			notice.appendChild(button);
 		}
 	}
 
@@ -802,6 +850,7 @@ class File_save_class {
 		//ignore pending results
 		this.save_preview_request++;
 		this.save_preview_image_request++;
+		this.show_save_preview_notice(null);
 		if (this.Base_layers.compare_preview != null) {
 			this.Base_layers.set_compare_preview(null);
 		}
