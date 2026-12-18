@@ -6,7 +6,7 @@ Everything happens on your computer. Images are never uploaded to a server, and 
 
 **Open the editor: https://viliusle.github.io/miniPaint/**
 
-![miniPaint](https://raw.githubusercontent.com/viliusle/miniPaint/master/images/preview.jpg?v=2)
+![miniPaint](https://raw.githubusercontent.com/viliusle/miniPaint/master/images/preview.avif)
 
 ## miniPaint 5
 
