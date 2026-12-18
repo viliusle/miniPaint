@@ -11,6 +11,13 @@ var settings_all = [];
 
 const handle_size = 12;
 
+/** color of frames and outlines of objects (layers), see draw_selection() */
+export const OBJECT_COLOR = '#1e88e5';
+
+//full frame of layer that became active, while frame is faint: ms shown fully, ms of fading to faint frame
+const FLASH_HOLD = 400;
+const FLASH_FADE = 500;
+
 const DRAG_TYPE_TOP = 1;
 const DRAG_TYPE_BOTTOM = 2;
 const DRAG_TYPE_LEFT = 4;
@@ -35,6 +42,8 @@ class Base_selection_class {
 	 * - enable_rotation
 	 * - enable_move
 	 * - keep_ratio
+	 * - faint: thin half transparent frame without handles, e.g. while painting
+	 * - outline_layers: outlines of selected layers (also of layers in selected groups) that are not the box itself
 	 * 
 	 * @param {ctx} ctx
 	 * @param {object} settings
@@ -62,6 +71,8 @@ class Base_selection_class {
 		// True if dragging from inside canvas area
 		this.is_drag = false;
 		this.current_angle = null;
+		this.last_active_id = undefined; //id of active layer in last render, see update_flash()
+		this.flash = null; //{layer, start}
 
 		this.events();
 	}
@@ -221,17 +232,35 @@ class Base_selection_class {
 		);
 	}
 	/**
-	 * marks object as selected, and draws corners
+	 * marks object as selected, and draws corners. Solid lines: dashed lines are used by pixel selection and by box
+	 * that selects layers.
+	 *
+	 * @param {CanvasRenderingContext2D} [ctx] canvas that is not limited to document area
 	 */
-	draw_selection() {
-		const ctx = this.ctx_overlay || this.ctx;
+	draw_selection(ctx) {
+		ctx = ctx || this.ctx_overlay || this.ctx;
 
+		this.update_flash();
 		var settings = this.find_settings();
 		var data = settings.data;
 
 		if (settings.data === null || settings.data.status == 'draft'
 			|| (settings.data.hide_selection_if_active === true && settings.data.type == config.TOOL.name)) {
 			return;
+		}
+		var is_layer = config.layers.includes(data);
+		if (is_layer && !app.Layers.is_layer_visible(data)) {
+			return;
+		}
+
+		var flash_alpha = settings.faint === true ? this.get_flash_alpha(data) : null;
+		if (flash_alpha !== null) {
+			//full frame, also for layer of document size
+			settings = Object.assign({}, settings, { faint: false, frame_alpha: flash_alpha });
+		}
+
+		if (settings.outline_layers === true) {
+			this.draw_layer_outlines(ctx, data, settings.faint === true);
 		}
 
 		var x = settings.data.x;
@@ -277,14 +306,25 @@ class Base_selection_class {
 		const wholeLineWidth = 2 / config.ZOOM;
 		const halfLineWidth = wholeLineWidth / 2;
 
-		//borders
-		if (settings.enable_borders == true && (x != 0 || y != 0 || w != config.WIDTH || h != config.HEIGHT)) {
-			ctx.lineWidth = wholeLineWidth;
-			ctx.strokeStyle = 'rgb(255, 255, 255)';
-			ctx.strokeRect(x - halfLineWidth, y - halfLineWidth, w + wholeLineWidth, h + wholeLineWidth);
-			ctx.lineWidth = halfLineWidth;
-			ctx.strokeStyle = 'rgb(0, 0, 0)';
-			ctx.strokeRect(x - wholeLineWidth, y - wholeLineWidth, w + (wholeLineWidth * 2), h + (wholeLineWidth * 2));
+		//borders, just outside of box
+		var is_document = x == 0 && y == 0 && w == config.WIDTH && h == config.HEIGHT;
+		if (settings.enable_borders == true && !(settings.faint === true && is_document)) {
+			const pixel = 1 / config.ZOOM;
+			const rect = [x - pixel / 2, y - pixel / 2, w + pixel, h + pixel];
+			if (settings.faint === true) {
+				ctx.globalAlpha = 0.5;
+			}
+			else {
+				ctx.globalAlpha = settings.frame_alpha != null ? settings.frame_alpha : 1;
+				//halo, visible on any image
+				ctx.lineWidth = 3 * pixel;
+				ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+				ctx.strokeRect(...rect);
+			}
+			ctx.lineWidth = pixel;
+			ctx.strokeStyle = OBJECT_COLOR;
+			ctx.strokeRect(...rect);
+			ctx.globalAlpha = 1;
 		}
 
 		//show crop lines
@@ -412,6 +452,76 @@ class Base_selection_class {
 		}
 
 		//restore
+		ctx.restore();
+	}
+
+	/**
+	 * Another layer became active (e.g. selected in layers panel): it gets full frame for a moment, because faint frame
+	 * is easy to miss, and layer of document size has none.
+	 */
+	update_flash() {
+		var layer = config.layer;
+		var id = layer != null ? layer.id : null;
+		if (id === this.last_active_id) {
+			return;
+		}
+		var is_first = this.last_active_id === undefined || this.last_active_id === null;
+		this.last_active_id = id;
+		this.flash = is_first || layer == null ? null : { layer: layer, start: performance.now() };
+	}
+
+	/**
+	 * @param {object} layer
+	 * @returns {number|null} opacity of full frame of layer that became active, null if it is not highlighted
+	 */
+	get_flash_alpha(layer) {
+		var flash = this.flash;
+		if (flash == null || flash.layer !== layer || config.mouse.is_drag) {
+			this.flash = null;
+			return null;
+		}
+		var time = performance.now() - flash.start;
+		if (time >= FLASH_HOLD + FLASH_FADE) {
+			this.flash = null;
+			return null;
+		}
+		//next frame of fading
+		requestAnimationFrame(() => {
+			config.need_render = true;
+		});
+		return 1 - 0.5 * Math.max(0, (time - FLASH_HOLD) / FLASH_FADE);
+	}
+
+	/**
+	 * thin outlines of selected layers, except box itself: several selected layers, layers of group
+	 *
+	 * @param {CanvasRenderingContext2D} ctx
+	 * @param {object} box
+	 * @param {boolean} faint
+	 */
+	draw_layer_outlines(ctx, box, faint) {
+		var Layers = app.Layers;
+		var layers = Layers.get_selected_layers()
+			.flatMap((layer) => [layer, ...Layers.get_group_layers(layer)])
+			.filter((layer) => layer !== box && !Layers.is_group(layer) && Layers.is_layer_visible(layer));
+		var select = app.GUI.GUI_tools.tools_modules.select;
+		if (layers.length == 0 || select == null) {
+			return;
+		}
+		ctx.save();
+		ctx.globalAlpha = faint ? 0.5 : 0.8;
+		ctx.strokeStyle = OBJECT_COLOR;
+		ctx.lineWidth = 1 / config.ZOOM;
+		ctx.beginPath();
+		for (var layer of new Set(layers)) {
+			var points = select.object.get_layer_outline(layer);
+			if (points == null) {
+				continue;
+			}
+			points.forEach(([x, y], index) => index == 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+			ctx.closePath();
+		}
+		ctx.stroke();
 		ctx.restore();
 	}
 

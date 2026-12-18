@@ -2,7 +2,7 @@ import app from './../app.js';
 import config from './../config.js';
 import Base_tools_class from './../core/base-tools.js';
 import Base_layers_class from './../core/base-layers.js';
-import Base_selection_class from './../core/base-selection.js';
+import Base_selection_class, { OBJECT_COLOR } from './../core/base-selection.js';
 import Base_shape_class from './../core/base-shape.js';
 import Base_point_shape_class from './../core/base-point-shape.js';
 import GUI_tools_class from './../core/gui/gui-tools.js';
@@ -1540,13 +1540,15 @@ class Transform_class extends Base_tools_class {
 			}
 		}
 		ctx.save();
-		for (var [color, width] of [['#ffffff', 3], ['#000000', 1]]) {
+		//same as box of selected layer, see Base_selection_class.draw_selection()
+		for (var [color, width] of [['rgba(255, 255, 255, 0.8)', 3], [OBJECT_COLOR, 1]]) {
 			ctx.strokeStyle = color;
 			ctx.lineWidth = width * pixel;
 			ctx.stroke(lines);
 		}
 
 		//handles
+		ctx.strokeStyle = '#000000';
 		var size = HANDLE_SIZE * pixel;
 		ctx.lineWidth = pixel;
 		ctx.fillStyle = '#ffffff';

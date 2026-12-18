@@ -2,7 +2,7 @@ import app from './../app.js';
 import config from './../config.js';
 import Base_tools_class from './../core/base-tools.js';
 import Base_layers_class from './../core/base-layers.js';
-import Base_selection_class from './../core/base-selection.js';
+import Base_selection_class, { OBJECT_COLOR } from './../core/base-selection.js';
 import Helper_class from './../libs/helpers.js';
 import Dialog_class from './../libs/popup.js';
 import Layer_align_class from './../modules/layer/align.js';
@@ -75,6 +75,7 @@ class Select_tool_class extends Base_tools_class {
 			keep_ratio: true,
 			enable_rotation: true,
 			enable_move: true,
+			outline_layers: true,
 			data_function: () => this.get_box(),
 		};
 		this.move_box = null; //box of several layers at start of moving them
@@ -589,8 +590,8 @@ class Select_tool_class extends Base_tools_class {
 		ctx.beginPath();
 		points.forEach(([x, y], index) => index == 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
 		ctx.closePath();
-		ctx.strokeStyle = '#1e88e5';
-		ctx.lineWidth = 2 / config.ZOOM;
+		ctx.strokeStyle = OBJECT_COLOR;
+		ctx.lineWidth = 1 / config.ZOOM;
 		ctx.stroke();
 		ctx.restore();
 	}

@@ -139,6 +139,9 @@ class Base_layers_class {
 			enable_controls: false,
 			enable_rotation: false,
 			enable_move: false,
+			//only shows active layer, e.g. while painting
+			faint: true,
+			outline_layers: true,
 			data_function: function () {
 				return config.layer;
 			},
@@ -263,7 +266,7 @@ class Base_layers_class {
 				this.Base_gui.draw_guides(this.ctx);
 
 				//render selected object controls
-				this.Base_selection.draw_selection();
+				this.Base_selection.draw_selection(this.ctx_overlay);
 
 				//active tool overlay
 				this.render_overlay();
