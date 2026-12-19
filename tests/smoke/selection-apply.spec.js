@@ -13,6 +13,7 @@ const RECT = { x: 100, y: 80, width: 60, height: 50 };
 //modules that change active layer pixels, besides effects/*
 const PIXEL_TARGETS = [
 	'image/auto_adjust.auto_adjust',
+	'image/auto_adjust.auto_contrast',
 	'image/decrease_colors.decrease_colors',
 	'tools/replace_color.replace_color',
 	'tools/content_fill.content_fill',

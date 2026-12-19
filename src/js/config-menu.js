@@ -396,6 +396,10 @@ const menuDefinition = [
 				target: 'image/auto_adjust.auto_adjust'
 			},
 			{
+				name: 'Auto Contrast',
+				target: 'image/auto_adjust.auto_contrast'
+			},
+			{
 				name: 'Decrease Color Depth',
 				ellipsis: true,
 				target: 'image/decrease_colors.decrease_colors'

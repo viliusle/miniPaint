@@ -78,7 +78,8 @@ class Image_adjust_class {
 
 		this.Layer_adjustment.open_dialog({
 			data: get_default_data(kind),
-			get_pixels: () => this.get_small_pixels(source, canvas.width, canvas.height),
+			//without smoothing: histogram and its Auto button need the darkest and the brightest pixels, not averages
+			get_pixels: () => this.get_small_pixels(source, canvas.width, canvas.height, { smoothing: false }),
 			pick_color: (x, y) => is_valid() ? this.get_color(layer, source, x, y) : null,
 			on_preview: function (new_data) {
 				//big image can be slower than mouse events: only last change of each frame is drawn

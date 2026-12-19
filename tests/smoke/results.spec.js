@@ -218,6 +218,109 @@ test('auto adjust: each channel uses full range', async ({ page }) => {
 	expect(report.errors).toEqual([]);
 });
 
+/**
+ * adds image layer 50x50 to open document and makes it active, draw (code) is executed in page
+ */
+async function add_layer(page, draw) {
+	await page.evaluate(async (draw) => {
+		const canvas = document.createElement('canvas');
+		canvas.width = 50;
+		canvas.height = 50;
+		new Function('ctx', draw)(canvas.getContext('2d'));
+		await window.Layers.insert({ name: 'Test', type: 'image', data: canvas, width: 50, height: 50 });
+	}, draw);
+	await h.wait_idle(page);
+}
+
+test('auto contrast: same levels in all channels, colors keep their tint', async ({ page }) => {
+	const report = await setup(page, [{ width: 101, height: 50, draw: `
+		for (let x = 0; x <= 100; x++) {
+			ctx.fillStyle = 'rgb(' + (50 + x) + ',' + (80 + x) + ',' + (100 + x) + ')';
+			ctx.fillRect(x, 0, 1, 50);
+		}` }]);
+	const pixels = await change_layer(page, 'image/auto_adjust', 'auto_contrast');
+	//darkest channel of darkest pixel becomes black, brightest of brightest white, blue tint stays
+	expect(pixels[0][0]).toBe(0);
+	expect(pixels[100][2]).toBe(255);
+	expect(pixels[0][2]).toBeGreaterThan(pixels[0][0] + 50);
+	expect(pixels[100][2]).toBeGreaterThan(pixels[100][0] + 50);
+	expect(report.errors).toEqual([]);
+});
+
+test('auto adjust: dark image gets lighter midtones, one color and full range do not change', async ({ page }) => {
+	//gray gradient with mostly dark values: black and white already used, only midtones change
+	const report = await setup(page, [{ width: 256, height: 20, draw: `
+		for (let x = 0; x < 256; x++) {
+			const v = Math.round(x * x / 255);
+			ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+			ctx.fillRect(x, 0, 1, 20);
+		}` }]);
+	let pixels = await change_layer(page, 'image/auto_adjust', 'auto_adjust');
+	expect(pixels[0]).toEqual(BLACK);
+	expect(pixels[255]).toEqual(WHITE);
+	expect(pixels[128][0]).toBeGreaterThan(64 + 5);
+	for (const method of ['auto_adjust', 'auto_contrast']) {
+		await page.evaluate(() => window.State.undo_action());
+		pixels = await change_layer(page, 'image/auto_adjust', method);
+		expect(pixels[128][0], method).toBeGreaterThan(64 + 5);
+		expect(pixels[128][0], method).toBe(pixels[128][2]);
+	}
+
+	//one color: levels are limited, color does not change
+	await add_layer(page, 'ctx.fillStyle = "rgb(100, 120, 140)"; ctx.fillRect(0, 0, 50, 50);');
+	for (const method of ['auto_adjust', 'auto_contrast']) {
+		pixels = await change_layer(page, 'image/auto_adjust', method);
+		expect(pixels[0], method).toEqual([100, 120, 140, 255]);
+	}
+
+	//black and white: nothing to adjust, no history step
+	await add_layer(page, 'ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 50, 50); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 25, 50);');
+	const before = await get_history_length(page);
+	for (const method of ['auto_adjust', 'auto_contrast']) {
+		await change_layer(page, 'image/auto_adjust', method);
+		expect(await get_history_length(page), method).toBe(before);
+	}
+	expect(report.errors).toEqual([]);
+});
+
+//subject (gradient 32-160) on big background: background must not pull gamma to its limit. Value 96 before; only
+//stretch (without gamma) gives 74 on white, 152 on black. Gamma at its limit gave 21 and 197.
+for (const [background, min, max] of [['#fdfdfd', 60, 130], ['#020202', 130, 185]]) {
+	test('auto adjust: background ' + background + ' does not change midtones of subject much', async ({ page }) => {
+		const report = await setup(page, [{ width: 400, height: 300, draw: `
+			ctx.fillStyle = '${background}';
+			ctx.fillRect(0, 0, 400, 300);
+			for (let x = 0; x <= 128; x++) {
+				ctx.fillStyle = 'rgb(' + (32 + x) + ',' + (32 + x) + ',' + (32 + x) + ')';
+				ctx.fillRect(140 + x, 60, 1, 180);
+			}` }]);
+		for (const method of ['auto_adjust', 'auto_contrast']) {
+			const pixels = await change_layer(page, 'image/auto_adjust', method);
+			const value = pixels[100 * 400 + 140 + 64][0];
+			expect(value, method).toBeGreaterThan(min);
+			expect(value, method).toBeLessThan(max);
+			await page.evaluate(() => window.State.undo_action());
+			await h.wait_idle(page);
+		}
+		expect(report.errors).toEqual([]);
+	});
+}
+
+test('auto adjust: transparent layer and selection outside of layer change nothing', async ({ page }) => {
+	const report = await setup(page, [{ width: 50, height: 50, draw: '' }]);
+	const before = await get_history_length(page);
+	await change_layer(page, 'image/auto_adjust', 'auto_adjust');
+	expect(await get_history_length(page)).toBe(before);
+
+	await add_layer(page, 'ctx.fillStyle = "rgb(100, 120, 140)"; ctx.fillRect(0, 0, 50, 50);');
+	await page.evaluate(() => window.Selection.select_rect(200, 200, 30, 30));
+	await h.wait_idle(page);
+	const selected = await get_history_length(page);
+	await change_layer(page, 'image/auto_adjust', 'auto_contrast');
+	expect(await get_history_length(page)).toBe(selected);
+	expect(report.errors).toEqual([]);
+});
+
 test('decrease colors: count of colors, exact colors, dithering, grey', async ({ page }) => {
 	const report = await setup(page, [{ width: 128, height: 60, draw: `
 		for (let x = 0; x < 128; x++) {

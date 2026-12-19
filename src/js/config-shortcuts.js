@@ -81,6 +81,7 @@ const shortcutsDefinition = {
 	'image/adjust.levels': ['Ctrl+L'],
 	'image/adjust.curves': ['Ctrl+M'],
 	'image/auto_adjust.auto_adjust': ['Ctrl+Shift+L'],
+	'image/auto_adjust.auto_contrast': ['Ctrl+Alt+Shift+L'],
 
 	//layer
 	'layer/new.new': ['N', 'Ctrl+Alt+Shift+N'],

@@ -341,38 +341,122 @@ export function count_histogram(pixels, lut) {
 }
 
 /**
- * returns levels that stretch each channel to full range, so image gets black and white, and color cast is removed
+ * total weight of pixels in histogram (count_histogram() result), 0 if all are transparent
+ */
+export function get_histogram_total(histogram) {
+	return histogram.rgb.reduce((sum, value) => sum + value, 0);
+}
+
+/**
+ * values of the darkest and of the brightest pixels, after ignoring clip part of them on each side
+ *
+ * @param {Float64Array} counts 256 counts
+ * @param {number} clip
+ * @returns {{low: number, high: number}|null} null if counts are empty
+ */
+function find_range(counts, clip) {
+	var total = counts.reduce((sum, value) => sum + value, 0);
+	if (total == 0) {
+		return null;
+	}
+	var low = 0;
+	for (var sum = counts[0]; sum <= total * clip; sum += counts[low]) {
+		low++;
+	}
+	var high = 255;
+	for (var sum = counts[255]; sum <= total * clip; sum += counts[high]) {
+		high--;
+	}
+	return { low: low, high: high };
+}
+
+/**
+ * input black and white of levels for range, contrast is increased by max_contrast times at most
+ */
+function stretch_range({ low, high }, max_contrast) {
+	var range = high - low;
+	var new_range = Math.max(range, 255 / max_contrast);
+	if (new_range > range) {
+		//free space is divided so that single color does not change
+		low -= (new_range - range) * low / (255 - range);
+	}
+	return { in_black: low, in_white: low + new_range };
+}
+
+/**
+ * mean brightness 0-1 of midtones after levels input range is stretched. Pixel weight is how much gamma can change
+ * it: flat black or white areas (background) are not counted, otherwise they would pull gamma to its limit and only
+ * midtones of subject would change. 0.5 if there are no midtones.
+ */
+function get_midtones_mean(counts, { in_black, in_white }) {
+	var total = 0;
+	var sum = 0;
+	for (var i = 0; i < 256; i++) {
+		var value = clamp((i - in_black) / (in_white - in_black));
+		var weight = counts[i] * 4 * value * (1 - value);
+		total += weight;
+		sum += weight * value;
+	}
+	return total == 0 ? 0.5 : sum / total;
+}
+
+/**
+ * returns levels that stretch image to full range, so image gets black and white
  *
  * @param {object} histogram from count_histogram()
  * @param {object} [options]
+ * @param {boolean} [options.per_channel] each channel is stretched separately, so color cast is removed (Auto Adjust
+ *     Colors). Otherwise all channels get same levels and colors keep their hue (Auto Contrast).
+ * @param {number} [options.midtones] 0-1, how much mean brightness of midtones is moved to the middle (gamma), 0 - not
+ *     changed. Less in images of low contrast, image of one color does not change. Dark images are made lighter more
+ *     than light ones darker: light image (snow, white background) is usually light on purpose.
  * @param {number} [options.clip] part of the darkest and of the brightest pixels that is ignored
  * @param {number} [options.max_contrast] limit, so image of almost one color does not become noise
  * @returns {object} data of levels adjustment
  */
-export function get_auto_levels(histogram, { clip = 0.001, max_contrast = 4 } = {}) {
+export function get_auto_levels(histogram, { per_channel = true, midtones = 0.5, clip = 0.001, max_contrast = 4 } = {}) {
 	var data = get_default_data('levels');
-	for (let channel of ['red', 'green', 'blue']) {
-		let counts = histogram[channel];
-		let total = counts.reduce((sum, value) => sum + value, 0);
-		if (total == 0) {
-			continue;
+	var channels = ['red', 'green', 'blue'];
+	var ranges = channels.map((channel) => find_range(histogram[channel], clip));
+	if (ranges.includes(null)) {
+		//transparent pixels only
+		return data;
+	}
+
+	//mean brightness of midtones after stretch, and contrast of image 0-1 (1 - stretch is not limited by max_contrast)
+	var mean = 0;
+	var contrast = 0;
+	if (per_channel) {
+		channels.forEach((channel, i) => {
+			Object.assign(data[channel], stretch_range(ranges[i], max_contrast));
+			var weight = [0.3, 0.59, 0.11][i];
+			mean += weight * get_midtones_mean(histogram[channel], data[channel]);
+			contrast += weight * (ranges[i].high - ranges[i].low);
+		});
+	}
+	else {
+		//common range of all channels, so no channel is clipped more than clip
+		var range = {
+			low: Math.min(...ranges.map((range) => range.low)),
+			high: Math.max(...ranges.map((range) => range.high)),
+		};
+		//difference of channels is not contrast: limit depends on range of brightness, so one color does not change
+		var brightness = find_range(histogram.rgb, clip);
+		contrast = brightness.high - brightness.low;
+		var limit = 1 + (max_contrast - 1) * clamp(contrast * max_contrast / 255);
+		Object.assign(data.rgb, stretch_range(range, limit));
+		mean = get_midtones_mean(histogram.rgb, data.rgb);
+	}
+	contrast = clamp(contrast * max_contrast / 255);
+
+	if (midtones > 0 && contrast > 0) {
+		//gamma that moves mean to the middle, only partly: dark photo can be dark on purpose
+		mean = clamp(mean, 0.02, 0.98);
+		var gamma = Math.pow(Math.log(mean) / Math.log(0.5), midtones * contrast);
+		gamma = clamp(gamma, 0.8, 2);
+		if (Math.abs(gamma - 1) >= 0.05) {
+			data.rgb.gamma = Math.round(gamma * 100) / 100;
 		}
-		let low = 0;
-		for (let sum = counts[0]; sum <= total * clip; sum += counts[low]) {
-			low++;
-		}
-		let high = 255;
-		for (let sum = counts[255]; sum <= total * clip; sum += counts[high]) {
-			high--;
-		}
-		let range = high - low;
-		let new_range = Math.max(range, 255 / max_contrast);
-		if (new_range > range) {
-			//free space is divided so that single color does not change
-			low -= (new_range - range) * low / (255 - range);
-		}
-		data[channel].in_black = low;
-		data[channel].in_white = low + new_range;
 	}
 	return data;
 }

@@ -283,7 +283,8 @@ test('levels dialog: auto, eyedroppers, preview', async ({ page }) => {
 
 	await page.locator('#adjustment_auto').click();
 	let result = await data();
-	expect(result.rgb, 'auto changes channels, not RGB').toEqual(reference.get_default_data('levels').rgb);
+	//RGB gets only gamma of midtones
+	expect({ ...result.rgb, gamma: 1 }, 'auto changes channels, not RGB').toEqual(reference.get_default_data('levels').rgb);
 	expect(['red', 'green', 'blue'].some((name) => result[name].in_black > 0 || result[name].in_white < 255)).toBe(true);
 	await page.locator('#adjustment_reset').click();
 
