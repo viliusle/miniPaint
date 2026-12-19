@@ -170,7 +170,9 @@ body .sp-preview{
 	left: 2px;
 }
 .about-logo{
-	margin-left:22%;
+	margin-left: calc(50% - 100px);
+	margin-bottom: 10px;
+	margin-top: 10px;
 }
 .about-name{
 	font-size:15px;
