@@ -32,6 +32,18 @@
 	<script src="dist/bundle.js"></script>
 </head>
 <body>
+	<script>
+		//apply saved theme before first paint, to avoid flash of default css theme (Base_gui.change_theme() does it again later)
+		(function(){
+			var theme = 'dark';
+			try {
+				var match = document.cookie.match(/(?:^|;\s*)config=([^;]*)/);
+				var saved = match ? JSON.parse(match[1]).theme : null;
+				if (typeof saved == 'string' && /^[a-z]+$/.test(saved)) theme = saved;
+			} catch (e) {}
+			document.body.classList.add('theme-' + theme);
+		})();
+	</script>
 	<div class="wrapper">
 
 		<nav aria-label="Main Menu" class="main_menu" id="main_menu"></nav>
