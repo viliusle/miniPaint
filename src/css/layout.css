@@ -482,17 +482,25 @@ body .sp-preview{
 	flex-direction: column;
 	transition: right 0.2s; /* small screens */
 	overflow-x: hidden;
-	overflow-y: scroll;
+	overflow-y: auto; /* only if panels do not fit even with short layers list */
 	margin: 0 5px;
 	width: 200px;
 }
 .sidebar_right.active{
 	right: 0 !important;
 }
-.sidebar_right .block.layers{
-	flex: 1;
+/* layers list scrolls inside of its panel, other panels stay visible */
+.sidebar_right .block.layers:not(.hidden){
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 150px;
 }
 .sidebar_right .block.layers .content{
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
 	padding-bottom: 25px;
 }
 
@@ -1430,6 +1438,7 @@ body.drop_active::after{
 }
 .block[data-panel].collapsed{
 	flex: none !important;
+	min-height: 0 !important;
 	box-shadow: none;
 }
 .sidebar_right.empty{

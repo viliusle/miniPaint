@@ -410,6 +410,36 @@ test('panels: width, hide all, canvas uses free space', async ({ page }) => {
 	expect(report.errors).toEqual([]);
 });
 
+test('panels: long layers list scrolls inside of its panel', async ({ page }) => {
+	const report = await h.open_app(page);
+	await page.evaluate(async () => {
+		for (var i = 0; i < 40; i++) {
+			await window.Layers.insert({ name: 'Layer ' + i }, false);
+		}
+	});
+	const sizes = () => page.evaluate(() => {
+		var sidebar = document.querySelector('.sidebar_right');
+		var list = document.getElementById('layers_base');
+		return { sidebar: sidebar.scrollHeight - sidebar.clientHeight, list: list.scrollHeight - list.clientHeight };
+	});
+	//sidebar does not scroll, so preview and history stay visible
+	await expect(page.locator('#layers .item')).toHaveCount(41);
+	const size = await sizes();
+	expect(size.sidebar).toBe(0);
+	expect(size.list).toBeGreaterThan(0);
+	await page.locator('#layers_base').hover();
+	await page.mouse.wheel(0, 2000);
+	await expect.poll(() => page.evaluate(() => document.getElementById('layers_base').scrollTop)).toBeGreaterThan(0);
+	await expect(page.locator('#canvas_preview')).toBeInViewport();
+	await expect(page.locator('#insert_layer')).toBeInViewport();
+	await expect(panel(page, 'history').locator('h2')).toBeInViewport();
+
+	//collapsed layers panel is small
+	await panel(page, 'layers').locator('h2').click();
+	expect((await panel(page, 'layers').boundingBox()).height).toBeLessThan(40);
+	expect(report.errors).toEqual([]);
+});
+
 //status bar
 
 test('preview: proportions, moving visible area, zoom', async ({ page }) => {
