@@ -293,7 +293,20 @@ export function compile_adjustment(data) {
 }
 
 /**
- * counts pixels by color value. Transparent pixels are skipped.
+ * multiplies alpha of pixels by alpha of mask (e.g. selection), colors stay exact
+ *
+ * @param {Uint8ClampedArray} pixels RGBA, changed
+ * @param {Uint8ClampedArray} mask RGBA of same size, only alpha is used
+ */
+export function multiply_alpha(pixels, mask) {
+	for (var i = 3; i < pixels.length; i += 4) {
+		pixels[i] = pixels[i] * mask[i] / 255;
+	}
+}
+
+/**
+ * counts pixels by color value, weighted by alpha: half transparent pixel (antialiased edge, feathered selection)
+ * counts as half. Transparent pixels are skipped.
  *
  * @param {Uint8ClampedArray} pixels RGBA
  * @param {Uint8Array} [lut] from compile_adjustment(): count colors after adjustment (only for kinds that need nothing
@@ -307,7 +320,8 @@ export function count_histogram(pixels, lut) {
 	}
 	var { rgb, red, green, blue } = result;
 	for (var i = 0; i < pixels.length; i += 4) {
-		if (pixels[i + 3] == 0) {
+		var weight = pixels[i + 3] / 255;
+		if (weight == 0) {
 			continue;
 		}
 		var r = pixels[i];
@@ -318,10 +332,10 @@ export function count_histogram(pixels, lut) {
 			g = lut[g * 4 + 1];
 			b = lut[b * 4 + 2];
 		}
-		red[r]++;
-		green[g]++;
-		blue[b]++;
-		rgb[Math.round(r * 0.3 + g * 0.59 + b * 0.11)]++;
+		red[r] += weight;
+		green[g] += weight;
+		blue[b] += weight;
+		rgb[Math.round(r * 0.3 + g * 0.59 + b * 0.11)] += weight;
 	}
 	return result;
 }

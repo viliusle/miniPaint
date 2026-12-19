@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Layer_adjustment_class from './../layer/adjustment.js';
-import { get_default_data } from './../../libs/adjustments.js';
+import { get_default_data, multiply_alpha } from './../../libs/adjustments.js';
 import { adjust_canvas } from './../../libs/adjustments-gl.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
@@ -170,11 +170,15 @@ class Image_adjust_class {
 		var ctx = canvas.getContext('2d');
 		ctx.imageSmoothingEnabled = smoothing;
 		ctx.drawImage(source, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+		var pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
 		if (selection != null && selection.rect != null) {
-			ctx.globalCompositeOperation = 'destination-in';
+			//alpha is multiplied here, not with 'destination-in': canvas stores premultiplied colors, so partly
+			//selected pixels (feather) would lose their colors
+			ctx.clearRect(0, 0, canvas.width, canvas.height);
 			ctx.drawImage(selection.canvas, 0, 0, canvas.width, canvas.height);
+			multiply_alpha(pixels, ctx.getImageData(0, 0, canvas.width, canvas.height).data);
 		}
-		return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+		return pixels;
 	}
 
 }

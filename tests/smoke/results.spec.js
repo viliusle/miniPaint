@@ -282,6 +282,35 @@ test('histogram: only selected pixels are counted', async ({ page }) => {
 	expect(report.errors).toEqual([]);
 });
 
+test('histogram: feathered selection keeps colors, whole image', async ({ page }) => {
+	const report = await setup(page, [{ width: 100, height: 100, draw: `
+		ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 100, 100);` }]);
+	const read = (source) => page.evaluate((source) => {
+		window.Layers.Base_gui.modules['image/histogram'].histogram();
+		const select = document.getElementById('pop_data_source');
+		select.value = source;
+		select.dispatchEvent(new Event('change'));
+		const result = ['total', 'average', 'deviation', 'median']
+			.map((name) => document.getElementById('histogram_' + name).textContent);
+		window.POP.hide();
+		return result;
+	}, source);
+	await page.evaluate(async () => {
+		await window.Selection.select_rect(20, 20, 40, 40);
+		await window.Selection.feather(10);
+	});
+	//partly selected pixels count partly, but keep their color (no 0 or 255 from premultiplied alpha)
+	for (const source of ['Layer', 'Image']) {
+		const [total, average, deviation, median] = await read(source);
+		expect([average, deviation, median]).toEqual(['128', '0', '128']);
+		expect(Math.abs(parseInt(total) - 1600)).toBeLessThan(50);
+	}
+	await page.evaluate(() => window.Selection.select_rect(0, 0, 400, 300));
+	//transparent part of document is not counted
+	expect(await read('Image')).toEqual(['10000', '128', '0', '128']);
+	expect(report.errors).toEqual([]);
+});
+
 test('color to alpha: looks the same over removed color', async ({ page }) => {
 	const report = await setup(page, [{ width: 40, height: 10, draw: `
 		['#ffffff', '#000000', '#ff0000', '#ff8080'].forEach((color, i) => {
