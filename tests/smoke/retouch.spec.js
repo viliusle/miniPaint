@@ -227,6 +227,47 @@ for (const name of ['dodge_burn', 'smudge', 'heal', 'blur', 'sharpen', 'desatura
 	});
 }
 
+for (const name of ['blur', 'smudge']) {
+	test(name + ': layer grows when pixels are moved over its edge', async ({ page }) => {
+		const report = await setup(page, "ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 300, 200);");
+		await page.evaluate(async () => {
+			var canvas = document.createElement('canvas');
+			canvas.width = 100;
+			canvas.height = 80;
+			var ctx = canvas.getContext('2d');
+			ctx.fillStyle = '#ff0000';
+			ctx.fillRect(0, 0, 100, 80);
+			await window.Layers.insert({ name: 'Small', type: 'image', data: canvas, x: 100, y: 50 });
+		});
+		const before = await activate(page, name, name == 'blur'
+			? { size: 20, hardness: 100, strength: 5 } : { size: 20, hardness: 100, strength: 80 });
+		//starts at edge: layer grows with first dab
+		const after = await drag(page, [[195, 90], [240, 90]]);
+		expect(await page.evaluate(() => window.AppConfig.layer.link_canvas), 'preview is removed').toBeUndefined();
+		const layer = await page.evaluate(() => {
+			var layer = window.AppConfig.layer;
+			return [layer.x, layer.y, layer.width, layer.height, layer.width_original, layer.height_original];
+		});
+		const [x, y, width, height, width_original, height_original] = layer;
+		expect([x, y, height]).toEqual([100, 50, 80]);
+		expect(width).toBeGreaterThan(105);
+		expect(width).toBeLessThanOrEqual(155);
+		expect([width_original, height_original]).toEqual([width, height]);
+		const pixel = await read_layer(page);
+		expect(pixel(103, 40)[3], 'pixels moved over edge').toBeGreaterThan(0);
+		expect(pixel(50, 10), 'other pixels stay').toEqual([255, 0, 0, 255]);
+		expect(after.history - before.history).toBe(1);
+		await h.check_undo_redo(page, before, after);
+
+		//inside of layer: does not grow
+		await drag(page, [[130, 90], [160, 90]]);
+		const size = await page.evaluate(() => [window.AppConfig.layer.width, window.AppConfig.layer.height]);
+		expect(size).toEqual([width, height]);
+		expect(report.errors).toEqual([]);
+		expect(await h.get_alert_errors(page)).toEqual([]);
+	});
+}
+
 test('healing brush: automatic and sampled texture', async ({ page }) => {
 	//gradient with lines, 2 spots. Other colors on the left, with same lines.
 	const report = await setup(page, `

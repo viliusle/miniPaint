@@ -8,6 +8,7 @@ import config from './../config.js';
 import Base_brush_class from './base-brush.js';
 import { get_dabs_rect } from './../libs/retouch.js';
 import { Dab_walker } from './../libs/brush-engine.js';
+import { can_expand_layer, is_over_edge, expand_stroke, restore_layer, get_expand_actions } from './brush-layer-expand.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
@@ -18,6 +19,9 @@ import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
  * moved, resized and rotated layers. Tool must have "size" attribute and these methods:
  * - init_stroke(e, stroke) - prepares own data of stroke
  * - paint(pixels, rect, dabs, stroke) - changes pixels (RGBA array) of rect (layer pixels), that contains all dabs
+ *
+ * With this.expand_layer = true, layer pixels grow when stroke (with margin) goes over edge of layer, for tools that
+ * move pixels (see brush-layer-expand.js). Tool is notified with on_expand(dx, dy, stroke): layer pixels moved by dx, dy.
  */
 class Base_pixel_brush_class extends Base_brush_class {
 
@@ -31,6 +35,8 @@ class Base_pixel_brush_class extends Base_brush_class {
 		this.spacing = 0.1;
 		//true: dab changes result of previous dabs. False: paint() always gets pixels from before the stroke.
 		this.accumulate = true;
+		//true: layer grows when stroke goes over its edge
+		this.expand_layer = false;
 	}
 
 	stroke_start(e, point, input) {
@@ -80,11 +86,13 @@ class Base_pixel_brush_class extends Base_brush_class {
 			pixels: pixels,
 			pixels_ctx: pixels_ctx,
 			preview: preview,
-			changed: false,
+			changed: null, //rect of changed layer pixels
+			//null: layer can not grow, false: not grown yet, object: temporary enlarged layer
+			expand: this.expand_layer === true && can_expand_layer(layer) ? false : null,
 		};
 		this.init_stroke(e, this.stroke);
 		this.draw_points([point]);
-		layer.link_canvas = preview;
+		layer.link_canvas = this.stroke.preview; //first points may have enlarged it
 		config.need_render = true;
 	}
 
@@ -98,14 +106,22 @@ class Base_pixel_brush_class extends Base_brush_class {
 		if (stroke.layer.link_canvas === stroke.preview) {
 			delete stroke.layer.link_canvas;
 		}
+		if (stroke.expand) {
+			restore_layer(stroke);
+		}
 		config.need_render = true;
 
-		if (stroke.changed && app.Layers.get_layer(stroke.layer.id) != null) {
+		if (stroke.changed != null && app.Layers.get_layer(stroke.layer.id) != null) {
+			var actions = stroke.expand
+				? get_expand_actions(stroke)
+				: [new app.Actions.Update_layer_image_action(stroke.preview, stroke.layer.id, null, { target: stroke.target })];
 			app.State.do_action(
-				new app.Actions.Bundle_action(this.name + '_tool', this.title, [
-					new app.Actions.Update_layer_image_action(stroke.preview, stroke.layer.id, null, { target: stroke.target })
-				])
+				new app.Actions.Bundle_action(this.name + '_tool', this.title, actions)
 			);
+		}
+		if (stroke.expand) {
+			stroke.preview.width = 1;
+			stroke.preview.height = 1;
 		}
 
 		//decrease memory
@@ -140,6 +156,10 @@ class Base_pixel_brush_class extends Base_brush_class {
 	 */
 	draw_dabs(dabs) {
 		var stroke = this.stroke;
+		if (stroke.expand === false && is_over_edge(stroke, dabs.map((dab) =>
+			({ x: dab.x, y: dab.y, rx: dab.rx + stroke.margin, ry: dab.ry + stroke.margin })))) {
+			this.expand_stroke(stroke, dabs);
+		}
 		var rect = get_dabs_rect(dabs, stroke.width, stroke.height, stroke.margin);
 		if (rect == null) {
 			return;
@@ -150,9 +170,44 @@ class Base_pixel_brush_class extends Base_brush_class {
 			stroke.pixels_ctx.putImageData(image_data, rect.x, rect.y);
 		}
 		stroke.preview.getContext('2d').putImageData(image_data, rect.x, rect.y);
-		stroke.changed = true;
+
+		//pixels change only under dabs, margin is only read
+		var dabs_rect = get_dabs_rect(dabs, stroke.width, stroke.height) || rect;
+		var old = stroke.changed || dabs_rect;
+		var x = Math.min(old.x, dabs_rect.x);
+		var y = Math.min(old.y, dabs_rect.y);
+		stroke.changed = {
+			x: x,
+			y: y,
+			width: Math.max(old.x + old.width, dabs_rect.x + dabs_rect.width) - x,
+			height: Math.max(old.y + old.height, dabs_rect.y + dabs_rect.height) - y,
+		};
 		config.need_render = true;
 	}
+
+	/**
+	 * enlarges layer to whole document, dabs (layer pixels) are moved with layer pixels
+	 */
+	expand_stroke(stroke, dabs) {
+		expand_stroke(stroke, (grow, dx, dy) => {
+			var pixels = grow(stroke.pixels, { willReadFrequently: true });
+			stroke.pixels.width = 1;
+			stroke.pixels.height = 1;
+			stroke.pixels = pixels;
+			stroke.pixels_ctx = pixels.getContext('2d', { willReadFrequently: true });
+			stroke.preview = grow(stroke.preview);
+			for (var dab of dabs) {
+				dab.x += dx;
+				dab.y += dy;
+			}
+			this.on_expand(dx, dy, stroke);
+		});
+	}
+
+	/**
+	 * layer pixels were moved by dx, dy, because layer was enlarged
+	 */
+	on_expand(dx, dy, stroke) {}
 
 }
 

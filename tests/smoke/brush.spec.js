@@ -688,6 +688,53 @@ test('clone: layer grows when stroke goes over its edge', async ({ page }) => {
 	await finish(page, report);
 });
 
+test('clone: rotated layer grows when stroke goes over its edge', async ({ page }) => {
+	const report = await setup(page, TEXTURE);
+	await page.evaluate(async () => {
+		var canvas = document.createElement('canvas');
+		canvas.width = 100;
+		canvas.height = 80;
+		var ctx = canvas.getContext('2d');
+		for (var y = 0; y < 80; y += 4) for (var x = 0; x < 100; x += 4) {
+			ctx.fillStyle = 'rgb(' + (x * 2) + ', ' + (y * 3) + ', ' + ((x + y) % 256) + ')';
+			ctx.fillRect(x, y, 4, 4);
+		}
+		await window.Layers.insert({ name: 'Small', type: 'image', data: canvas, x: 100, y: 50 });
+		window.AppConfig.layer.rotate = 90;
+	});
+	//turned around center (150, 90): covers x 110 - 190, y 40 - 140
+	const original = await read(page);
+	await activate(page, 'clone', { size: 20, hardness: 100 });
+	const at = await get_position(page);
+	await page.mouse.click(...at([120, 90]), { button: 'right' });
+	const before = await h.wait_idle(page);
+	const after = await drag(page, [[185, 90], [230, 90]]);
+	const layer = await page.evaluate(() => {
+		var layer = window.AppConfig.layer;
+		return { rotate: layer.rotate, width: layer.width, height: layer.height,
+			width_original: layer.width_original, height_original: layer.height_original,
+			center: [layer.x + layer.width / 2, layer.y + layer.height / 2] };
+	});
+	expect(layer.rotate).toBe(90);
+	//grows along rotated y axis of layer
+	expect(layer.width).toBe(100);
+	expect(layer.height).toBeGreaterThan(125);
+	expect(layer.height).toBeLessThan(140);
+	expect([layer.width_original, layer.height_original]).toEqual([layer.width, layer.height]);
+	expect(layer.center[1]).toBeCloseTo(90, 5);
+	expect(layer.center[0]).toBeGreaterThan(160);
+	var pixel = await read(page);
+	for (var px = 195; px < 226; px += 3) {
+		for (var py = 86; py < 95; py++) expect(pixel(px, py)).toEqual(original(px - 65, py));
+	}
+	for (const [px, py] of [[120, 50], [180, 130], [150, 60], [215, 70]]) {
+		expect(pixel(px, py), 'not painted: ' + px + ', ' + py).toEqual(original(px, py));
+	}
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+	await finish(page, report);
+});
+
 /**
  * texture document with clone tool, source is set with right click
  */

@@ -10,6 +10,7 @@ class Blur_class extends Base_pixel_brush_class {
 	constructor(ctx) {
 		super(ctx, 'blur', 'Blur Tool');
 		this.spacing = 0.25;
+		this.expand_layer = true; //layer grows when pixels are moved over its edge
 	}
 
 	init_stroke(e, stroke) {

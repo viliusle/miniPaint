@@ -9,6 +9,7 @@ class Smudge_class extends Base_pixel_brush_class {
 	constructor(ctx) {
 		super(ctx, 'smudge', 'Smudge Tool');
 		this.spacing = 0.05;
+		this.expand_layer = true; //layer grows when pixels are moved over its edge
 	}
 
 	init_stroke(e, stroke) {
