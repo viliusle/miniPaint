@@ -181,6 +181,31 @@ function create_finder(palette) {
 }
 
 /**
+ * returns how much of the image each palette color covers: pixels are counted by the nearest color, weighted by alpha
+ *
+ * @param {Uint8ClampedArray} pixels RGBA
+ * @param {int[]} palette
+ * @returns {number[]} share 0-1 for each palette color, same order as palette
+ */
+export function get_palette_coverage(pixels, palette) {
+	var weights = new Array(palette.length / 3).fill(0);
+	if (palette.length == 0) {
+		return weights;
+	}
+	var find = create_finder(palette);
+	var total = 0;
+	for (var i = 0; i < pixels.length; i += 4) {
+		var alpha = pixels[i + 3];
+		if (alpha == 0) {
+			continue;
+		}
+		weights[find(pixels[i], pixels[i + 1], pixels[i + 2])] += alpha;
+		total += alpha;
+	}
+	return weights.map((weight) => (total > 0 ? weight / total : 0));
+}
+
+/**
  * replaces each color with the nearest color of palette. Alpha does not change.
  *
  * @param {Uint8ClampedArray} pixels RGBA, changed in place

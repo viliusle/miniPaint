@@ -264,6 +264,42 @@
 	margin-right: auto;
 }
 
+#popups .popup .palette_colors{
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+	gap: 6px;
+}
+#popups .popup .palette_color{
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	min-width: 0;
+	padding: 3px;
+	border: 1px solid var(--border-color);
+	border-radius: 2px;
+	background: var(--input-background-color);
+	color: var(--text-color);
+	box-shadow: none;
+	cursor: pointer;
+	text-align: left;
+	line-height: 1.4;
+}
+#popups .popup .palette_color:hover{
+	border-color: var(--text-color);
+}
+#popups .popup .palette_swatch{
+	display: block;
+	height: 32px;
+	margin-bottom: 3px;
+	border: 1px solid var(--border-color);
+}
+#popups .popup .palette_hex{
+	font-family: monospace;
+}
+#popups .popup .palette_share{
+	color: var(--text-color-muted);
+}
+
 @media screen and (max-width:500px){
 	#popups .popup {
 		max-height: calc(80vh - 20px); /* Backup support for older browsers */

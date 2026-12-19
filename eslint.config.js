@@ -11,7 +11,6 @@ module.exports = [
 			'**/.results/',
 			//third party code
 			'src/js/libs/canvastotiff.js',
-			'src/js/libs/color-thief.js',
 			'src/js/libs/gifjs/',
 			'src/js/libs/glfx.js',
 			'src/js/libs/imagefilters.js',

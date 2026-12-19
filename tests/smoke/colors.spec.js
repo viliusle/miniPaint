@@ -244,3 +244,47 @@ test('colors of image palette are added to swatches', async ({ page }) => {
 	expect(after.length).toBeGreaterThan(before.length + 2);
 	expect(report.errors).toEqual([]);
 });
+
+test('image palette: colors sorted by area, white kept, click sets color, count changes', async ({ page }) => {
+	const report = await h.open_app(page);
+	await page.evaluate(async () => {
+		var canvas = document.createElement('canvas');
+		canvas.width = 200;
+		canvas.height = 100;
+		var ctx = canvas.getContext('2d');
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, 200, 100);
+		ctx.fillStyle = '#ff0000';
+		ctx.fillRect(0, 0, 50, 100);
+		ctx.fillStyle = '#0000ff';
+		ctx.fillRect(50, 0, 10, 100);
+		await window.Layers.insert({ name: 'Image', type: 'image', data: canvas });
+	});
+	await page.evaluate(() => window.Layers.Base_gui.modules['image/palette'].palette());
+	const colors = page.locator('#popups .palette_color');
+	await expect(colors.locator('.palette_hex')).toHaveText(['#ffffff', '#ff0000', '#0000ff']);
+	await expect(colors.locator('.palette_share')).toHaveText(['70%', '25%', '5%']);
+
+	await colors.nth(1).click();
+	expect(await get_color(page)).toEqual(['#ff0000', 255]);
+
+	await page.locator('#pop_data_colors').fill('2');
+	await page.locator('#pop_data_colors').dispatchEvent('change');
+	await expect(colors).toHaveCount(2);
+	await expect(colors.locator('.palette_hex').first()).toHaveText('#ffffff');
+	expect(report.errors).toEqual([]);
+});
+
+test('image palette of transparent layer shows error', async ({ page }) => {
+	const report = await h.open_app(page);
+	await page.evaluate(async () => {
+		var canvas = document.createElement('canvas');
+		canvas.width = 20;
+		canvas.height = 20;
+		await window.Layers.insert({ name: 'Empty', type: 'image', data: canvas });
+		window.Layers.Base_gui.modules['image/palette'].palette();
+	});
+	await expect(page.locator('#popups .popup')).toHaveCount(0);
+	expect(await h.get_alert_errors(page)).toContain('Can not find colors in this layer.');
+	expect(report.errors).toEqual([]);
+});
