@@ -145,6 +145,49 @@ test('opacity and composition of selected layers', async ({ page }) => {
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });
 
+test('composition list: mixed values, readable names, adjustment layers, old values', async ({ page }) => {
+	const report = await setup(page);
+	const open_dialog = () => menu(page, 'layer/composition.composition');
+	const options = (id) => page.locator(id + ' option').evaluateAll((items) => items.map((item) => item.value));
+
+	//different values: nothing is selected, Ok changes nothing
+	await page.evaluate(() => window.AppConfig.layers.find((layer) => layer.name == 'B').composition = 'screen');
+	var before = await h.wait_idle(page);
+	await open_dialog();
+	expect(await page.locator('#pop_data_composition').inputValue()).toBe('');
+	expect(await page.locator('#pop_data_composition option[value="source-over"]').textContent()).toBe('Normal');
+	expect(await page.locator('#pop_data_composition optgroup').count()).toBeGreaterThan(3);
+	expect(await options('#pop_data_composition')).not.toContain('darker');
+	await page.locator('#popups [data-id="popup_ok"]').click();
+	expect((await h.wait_idle(page)).history).toBe(before.history);
+	expect(await get(page, 'composition')).toEqual({ A: 'source-over', B: 'screen', C: 'source-over', D: 'source-over' });
+	expect(await page.locator('#layer_composition').inputValue()).toBe('');
+
+	//Cancel restores preview
+	await open_dialog();
+	await page.locator('#pop_data_composition').selectOption('difference');
+	expect(await get(page, 'composition')).toEqual({ A: 'difference', B: 'difference', C: 'source-over', D: 'difference' });
+	await page.locator('#popups [data-id="popup_cancel"]').click();
+	await h.wait_idle(page);
+	expect(await get(page, 'composition')).toEqual({ A: 'source-over', B: 'screen', C: 'source-over', D: 'source-over' });
+
+	//adjustment layer: only blend modes and clipping, old value of file is replaced
+	await page.evaluate(async () => {
+		await window.Layers.insert({ name: 'E', type: 'adjustment', data: { kind: 'exposure', exposure: 0, offset: 0, gamma: 1 }, composition: 'darker',
+			x: null, y: null, width: null, height: null, rotate: null });
+	});
+	await h.wait_idle(page);
+	expect((await get(page, 'composition')).E).toBe('darken');
+	const values = await options('#layer_composition');
+	expect(values).toContain('multiply');
+	expect(values).toContain('source-atop');
+	expect(values).not.toContain('destination-out');
+	expect(values).not.toContain('pass-through');
+
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
 test('align and distribute selected layers, buttons of move tool', async ({ page }) => {
 	const report = await setup(page);
 	await page.evaluate(async () => {

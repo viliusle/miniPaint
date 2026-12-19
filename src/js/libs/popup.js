@@ -36,6 +36,8 @@
  * - type		string				'select', 'textarea', 'color'
  * - value		string				'314'
  * - values		array fo strings	['one', 'two', 'three']
+ * - titles		object				{one: 'First'} - texts of values in drop down, translated
+ * - sections	array				[{title: 'Group', values: ['one', 'two']}] - drop down with option groups
  * - range		numbers interval	[0, 255]
  * - step		int/float			1	
  * - placeholder	text			'enter number here'
@@ -595,16 +597,28 @@ class Dialog_class {
 						//drop down
 						html += '<td colspan="2"><select onchange="POP.onChangeEvent();" id="pop_data_' + parameter.name
 							+ '">';
+						//sections: [{title, values}], options under title. titles: value => text of option
+						var sections = parameter.sections || [{ title: null, values: parameter.values }];
 						var k = 0;
-						for (var j in parameter.values) {
-							var sel = '';
-							if (parameter.value == parameter.values[j])
-								sel = 'selected="selected"';
-							if (parameter.value == undefined && k == 0)
-								sel = 'selected="selected"';
-							html += '<option ' + sel + ' name="' + parameter.values[j] + '">' + parameter.values[j]
-								+ '</option>';
-							k++;
+						for (var section of sections) {
+							if (section.title) {
+								html += '<optgroup label="' + this.Tools_translate.get_text(section.title) + '">';
+							}
+							for (var option_value of section.values) {
+								var sel = '';
+								if (parameter.value == option_value)
+									sel = 'selected="selected"';
+								if (parameter.value == undefined && k == 0)
+									sel = 'selected="selected"';
+								var option_title = parameter.titles ? parameter.titles[option_value] ?? option_value
+									: option_value;
+								html += '<option ' + sel + ' name="' + option_value + '" value="' + option_value + '"'
+									+ (parameter.titles ? ' class="trn"' : '') + '>' + option_title + '</option>';
+								k++;
+							}
+							if (section.title) {
+								html += '</optgroup>';
+							}
 						}
 						html += '</select></td>';
 					}

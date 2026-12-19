@@ -8,8 +8,8 @@ import config from './../../config.js';
 import Helper_class from './../../libs/helpers.js';
 import Tools_settings_class from './../../modules/tools/settings.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
-import { COMPOSITIONS } from './../../modules/layer/composition.js';
-import { PASS_THROUGH, is_group } from './../../libs/layer-groups.js';
+import { COMPOSITION_TITLES, get_composition_sections, get_shared_composition } from './../../modules/layer/composition.js';
+import { is_group } from './../../libs/layer-groups.js';
 import { render_fields, get_attributes_layout, get_title } from './attribute-fields.js';
 
 //value changed with buttons or wheel is saved after this pause, ms
@@ -567,8 +567,11 @@ class GUI_object_class {
 			return;
 		}
 		var layers = app.Layers.get_selected_layers();
-		var groups = layers.every((layer) => is_group(layer));
-		var key = JSON.stringify([layers.map((layer) => layer.id), groups, this.is_locked()]);
+		var sections = get_composition_sections(layers).map((section) => ({
+			title: section.title && this.Tools_translate.get_text(section.title),
+			values: section.values,
+		}));
+		var key = JSON.stringify([layers.map((layer) => layer.id), sections, this.is_locked()]);
 		if (key === this.layer_fields_key) {
 			return;
 		}
@@ -579,13 +582,14 @@ class GUI_object_class {
 			var values = [...new Set(layers.map((layer) => layer[name]))];
 			return values.length == 1 ? values[0] : undefined;
 		};
-		var compositions = groups ? [PASS_THROUGH, ...COMPOSITIONS] : COMPOSITIONS;
-		var titles = Object.fromEntries(compositions.map((name) => [name, name == 'source-over' ? 'Normal' : name]));
 		this.layer_fields = this.render(container, [
 			{
 				key: 'layer_composition', title: 'Composition', hide_label: true, layers: layers,
-				item: { values: compositions, titles: titles },
-				get: () => shared('composition'),
+				item: {
+					values: sections.flatMap((section) => section.values), sections: sections,
+					titles: COMPOSITION_TITLES,
+				},
+				get: () => get_shared_composition(layers),
 				set: (layer, value) => ({ composition: value }),
 				bundle: ['change_composition', 'Change Composition'],
 			},

@@ -123,12 +123,22 @@ function create_select(definition, value) {
 	element.id = key;
 	element.setAttribute('aria-labelledby', 'attribute_label_' + key);
 	var values = typeof item.values === 'function' ? item.values() : item.values;
-	for (var option_value of values) {
-		var option = document.createElement('option');
-		option.className = 'trn';
-		option.value = option_value;
-		option.text = item.titles ? item.titles[option_value] : option_value;
-		element.appendChild(option);
+	//sections: [{title, values}], option groups with translated titles
+	var sections = item.sections || [{ title: null, values: values }];
+	for (var section of sections) {
+		var parent = element;
+		if (section.title) {
+			parent = document.createElement('optgroup');
+			parent.label = section.title;
+			element.appendChild(parent);
+		}
+		for (var option_value of section.values) {
+			var option = document.createElement('option');
+			option.className = 'trn';
+			option.value = option_value;
+			option.text = item.titles ? item.titles[option_value] ?? option_value : option_value;
+			parent.appendChild(option);
+		}
 	}
 	element.value = value ?? '';
 	element.addEventListener('change', () => definition.on_change(element.value));

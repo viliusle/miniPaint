@@ -4,6 +4,7 @@ import { Base_action } from './base.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 import { copy_to_layer_canvas, is_canvas_source } from './../libs/layer-image.js';
 import { mask_from_alpha } from './../libs/layer-mask.js';
+import { normalize_composition } from './../modules/layer/composition.js';
 
 /**
  * loads layer mask from data URL (PNG, alpha = mask)
@@ -102,6 +103,8 @@ export class Insert_layer_action extends Base_action {
 			}
 			layer[i] = this.settings[i];
 		}
+		// Files of older versions
+		layer.composition = normalize_composition(layer.composition);
 		if (typeof layer.mask == 'string') {
 			// Layer mask as data URL (JSON file), loaded before layer is added
 			layer.mask = await load_mask(layer.mask);
