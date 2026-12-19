@@ -235,10 +235,10 @@ class Base_gui_class {
 		}, false);
 		this.check_canvas_offset();
 
-		//confirmation on exit
-		var exit_confirm = this.Tools_settings.get_setting('exit_confirm');
+		//confirmation on exit, setting is read on exit: it can be changed in Tools > Settings
 		window.addEventListener('beforeunload', function (e) {
-			if(exit_confirm && app.DocumentFile.has_unsaved_changes() && (config.layers.length > 1 || _this.Base_layers.is_layer_empty(config.layer.id) == false)){
+			var exit_confirm = _this.Tools_settings.get_setting('exit_confirm');
+			if(exit_confirm &&app.DocumentFile.has_unsaved_changes() && (config.layers.length > 1 || _this.Base_layers.is_layer_empty(config.layer.id) == false)){
 				e.preventDefault();
 				e.returnValue = '';
 			}
