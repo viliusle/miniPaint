@@ -2169,7 +2169,7 @@ class Base_layers_class {
 	 */
 	get_mask_transform_action(layer, width, height, draw) {
 		if (!this.can_have_mask(layer) || layer.mask == null || this.has_mask_frame(layer)) {
-			//mask with own position: see get_mask_frame_transform_actions()
+			//mask with own position: see get_mask_frame_transform_action()
 			return null;
 		}
 		var mask = transform_mask(layer.mask, width, height, draw);

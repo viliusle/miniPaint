@@ -493,18 +493,19 @@ class Helper_class {
 	get_internal_unit(data, type, resolution){
 		data = parseFloat(data);
 
+		//round, not ceil: value shown by get_user_unit() (3 decimals) must give back same pixels
 		if(type == 'pixels'){
 			//no conversion
 			return parseInt(data);
 		}
 		else if(type == 'inches'){
-			return Math.ceil(data * resolution);
+			return Math.round(data * resolution);
 		}
 		else if(type == 'centimeters'){
-			return Math.ceil(data * resolution / 2.54);
+			return Math.round(data * resolution / 2.54);
 		}
 		else if(type == 'millimetres'){
-			return Math.ceil(data * resolution / 25.4);
+			return Math.round(data * resolution / 25.4);
 		}
 	}
 
