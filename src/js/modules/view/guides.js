@@ -379,7 +379,6 @@ class View_guides_class {
 
 	snap(value, vertical) {
 		var targets = vertical ? [config.WIDTH / 2, config.WIDTH] : [config.HEIGHT / 2, config.HEIGHT];
-		targets.push(...this.Base_gui.get_grid_snap_positions(vertical));
 		for (var layer of config.layers) {
 			if (layer.visible == false || layer.x === null || layer.y === null
 				|| layer.width === null || layer.height === null) {
@@ -398,6 +397,11 @@ class View_guides_class {
 				best_distance = distance;
 				best = target;
 			}
+		}
+		//grid, own snap distance
+		var grid = this.Base_gui.get_grid_snap(value, vertical);
+		if (grid != null && grid.distance < best_distance) {
+			best = grid.position;
 		}
 		return best;
 	}

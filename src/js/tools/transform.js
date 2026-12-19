@@ -1289,8 +1289,6 @@ class Transform_class extends Base_tools_class {
 				}
 			}
 		}
-		targets.x.push(...this.Base_gui.get_grid_snap_positions(true));
-		targets.y.push(...this.Base_gui.get_grid_snap_positions(false));
 		var transformed = this.session.items.map((item) => item.layer);
 		for (var layer of config.layers) {
 			if (transformed.includes(layer) || is_group(layer) || !this.Base_layers.is_layer_visible(layer)
@@ -1304,11 +1302,15 @@ class Transform_class extends Base_tools_class {
 	}
 
 	/**
-	 * finds nearest target for one of values
+	 * finds nearest target for one of values, or nearest grid line for one of grid_values (grid has own snap distance)
 	 *
+	 * @param {number[]} values
+	 * @param {number[]} targets
+	 * @param {number[]} grid_values values that snap to grid
+	 * @param {boolean} vertical true - x axis
 	 * @returns {{offset: number, position: number}|null}
 	 */
-	find_snap(values, targets) {
+	find_snap(values, targets, grid_values, vertical) {
 		var max_distance = (config.WIDTH + config.HEIGHT) / 2 * 0.01 / config.ZOOM;
 		var best = null;
 		for (var value of values) {
@@ -1317,6 +1319,12 @@ class Transform_class extends Base_tools_class {
 				if (distance < max_distance && (best == null || distance < Math.abs(best.offset))) {
 					best = { offset: target - value, position: target };
 				}
+			}
+		}
+		for (var value of grid_values) {
+			var grid = this.Base_gui.get_grid_snap(value, vertical);
+			if (grid != null && (best == null || grid.distance < Math.abs(best.offset))) {
+				best = { offset: grid.position - value, position: grid.position };
 			}
 		}
 		return best;
@@ -1340,8 +1348,10 @@ class Transform_class extends Base_tools_class {
 		var xs = points.map((point) => point[0] + dx);
 		var ys = points.map((point) => point[1] + dy);
 		var center = (list) => (Math.min(...list) + Math.max(...list)) / 2;
-		var snap_x = one_direction && dx == 0 ? null : this.find_snap([Math.min(...xs), center(xs), Math.max(...xs)], drag.snap.x);
-		var snap_y = one_direction && dy == 0 ? null : this.find_snap([Math.min(...ys), center(ys), Math.max(...ys)], drag.snap.y);
+		var snap_x = one_direction && dx == 0 ? null
+			: this.find_snap([Math.min(...xs), center(xs), Math.max(...xs)], drag.snap.x, [Math.min(...xs), Math.max(...xs)], true);
+		var snap_y = one_direction && dy == 0 ? null
+			: this.find_snap([Math.min(...ys), center(ys), Math.max(...ys)], drag.snap.y, [Math.min(...ys), Math.max(...ys)], false);
 		this.set_snap_lines(snap_x, snap_y);
 		return [dx + (snap_x ? snap_x.offset : 0), dy + (snap_y ? snap_y.offset : 0)];
 	}
@@ -1354,8 +1364,8 @@ class Transform_class extends Base_tools_class {
 			return [dx, dy];
 		}
 		var handle = this.get_handles(drag.shape)[drag.hit.index];
-		var snap_x = this.find_snap([handle[0] + dx], drag.snap.x);
-		var snap_y = this.find_snap([handle[1] + dy], drag.snap.y);
+		var snap_x = this.find_snap([handle[0] + dx], drag.snap.x, [handle[0] + dx], true);
+		var snap_y = this.find_snap([handle[1] + dy], drag.snap.y, [handle[1] + dy], false);
 		this.set_snap_lines(snap_x, snap_y);
 		return [dx + (snap_x ? snap_x.offset : 0), dy + (snap_y ? snap_y.offset : 0)];
 	}

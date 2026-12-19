@@ -394,8 +394,6 @@ class Base_tools_class {
 					snap_positions.y.push(guide.y);
 			}
 		}
-		snap_positions.x.push(...this.Base_gui.get_grid_snap_positions(true));
-		snap_positions.y.push(...this.Base_gui.get_grid_snap_positions(false));
 		for(var i in config.layers){
 			if(exclude_id != null && exclude_id == config.layers[i].id){
 				continue;
@@ -487,6 +485,14 @@ class Base_tools_class {
 			if(distance < max_distance && (distance < min_distance.y || min_distance.y === null)){
 				min_distance.y = distance;
 				min_value.y = snap_positions.y[i];
+			}
+		}
+		//grid, own snap distance
+		for (var axis of ['x', 'y']) {
+			var grid = this.Base_gui.get_grid_snap(axis == 'x' ? pos_x : pos_y, axis == 'x');
+			if (grid != null && (min_distance[axis] === null || grid.distance < min_distance[axis])) {
+				min_distance[axis] = grid.distance;
+				min_value[axis] = grid.position;
 			}
 		}
 

@@ -7,7 +7,7 @@ import Tools_settings_class from './../tools/settings.js';
 var instance = null;
 
 /**
- * Grid: drawn by Base_gui.draw_grid(), tools snap to it (Base_gui.get_grid_snap_positions()).
+ * Grid: drawn by Base_gui.draw_grid(), tools snap to it (Base_gui.get_grid_snap()).
  * Visibility and settings are saved as user settings, not in document.
  */
 class View_grid_class {
@@ -44,7 +44,7 @@ class View_grid_class {
 			live: true,
 			params: [
 				{name: "visible", title: "Show grid:", value: original.visible},
-				{name: "size", title: "Size:", value: this.Helper.get_user_unit(original.size, units, resolution)},
+				{name: "size", title: "Size:", value: this.Helper.get_user_unit(original.size, units, resolution), comment: units},
 				{name: "subdivisions", title: "Main line every:", value: original.subdivisions},
 				{name: "color", title: "Color:", type: "color", value: original.color},
 				{name: "snap", title: "Snap to grid:", value: original.snap},

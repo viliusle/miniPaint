@@ -914,6 +914,19 @@ class Select_tool_class extends Base_tools_class {
 			}
 		}
 
+		//grid, own snap distance, only edges of layer
+		for (var axis of ['x', 'y']) {
+			var start = axis == 'x' ? pos_x : pos_y;
+			var size = axis == 'x' ? config.layer.width : config.layer.height;
+			for (var [key, value] of [['start', start], ['end', start + size]]) {
+				var grid = this.Base_gui.get_grid_snap(value, axis == 'x');
+				if (grid != null && (min_group_distance[axis][key] === null || grid.distance < min_group_distance[axis][key])) {
+					min_group_distance[axis][key] = grid.distance;
+					min_group[axis][key] = grid.position;
+				}
+			}
+		}
+
 		//find best begin, center, end
 		var min_distance = {
 			x: null,

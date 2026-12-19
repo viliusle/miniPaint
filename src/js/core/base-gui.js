@@ -155,22 +155,26 @@ class Base_gui_class {
 	}
 
 	/**
-	 * document positions of grid lines inside document (without edges), used for snapping
+	 * nearest grid line for snapping. Grid has own snap distance: half of cell, so it always snaps,
+	 * other targets (guides, edges, layers) win only when they are closer.
 	 *
-	 * @param {boolean} vertical true - x positions of vertical lines, false - y positions of horizontal lines
-	 * @returns {number[]} empty if grid is hidden or snapping to grid is disabled
+	 * @param {number} value document position
+	 * @param {boolean} vertical true - x of vertical lines, false - y of horizontal lines
+	 * @returns {{position: number, distance: number}|null} null if grid is hidden or snapping to grid is disabled
 	 */
-	get_grid_snap_positions(vertical) {
-		var positions = [];
-		if (this.grid != true || this.grid_snap != true) {
-			return positions;
+	get_grid_snap(value, vertical) {
+		if (this.grid != true || this.grid_snap != true || !Number.isFinite(value)) {
+			return null;
 		}
 		var gap = vertical ? this.grid_size[0] : this.grid_size[1];
 		var size = vertical ? config.WIDTH : config.HEIGHT;
-		for (var i = gap; i < size; i += gap) {
-			positions.push(i);
+		var position = Math.min(Math.max(Math.round(value / gap) * gap, 0), size);
+		var distance = Math.abs(position - value);
+		if (distance > gap / 2) {
+			//outside of document
+			return null;
 		}
-		return positions;
+		return { position: position, distance: distance };
 	}
 
 	render_main_gui() {
