@@ -102,3 +102,24 @@ test('JSON of version 4.7.1: old layer types are migrated, JSON round trip', asy
 	await check_round_trip(page, await h.wait_idle(page));
 	await finish(page, report);
 });
+
+test('JSON with removed Effects > Borders filter: it becomes outside stroke style', async ({ page }) => {
+	const report = await h.open_app(page);
+	const result = await page.evaluate(async () => {
+		var json = JSON.parse(window.Layers.Base_gui.modules['file/save'].export_as_json());
+		var layer = json.layers[0];
+		layer.filters = [
+			{ name: 'grayscale', id: 1, params: { value: 100 } },
+			{ name: 'borders', id: 2, params: { size: 12, color: '#ff0000' } },
+		];
+		await window.Layers.Base_gui.modules['file/open'].load_json(JSON.stringify(json));
+		var opened = window.AppConfig.layers[0];
+		return { filters: opened.filters.map((filter) => filter.name), styles: opened.styles };
+	});
+	expect(result).toEqual({
+		filters: ['grayscale'],
+		styles: { stroke: { size: 12, position: 'outside', color: '#ff0000', opacity: 100 } },
+	});
+	await h.wait_idle(page);
+	await finish(page, report);
+});

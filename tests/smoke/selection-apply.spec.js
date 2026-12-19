@@ -25,7 +25,6 @@ const TARGET_RECTS = {
 };
 const SKIP_TARGETS = {
 	'effects/browser.browser': 'opens list of effects, each is tested separately',
-	'effects/borders.borders': 'layer filter drawn around layer, not pixel change',
 };
 
 /**

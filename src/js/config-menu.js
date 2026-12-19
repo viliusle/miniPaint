@@ -836,11 +836,6 @@ const menuDefinition = [
 				target: 'effects/black_and_white.black_and_white'
 			},
 			{
-				name: 'Borders',
-				ellipsis: true,
-				target: 'effects/borders.borders'
-			},
-			{
 				name: 'Blueprint',
 				target: 'effects/blueprint.blueprint'
 			},

@@ -866,6 +866,28 @@ class File_open_class {
 			}
 		}
 
+		//Effects > Borders filter was removed, it becomes outside stroke style
+		for (var i in json.layers) {
+			var layer = json.layers[i];
+			if (!Array.isArray(layer.filters)) {
+				continue;
+			}
+			var borders = layer.filters.filter((filter) => filter.name == 'borders');
+			if (borders.length == 0) {
+				continue;
+			}
+			layer.filters = layer.filters.filter((filter) => filter.name != 'borders');
+			var params = borders[borders.length - 1].params || {};
+			if (layer.styles == null || layer.styles.stroke == null) {
+				layer.styles = Object.assign({}, layer.styles, { stroke: {
+					size: Math.max(0, parseInt(params.size) || 0),
+					position: 'outside',
+					color: params.color || '#000000',
+					opacity: 100,
+				} });
+			}
+		}
+
 		await this.load_document(json, 'open_json_file', 'Open JSON File', document_file);
 	}
 
