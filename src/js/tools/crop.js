@@ -183,23 +183,6 @@ class Crop_class extends Base_tools_class {
 			alertify.error('Empty selection');
 			return;
 		}
-		
-		//check for rotation
-		var rotated_name = false;
-		for (var i in config.layers) {
-			var link = config.layers[i];
-			if (link.type == null)
-				continue;
-			
-			if(link.rotate > 0){
-				rotated_name = link.name;
-				break;
-			}
-		}
-		if (rotated_name !== false) {
-			alertify.error('Crop on rotated layer is not supported. Convert it to raster to continue.' + '('+ rotated_name + ')');
-			return;
-		}
 
 		//controll boundaries
 		selection.x = Math.max(selection.x, 0);
@@ -239,7 +222,8 @@ class Crop_class extends Base_tools_class {
 				continue;
 			}
 
-			if (link.type == 'image' || this.Base_layers.is_adjustment(link)) {
+			//rotated layer rotates around its center, so it is only moved (with its mask)
+			if ((link.type == 'image' || this.Base_layers.is_adjustment(link)) && !link.rotate) {
 				//also remove unvisible data
 				let left = 0;
 				if (x < 0)

@@ -723,6 +723,45 @@ test('selection follows flip, crop, rotate and resize', async ({ page }) => {
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });
 
+test('crop with rotated layer keeps the same image', async ({ page }) => {
+	const report = await h.open_app(page);
+	await h.add_test_layers(page);
+	//top layer 60,50 160x120 rotated, partly outside of crop area
+	await page.evaluate(() => {
+		window.AppConfig.layer.rotate = 30;
+		window.AppConfig.need_render = true;
+	});
+	const before = await h.wait_idle(page);
+	const before_pixels = await page.evaluate(() => {
+		window.__read = (x, y) => {
+			var canvas = document.createElement('canvas');
+			canvas.width = window.AppConfig.WIDTH;
+			canvas.height = window.AppConfig.HEIGHT;
+			var ctx = canvas.getContext('2d');
+			window.Layers.convert_layers_to_canvas(ctx, null, false);
+			return Array.from(ctx.getImageData(x, y, 150, 100).data);
+		};
+		return window.__read(100, 80);
+	});
+	await page.evaluate(async () => {
+		var tool = window.Layers.Base_gui.GUI_tools.tools_modules.crop.object;
+		await window.Layers.Base_gui.GUI_tools.activate_tool('crop');
+		tool.Base_selection.set_selection(100, 80, 150, 100);
+		await tool.on_params_update();
+	});
+	const after = await h.wait_idle(page);
+	expect([after.document.width, after.document.height]).toEqual([150, 100]);
+	const after_pixels = await page.evaluate(() => window.__read(0, 0));
+	var max = 0;
+	for (var i = 0; i < before_pixels.length; i++) {
+		max = Math.max(max, Math.abs(before_pixels[i] - after_pixels[i]));
+	}
+	expect(max).toBeLessThanOrEqual(3);
+	await h.check_undo_redo(page, before, after);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
 test('selection outline is dragged with selection tools; border and smooth commands', async ({ page }) => {
 	const report = await h.open_app(page);
 	await h.add_test_layers(page);
