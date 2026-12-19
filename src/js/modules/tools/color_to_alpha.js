@@ -29,26 +29,38 @@ class Tools_colorToAlpha_class {
 			preview: true,
 			on_change: function (params, canvas_preview, w, h) {
 				var img = canvas_preview.getImageData(0, 0, w, h);
-				canvas_preview.putImageData(_this.change(img, params.color), 0, 0);
+				canvas_preview.putImageData(_this.change(img, params), 0, 0);
 			},
 			params: [
 				{name: "color", title: "Color:", value: config.COLOR, type: 'color'},
+				{name: "transparency", title: "Transparency threshold:", value: 0, range: [0, 100], comment: '%'},
+				{name: "opacity", title: "Opacity threshold:", value: 100, range: [0, 100], comment: '%'},
 			],
 			on_finish: function (params) {
-				return _this.save(params.color);
+				return _this.save(params);
 			},
 		};
 		this.POP.show(settings);
 	}
 
-	save(color) {
-		return apply_pixel_effect_to_layer((data) => this.change(data, color), { description: 'Color to Alpha' });
+	/**
+	 * @param {object} params color, transparency and opacity thresholds in %
+	 */
+	save(params) {
+		return apply_pixel_effect_to_layer((data) => this.change(data, params), { description: 'Color to Alpha' });
 	}
 
-	change(data, color) {
+	/**
+	 * same as GIMP: pixels closer to color than transparency threshold become transparent, pixels farther than opacity
+	 * threshold stay opaque, opacity of others grows between them.
+	 */
+	change(data, params) {
 		var pixels = data.data;
-		var rgb = this.Helper.hexToRgb(color);
+		var rgb = this.Helper.hexToRgb(params.color);
 		var removed = [rgb.r, rgb.g, rgb.b];
+		var transparency = (parseFloat(params.transparency) || 0) * 2.55;
+		var opacity_threshold = isNaN(parseFloat(params.opacity)) ? 255 : parseFloat(params.opacity) * 2.55;
+		var EPSILON = 1e-4;
 
 		for (var i = 0; i < pixels.length; i += 4) {
 			if (pixels[i + 3] == 0) {
@@ -58,10 +70,19 @@ class Tools_colorToAlpha_class {
 			var opacity = 0;
 			for (var c = 0; c < 3; c++) {
 				var difference = pixels[i + c] - removed[c];
-				var limit = difference > 0 ? 255 - removed[c] : removed[c];
-				if (difference != 0) {
-					opacity = Math.max(opacity, Math.abs(difference) / limit);
+				var distance = Math.abs(difference);
+				var limit = Math.min(opacity_threshold, difference > 0 ? 255 - removed[c] : removed[c]);
+				var channel;
+				if (distance < transparency + EPSILON) {
+					channel = 0;
 				}
+				else if (distance > opacity_threshold - EPSILON) {
+					channel = 1;
+				}
+				else {
+					channel = (distance - transparency) / (limit - transparency);
+				}
+				opacity = Math.max(opacity, channel);
 			}
 			if (opacity > 0) {
 				for (var c = 0; c < 3; c++) {

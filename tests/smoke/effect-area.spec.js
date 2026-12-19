@@ -34,6 +34,8 @@ const EFFECTS = {
 	'effects/vibrance': ['save', { level: 0.5 }],
 	'effects/vignette': ['save', { param1: 0.1, param2: 1 }],
 	'effects/zoom_blur': ['save', { param1: 0.3, param2: 400, param3: 60 }, NOISE],
+	'tools/color_to_alpha': ['save', { color: '#40c080', transparency: 5, opacity: 90 }],
+	'tools/replace_color': ['save', { target: '#40c080', replacement: '#ff0000', power: 40, alpha: 200, mode: 'Advanced' }],
 	'effects/instagram/1977': ['1977', null],
 	'effects/instagram/aden': ['aden', null, { max: 3 }],
 	'effects/instagram/clarendon': ['clarendon', null],

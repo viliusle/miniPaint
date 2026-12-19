@@ -420,11 +420,45 @@ test('color to alpha: looks the same over removed color', async ({ page }) => {
 			ctx.fillStyle = color;
 			ctx.fillRect(i * 10, 0, 10, 10);
 		});` }]);
-	const pixels = await change_layer(page, 'tools/color_to_alpha', 'save', '#ffffff');
+	const pixels = await change_layer(page, 'tools/color_to_alpha', 'save', { color: '#ffffff', transparency: 0, opacity: 100 });
 	expect(pixels[5][3]).toBe(0);
 	expect(pixels[15]).toEqual(BLACK);
 	expect(pixels[25]).toEqual(RED);
 	expect(pixels[35]).toEqual([255, 0, 0, 127]);
+	expect(report.errors).toEqual([]);
+});
+
+test('color to alpha: thresholds make near colors transparent and far colors opaque', async ({ page }) => {
+	const report = await setup(page, [{ width: 30, height: 10, draw: `
+		['#f0f0f0', '#ff8080', '#000000'].forEach((color, i) => {
+			ctx.fillStyle = color;
+			ctx.fillRect(i * 10, 0, 10, 10);
+		});` }]);
+	const pixels = await change_layer(page, 'tools/color_to_alpha', 'save', { color: '#ffffff', transparency: 10, opacity: 40 });
+	expect(pixels[5][3]).toBe(0);
+	expect(pixels[15]).toEqual([255, 128, 128, 255]);
+	expect(pixels[25]).toEqual(BLACK);
+	expect(report.errors).toEqual([]);
+});
+
+test('replace color: shades keep lightness, alpha is multiplied', async ({ page }) => {
+	const report = await setup(page, [{ width: 50, height: 10, draw: `
+		['#ff0000', '#800000', '#000000', '#ffffff', 'rgba(255, 0, 0, 0.5)'].forEach((color, i) => {
+			ctx.fillStyle = color;
+			ctx.fillRect(i * 10, 0, 10, 10);
+		});` }]);
+	const pixels = await change_layer(page, 'tools/replace_color', 'save',
+		{ target: '#ff0000', replacement: '#0000ff', power: 20, alpha: 255, mode: 'Advanced' });
+	expect(pixels[5]).toEqual([0, 0, 255, 255]);
+	expect(pixels[15]).toEqual([0, 0, 128, 255]);
+	expect(pixels[25]).toEqual(BLACK);
+	expect(pixels[35]).toEqual(WHITE);
+	expect(pixels[45]).toEqual([0, 0, 255, 128]);
+	await page.evaluate(() => window.State.undo_action());
+	const faded = await change_layer(page, 'tools/replace_color', 'save',
+		{ target: '#ff0000', replacement: '#0000ff', power: 20, alpha: 128, mode: 'Simple' });
+	expect(faded[5]).toEqual([0, 0, 255, 128]);
+	expect(faded[45]).toEqual([0, 0, 255, 64]);
 	expect(report.errors).toEqual([]);
 });
 
