@@ -227,7 +227,13 @@ for (const name of ['dodge_burn', 'smudge', 'heal', 'blur', 'sharpen', 'desatura
 	});
 }
 
-for (const name of ['blur', 'smudge']) {
+//values of tool, middle and end of stroke that starts at (195, 90), bulge is held on edge
+const GROW = {
+	blur: { values: { size: 20, hardness: 100, strength: 5 }, middle: [215, 90], end: [240, 90] },
+	smudge: { values: { size: 20, hardness: 100, strength: 80 }, middle: [215, 90], end: [240, 90] },
+	bulge_pinch: { values: { size: 30, strength: 100 }, middle: [200, 90], end: [201, 90], hold: 500 },
+};
+for (const name of Object.keys(GROW)) {
 	test(name + ': layer grows when pixels are moved over its edge', async ({ page }) => {
 		const report = await setup(page, "ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 300, 200);");
 		await page.evaluate(async () => {
@@ -239,19 +245,30 @@ for (const name of ['blur', 'smudge']) {
 			ctx.fillRect(0, 0, 100, 80);
 			await window.Layers.insert({ name: 'Small', type: 'image', data: canvas, x: 100, y: 50 });
 		});
-		const before = await activate(page, name, name == 'blur'
-			? { size: 20, hardness: 100, strength: 5 } : { size: 20, hardness: 100, strength: 80 });
-		//starts at edge: layer grows with first dab
-		const after = await drag(page, [[195, 90], [240, 90]]);
-		expect(await page.evaluate(() => window.AppConfig.layer.link_canvas), 'preview is removed').toBeUndefined();
-		const layer = await page.evaluate(() => {
+		const { values, middle: middle_point, end, hold } = GROW[name];
+		const before = await activate(page, name, values);
+		const get_layer = () => page.evaluate(() => {
 			var layer = window.AppConfig.layer;
 			return [layer.x, layer.y, layer.width, layer.height, layer.width_original, layer.height_original];
 		});
-		const [x, y, width, height, width_original, height_original] = layer;
+		//starts at edge: layer grows with first dab
+		const box = await page.locator('#canvas_minipaint').boundingBox();
+		const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
+		const at = ([x, y]) => [box.x + x * zoom, box.y + y * zoom];
+		await page.mouse.move(...at([195, 90]));
+		await page.mouse.down();
+		await page.mouse.move(...at(middle_point), { steps: 5 });
+		if (hold) await page.waitForTimeout(hold);
+		const middle = await get_layer();
+		expect([middle[0], middle[1], middle[3]], 'layer grows with stroke, not to document').toEqual([100, 50, 80]);
+		expect(middle[2]).toBeGreaterThan(105);
+		expect(middle[2]).toBeLessThan(140);
+		const after = await drag(page, [middle_point, end]);
+		expect(await page.evaluate(() => window.AppConfig.layer.link_canvas), 'preview is removed').toBeUndefined();
+		const [x, y, width, height, width_original, height_original] = await get_layer();
 		expect([x, y, height]).toEqual([100, 50, 80]);
 		expect(width).toBeGreaterThan(105);
-		expect(width).toBeLessThanOrEqual(155);
+		expect(width, 'only to visible pixels').toBeLessThan(150);
 		expect([width_original, height_original]).toEqual([width, height]);
 		const pixel = await read_layer(page);
 		expect(pixel(103, 40)[3], 'pixels moved over edge').toBeGreaterThan(0);

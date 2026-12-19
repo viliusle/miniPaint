@@ -13,16 +13,51 @@ export class Liquify {
 	/**
 	 * @param {int} width image size
 	 * @param {int} height
+	 * @param {int} min_step smallest distance between nodes
 	 */
-	constructor(width, height) {
+	constructor(width, height, min_step = 1) {
 		this.width = width;
 		this.height = height;
 		//distance between nodes in pixels. Node 0 is center of first pixel.
-		this.step = Math.max(1, Math.ceil(Math.sqrt(width * height / MAX_NODES)));
+		this.step = Math.max(min_step, Math.ceil(Math.sqrt(width * height / MAX_NODES)));
 		this.columns = Math.floor((width - 1) / this.step) + 2;
 		this.rows = Math.floor((height - 1) / this.step) + 2;
 		//x, y offsets in pixels
 		this.offsets = new Float32Array(this.columns * this.rows * 2);
+	}
+
+	/**
+	 * returns copy of offsets on bigger image: pixels of this image are at dx, dy. Offsets of new area are 0.
+	 *
+	 * @param {int} width new image size
+	 * @param {int} height
+	 * @param {int} dx
+	 * @param {int} dy
+	 * @returns {Liquify}
+	 */
+	grow(width, height, dx, dy) {
+		var result = new Liquify(width, height, this.step);
+		var step = result.step;
+		var value = [0, 0];
+		var field = { x: 0, y: 0, columns: this.columns, rows: this.rows, offsets: this.offsets };
+		for (let y = 0; y < result.rows; y++) {
+			//node position in nodes of this grid
+			let old_y = (y * step - dy) / this.step;
+			if (old_y < 0 || old_y > this.rows - 1) {
+				continue;
+			}
+			for (let x = 0; x < result.columns; x++) {
+				let old_x = (x * step - dx) / this.step;
+				if (old_x < 0 || old_x > this.columns - 1) {
+					continue;
+				}
+				read_offset(field, old_x, old_y, value);
+				let k = (y * result.columns + x) * 2;
+				result.offsets[k] = value[0];
+				result.offsets[k + 1] = value[1];
+			}
+		}
+		return result;
 	}
 
 	/**

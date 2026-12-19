@@ -17,6 +17,7 @@ class BulgePinch_class extends Base_pixel_brush_class {
 		//offsets are collected in liquify, image is always drawn from original pixels
 		this.accumulate = false;
 		this.hold_timer = null;
+		this.expand_layer = true; //layer grows when pixels are moved over its edge
 	}
 
 	init_stroke(e, stroke) {
@@ -26,6 +27,7 @@ class BulgePinch_class extends Base_pixel_brush_class {
 		stroke.liquify = new Liquify(stroke.width, stroke.height);
 		//offsets are interpolated between nodes, so change is a bit wider than brush
 		stroke.margin = stroke.liquify.step + 1;
+		stroke.change_margin = stroke.margin;
 		stroke.last_dab = null;
 		stroke.has_moved = false;
 
@@ -45,16 +47,26 @@ class BulgePinch_class extends Base_pixel_brush_class {
 			return;
 		}
 		if (!stroke.has_moved && stroke.last_dab != null) {
-			this.draw_dabs([stroke.last_dab]);
+			this.draw_dabs([Object.assign({}, stroke.last_dab)]);
 		}
 		stroke.has_moved = false;
+	}
+
+	on_expand(dx, dy, stroke) {
+		stroke.liquify = stroke.liquify.grow(stroke.width, stroke.height, dx, dy);
+		stroke.margin = stroke.liquify.step + 1;
+		stroke.change_margin = stroke.margin;
+		if (stroke.last_dab != null) {
+			stroke.last_dab.x += dx;
+			stroke.last_dab.y += dy;
+		}
 	}
 
 	paint(pixels, rect, dabs, stroke) {
 		for (var dab of dabs) {
 			stroke.liquify.add_dab(dab, stroke.strength);
 		}
-		stroke.last_dab = dabs[dabs.length - 1];
+		stroke.last_dab = Object.assign({}, dabs[dabs.length - 1]);
 		stroke.has_moved = true;
 
 		var source_rect = stroke.liquify.get_source_rect(rect);

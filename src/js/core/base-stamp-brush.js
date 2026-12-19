@@ -8,7 +8,9 @@ import config from './../config.js';
 import Base_brush_class from './base-brush.js';
 import { get_dabs_rect } from './../libs/retouch.js';
 import { Dab_walker, draw_dab } from './../libs/brush-engine.js';
-import { can_expand_layer, is_over_edge, expand_stroke, restore_layer, get_expand_actions } from './brush-layer-expand.js';
+import {
+	can_expand_layer, is_over_edge, expand_stroke, show_expanded, restore_layer, get_expand_actions,
+} from './brush-layer-expand.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
@@ -75,8 +77,8 @@ class Base_stamp_brush_class extends Base_brush_class {
 			expand: this.can_expand(layer) ? false : null,
 		};
 		this.stroke.shape.getContext('2d').setTransform(this.stroke.matrix);
+		layer.link_canvas = this.stroke.preview; //enlarged layer shows other canvas
 		this.draw_points([point]);
-		layer.link_canvas = this.stroke.preview; //first points may have enlarged it
 	}
 
 	stroke_move(e, points) {
@@ -163,6 +165,9 @@ class Base_stamp_brush_class extends Base_brush_class {
 			width: Math.max(old.x + old.width, rect.x + rect.width) - x,
 			height: Math.max(old.y + old.height, rect.y + rect.height) - y,
 		};
+		if (stroke.expand) {
+			show_expanded(stroke, rect);
+		}
 		config.need_render = true;
 	}
 
@@ -180,7 +185,7 @@ class Base_stamp_brush_class extends Base_brush_class {
 			stroke.shape.height = 1;
 			stroke.shape = shape;
 			stroke.shape.getContext('2d').setTransform(stroke.matrix);
-			stroke.source = stroke.layer.link;
+			stroke.source = grow(stroke.source);
 			stroke.preview = grow(stroke.preview);
 			this.on_expand(dx, dy, stroke);
 		});

@@ -8,7 +8,9 @@ import config from './../config.js';
 import Base_brush_class from './base-brush.js';
 import { get_dabs_rect } from './../libs/retouch.js';
 import { Dab_walker } from './../libs/brush-engine.js';
-import { can_expand_layer, is_over_edge, expand_stroke, restore_layer, get_expand_actions } from './brush-layer-expand.js';
+import {
+	can_expand_layer, is_over_edge, expand_stroke, show_expanded, add_content, restore_layer, get_expand_actions,
+} from './brush-layer-expand.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
@@ -17,11 +19,12 @@ import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
  *
  * Stroke is a row of round brush marks ("dabs") at equal distances, so result does not depend on mouse speed. Works on
  * moved, resized and rotated layers. Tool must have "size" attribute and these methods:
- * - init_stroke(e, stroke) - prepares own data of stroke
+ * - init_stroke(e, stroke) - prepares own data of stroke, sets stroke.margin (pixels around dabs that paint() reads)
+ *   and stroke.change_margin (pixels around dabs that paint() changes), if needed
  * - paint(pixels, rect, dabs, stroke) - changes pixels (RGBA array) of rect (layer pixels), that contains all dabs
  *
  * With this.expand_layer = true, layer pixels grow when stroke (with margin) goes over edge of layer, for tools that
- * move pixels (see brush-layer-expand.js). Tool is notified with on_expand(dx, dy, stroke): layer pixels moved by dx, dy.
+ * move pixels (see brush-layer-expand.js). Layer grows only to pixels that are not transparent. Tool is notified with on_expand(dx, dy, stroke): layer pixels moved by dx, dy.
  */
 class Base_pixel_brush_class extends Base_brush_class {
 
@@ -82,6 +85,7 @@ class Base_pixel_brush_class extends Base_brush_class {
 			max_rx: Math.max(1, max_size / 2 * scale_x),
 			max_ry: Math.max(1, max_size / 2 * scale_y),
 			margin: 0, //pixels around dabs that paint() needs
+			change_margin: 0, //pixels around dabs that paint() can change
 			walker: new Dab_walker(this.spacing, 1),
 			pixels: pixels,
 			pixels_ctx: pixels_ctx,
@@ -91,8 +95,8 @@ class Base_pixel_brush_class extends Base_brush_class {
 			expand: this.expand_layer === true && can_expand_layer(layer) ? false : null,
 		};
 		this.init_stroke(e, this.stroke);
+		layer.link_canvas = preview; //enlarged layer shows other canvas
 		this.draw_points([point]);
-		layer.link_canvas = this.stroke.preview; //first points may have enlarged it
 		config.need_render = true;
 	}
 
@@ -171,8 +175,8 @@ class Base_pixel_brush_class extends Base_brush_class {
 		}
 		stroke.preview.getContext('2d').putImageData(image_data, rect.x, rect.y);
 
-		//pixels change only under dabs, margin is only read
-		var dabs_rect = get_dabs_rect(dabs, stroke.width, stroke.height) || rect;
+		//pixels change only under dabs (and change_margin), margin is only read
+		var dabs_rect = get_dabs_rect(dabs, stroke.width, stroke.height, stroke.change_margin) || rect;
 		var old = stroke.changed || dabs_rect;
 		var x = Math.min(old.x, dabs_rect.x);
 		var y = Math.min(old.y, dabs_rect.y);
@@ -182,6 +186,10 @@ class Base_pixel_brush_class extends Base_brush_class {
 			width: Math.max(old.x + old.width, dabs_rect.x + dabs_rect.width) - x,
 			height: Math.max(old.y + old.height, dabs_rect.y + dabs_rect.height) - y,
 		};
+		if (stroke.expand) {
+			add_content(stroke, image_data.data, rect, dabs_rect);
+			show_expanded(stroke, rect);
+		}
 		config.need_render = true;
 	}
 
@@ -201,7 +209,7 @@ class Base_pixel_brush_class extends Base_brush_class {
 				dab.y += dy;
 			}
 			this.on_expand(dx, dy, stroke);
-		});
+		}, true);
 	}
 
 	/**
