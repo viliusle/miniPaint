@@ -25,15 +25,19 @@ const EFFECTS = {
 	'effects/emboss': ['emboss', null],
 	'effects/heatmap': ['heatmap', null],
 	'effects/mosaic': ['save', { size: 7 }],
-	'effects/night_vision': ['night_vision', null],
 	'effects/oil': ['save', { param1: 2, param2: 32 }],
 	'effects/pencil': ['pencil', null],
 	'effects/sharpen': ['save', { param1: 3 }],
 	'effects/solarize': ['solarize', null],
 	'effects/tilt_shift': ['save', { param1: 4, param2: 50, param3: 0, param4: 20, param5: 100, param6: 60, param7: 3, param8: 1 }, NOISE],
-	'effects/vibrance': ['save', { level: 0.5 }],
 	'effects/vignette': ['save', { param1: 0.1, param2: 1 }],
 	'effects/zoom_blur': ['save', { param1: 0.3, param2: 400, param3: 60 }, NOISE],
+	'effects/unsharp_mask': ['save', { amount: 150, radius: 6 }, NOISE],
+	'effects/lens_blur': ['save', { radius: 8, brightness: 50, angle: 10 }, NOISE],
+	'effects/motion_blur': ['save', { angle: 30, distance: 40 }],
+	'effects/swirl': ['save', { angle: 270, radius: 40, x: 45, y: 35 }],
+	'effects/hexagonal_pixelate': ['save', { size: 12 }],
+	'effects/gradient_map': ['save', { shadows: '#1d1a5c', highlights: '#ffc04d', reverse: false }],
 	'tools/color_to_alpha': ['save', { color: '#40c080', transparency: 5, opacity: 90 }],
 	'tools/replace_color': ['save', { target: '#40c080', replacement: '#ff0000', power: 40, alpha: 200, mode: 'Advanced' }],
 	'effects/instagram/1977': ['1977', null],
@@ -52,7 +56,7 @@ const EFFECTS = {
 	//result is random, or starts at corner of area: only other pixels are compared
 	'effects/grains': ['save', { level: 30 }, { random: true }],
 	'effects/vintage': ['save', { level: 50 }, { random: true }],
-	'effects/dither': ['save', { param1: 4 }, { random: true }],
+	'image/vibrance': ['save', { level: 0.5 }],
 };
 
 /**

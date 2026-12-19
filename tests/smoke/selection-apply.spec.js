@@ -15,6 +15,7 @@ const PIXEL_TARGETS = [
 	'image/auto_adjust.auto_adjust',
 	'image/auto_adjust.auto_contrast',
 	'image/decrease_colors.decrease_colors',
+	'image/vibrance.vibrance',
 	'tools/replace_color.replace_color',
 	'tools/content_fill.content_fill',
 ];

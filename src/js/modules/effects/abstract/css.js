@@ -57,7 +57,8 @@ class Effects_common_class {
 			params: this.params.map((param) => ({ ...param, value: saved[param.name] ?? param.value })),
 			on_change: (params, ctx, width, height) => {
 				ctx.clearRect(0, 0, width, height);
-				this.draw_small(params, ctx, this.POP.layer_active_small, width, height, this.preview_padding);
+				this.draw_small(params, ctx, this.POP.layer_active_small, width, height, this.preview_padding,
+					this.POP.preview_scale);
 			},
 			on_finish: (params) => {
 				this.save(params, filter_id);
@@ -70,24 +71,33 @@ class Effects_common_class {
 
 	/**
 	 * draws image with filter: preview or thumbnail
+	 *
+	 * @param {object} scale {x, y} pixels of image per pixel of layer
 	 */
-	draw_small(params, ctx, image, width, height, padding) {
-		ctx.filter = this.get_css(params, { width, height });
+	draw_small(params, ctx, image, width, height, padding, scale) {
+		ctx.filter = this.get_css(params, {
+			x: scale.x * (width - padding * 2) / width,
+			y: scale.y * (height - padding * 2) / height,
+		});
 		ctx.drawImage(image, padding, padding, width - padding * 2, height - padding * 2);
 		ctx.filter = 'none';
 	}
 
 	/**
 	 * draws thumbnail for effects browser
+	 *
+	 * @param {HTMLCanvasElement} canvas empty, same size as canvas_thumb
+	 * @param {HTMLCanvasElement} canvas_thumb image
+	 * @param {object} scale {x, y} pixels of canvas_thumb per pixel of layer
 	 */
-	demo(canvas_id, canvas_thumb) {
+	demo(canvas, canvas_thumb, scale) {
 		var params = {};
 		for (var param of this.params) {
 			params[param.name] = param.value;
 		}
 		Object.assign(params, this.demo_params);
-		this.draw_small(params, document.getElementById(canvas_id).getContext('2d'), canvas_thumb,
-			canvas_thumb.width, canvas_thumb.height, this.preview_padding / 2);
+		this.draw_small(params, canvas.getContext('2d'), canvas_thumb,
+			canvas_thumb.width, canvas_thumb.height, this.preview_padding / 2, scale);
 	}
 
 	save(params, filter_id) {
@@ -126,16 +136,19 @@ class Effects_common_class {
 	 * returns CSS filter
 	 *
 	 * @param {object} params
-	 * @param {object} [size] {width, height} of small image, if it is not for real size
+	 * @param {object} [scale] {x, y} pixels of small image per pixel of layer, if it is not for real size
 	 */
-	get_css(params, size) {
-		return this.css_function + '(' + this.convert_value(params, size) + ')';
+	get_css(params, scale) {
+		return this.css_function + '(' + this.convert_value(params, scale) + ')';
 	}
 
 	/**
 	 * returns argument of CSS function
+	 *
+	 * @param {object} params
+	 * @param {object} [scale] see get_css()
 	 */
-	convert_value(params, size) {
+	convert_value(params, scale) {
 		return params.value / 100;
 	}
 

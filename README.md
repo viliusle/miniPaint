@@ -31,11 +31,11 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
 
 **Select**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, subject (AI), invert, border, smooth, feather, expand, contract, quick mask.
 
-**Image**: information, EXIF, canvas size, trim, resize (Lanczos, basic), AI upscale, rotate, free transform, skew, flip, remove background (AI), levels, curves, automatic color adjustment, decrease color depth, color palette, histogram.
+**Image**: information, EXIF, canvas size, trim, resize (Lanczos, basic), AI upscale, rotate, free transform, skew, flip, remove background (AI), levels, curves, vibrance, automatic color adjustment, decrease color depth, color palette, histogram.
 
 **Layers**: unlimited layers, groups, masks, adjustment layers, clipping, layer styles, blend modes, opacity, lock, multi-selection, align and distribute, raster/text/vector layers, merge, flatten, differences.
 
-**Effects**: effect browser with previews, gaussian blur, brightness, contrast, grayscale, hue rotate, negative, saturate, sepia, black and white, borders, blueprint, denoise, dither, dot screen, edge, emboss, grains, heatmap, mosaic, night vision, oil, pencil, sharpen, solarize, tilt shift, vignette, vibrance, vintage, zoom blur, also instagram filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii.
+**Effects**: effect browser with previews and search. Blur and sharpen: gaussian blur, zoom blur, tilt shift, sharpen. Noise: add noise, denoise. Color: brightness, contrast, saturate, hue rotate, grayscale, sepia, negative, black and white, heatmap. Stylize: edge, emboss, pencil, blueprint, solarize, oil, mosaic, dot screen. Photo filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii, vintage, vignette.
 
 **Tools**: move/select, selection tools, brush, pencil, eraser, magic eraser, fill, gradient, color picker, text (with right-to-left support), 20+ shapes (line, arrow, rectangle, ellipse, polygon, star, bezier curve, callout...) with dashed lines, clone, healing brush, remove (AI), free transform, crop, blur, sharpen, smudge, dodge/burn, desaturate, bulge/pinch, animation preview, sprites, extend edges, color to alpha, replace color.
 

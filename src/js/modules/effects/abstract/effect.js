@@ -74,7 +74,25 @@ class Base_effect_class {
 	 * @param {HTMLCanvasElement} canvas canvas of ctx
 	 */
 	preview(params, ctx, width, height, canvas) {
-		this.draw_small(params, ctx, width, height, canvas);
+		this.draw_small(this.scale_params(params, this.POP.preview_scale), ctx, width, height, canvas);
+	}
+
+	/**
+	 * returns params for small image (preview or thumbnail), override if params are sizes in pixels of layer
+	 *
+	 * @param {object} params
+	 * @param {object} [scale] {x, y} pixels of small image per pixel of layer
+	 * @returns {object}
+	 */
+	scale_params(params, scale) {
+		return params;
+	}
+
+	/**
+	 * returns scale of small image for sizes that have no direction (radius)
+	 */
+	get_scale(scale) {
+		return scale ? Math.sqrt(scale.x * scale.y) : 1;
 	}
 
 	/**
@@ -90,16 +108,19 @@ class Base_effect_class {
 
 	/**
 	 * draws thumbnail for effects browser
+	 *
+	 * @param {HTMLCanvasElement} canvas empty, same size as canvas_thumb
+	 * @param {HTMLCanvasElement} canvas_thumb image
+	 * @param {object} [scale] {x, y} pixels of canvas_thumb per pixel of layer
 	 */
-	demo(canvas_id, canvas_thumb) {
-		var canvas = document.getElementById(canvas_id);
+	demo(canvas, canvas_thumb, scale) {
 		var ctx = canvas.getContext('2d');
 		ctx.drawImage(canvas_thumb, 0, 0);
 		var params = {};
 		for (var param of this.get_dialog_params(canvas) || []) {
 			params[param.name] = param.value;
 		}
-		this.draw_small(params, ctx, canvas_thumb.width, canvas_thumb.height, canvas);
+		this.draw_small(this.scale_params(params, scale), ctx, canvas_thumb.width, canvas_thumb.height, canvas);
 	}
 
 	/**

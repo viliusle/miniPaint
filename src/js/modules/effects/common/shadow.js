@@ -1,4 +1,3 @@
-import config from './../../../config.js';
 import Effects_common_class from '../abstract/css.js';
 
 /**
@@ -26,13 +25,13 @@ class Effects_shadow_class extends Effects_common_class {
 		return Math.ceil(Math.max(Math.abs(params.x), Math.abs(params.y)) + params.value * 3) + 2;
 	}
 
-	convert_value(params, size) {
+	convert_value(params, scale) {
 		var { x, y, value, color } = params;
-		if (size) {
-			//adapt size to real canvas dimensions
-			x *= size.width / config.WIDTH;
-			y *= size.height / config.HEIGHT;
-			value *= (size.width / size.height) / (config.WIDTH / config.HEIGHT);
+		if (scale) {
+			//small image: sizes in its pixels
+			x *= scale.x;
+			y *= scale.y;
+			value *= Math.sqrt(scale.x * scale.y);
 		}
 		return x + 'px ' + y + 'px ' + value + 'px ' + color;
 	}

@@ -1,4 +1,3 @@
-import config from './../../../config.js';
 import Effects_common_class from '../abstract/css.js';
 
 class Effects_blur_class extends Effects_common_class {
@@ -18,10 +17,9 @@ class Effects_blur_class extends Effects_common_class {
 		return Math.ceil(params.value * 3) + 2;
 	}
 
-	convert_value(params, size) {
-		//adapt size to real canvas dimensions
-		var scale = size ? (size.width / size.height) / (config.WIDTH / config.HEIGHT) : 1;
-		return params.value * scale + 'px';
+	convert_value(params, scale) {
+		//small image: radius in its pixels
+		return params.value * (scale ? Math.sqrt(scale.x * scale.y) : 1) + 'px';
 	}
 
 }

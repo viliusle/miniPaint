@@ -392,6 +392,11 @@ const menuDefinition = [
 				target: 'image/adjust.curves'
 			},
 			{
+				name: 'Vibrance',
+				ellipsis: true,
+				target: 'image/vibrance.vibrance'
+			},
+			{
 				name: 'Auto Adjust Colors',
 				target: 'image/auto_adjust.auto_adjust'
 			},
@@ -749,13 +754,66 @@ const menuDefinition = [
 				divider: true
 			},
 			{
-				name: 'Common Filters',
+				name: 'Blur and Sharpen',
 				children: [
 					{
 						name: 'Gaussian Blur',
 						ellipsis: true,
 						target: 'effects/common/blur.blur'
 					},
+					{
+						name: 'Lens Blur',
+						ellipsis: true,
+						target: 'effects/lens_blur.lens_blur'
+					},
+					{
+						name: 'Motion Blur',
+						ellipsis: true,
+						target: 'effects/motion_blur.motion_blur'
+					},
+					{
+						name: 'Zoom Blur',
+						ellipsis: true,
+						target: 'effects/zoom_blur.zoom_blur'
+					},
+					{
+						name: 'Tilt Shift',
+						ellipsis: true,
+						target: 'effects/tilt_shift.tilt_shift'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Sharpen',
+						ellipsis: true,
+						target: 'effects/sharpen.sharpen'
+					},
+					{
+						name: 'Unsharp Mask',
+						ellipsis: true,
+						target: 'effects/unsharp_mask.unsharp_mask'
+					},
+				]
+			},
+			{
+				name: 'Noise',
+				children: [
+					{
+						name: 'Add Noise',
+						ellipsis: true,
+						target: 'effects/grains.grains'
+					},
+					{
+						name: 'Denoise',
+						ellipsis: true,
+						target: 'effects/denoise.denoise'
+					},
+				]
+			},
+			{
+				name: 'Color',
+				children: [
 					{
 						name: 'Brightness',
 						ellipsis: true,
@@ -767,9 +825,9 @@ const menuDefinition = [
 						target: 'effects/common/contrast.contrast'
 					},
 					{
-						name: 'Grayscale',
+						name: 'Saturate',
 						ellipsis: true,
-						target: 'effects/common/grayscale.grayscale'
+						target: 'effects/common/saturate.saturate'
 					},
 					{
 						name: 'Hue Rotate',
@@ -777,24 +835,94 @@ const menuDefinition = [
 						target: 'effects/common/hue-rotate.hue_rotate'
 					},
 					{
-						name: 'Negative',
+						name: 'Grayscale',
 						ellipsis: true,
-						target: 'effects/common/invert.invert'
-					},
-					{
-						name: 'Saturate',
-						ellipsis: true,
-						target: 'effects/common/saturate.saturate'
+						target: 'effects/common/grayscale.grayscale'
 					},
 					{
 						name: 'Sepia',
 						ellipsis: true,
 						target: 'effects/common/sepia.sepia'
 					},
+					{
+						name: 'Negative',
+						ellipsis: true,
+						target: 'effects/common/invert.invert'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Black and White',
+						ellipsis: true,
+						target: 'effects/black_and_white.black_and_white'
+					},
+					{
+						name: 'Gradient Map',
+						ellipsis: true,
+						target: 'effects/gradient_map.gradient_map'
+					},
+					{
+						name: 'Heatmap',
+						target: 'effects/heatmap.heatmap'
+					},
 				]
 			},
 			{
-				name: 'Instagram Filters',
+				name: 'Stylize',
+				children: [
+					{
+						name: 'Edge',
+						target: 'effects/edge.edge'
+					},
+					{
+						name: 'Emboss',
+						target: 'effects/emboss.emboss'
+					},
+					{
+						name: 'Pencil',
+						target: 'effects/pencil.pencil'
+					},
+					{
+						name: 'Blueprint',
+						target: 'effects/blueprint.blueprint'
+					},
+					{
+						name: 'Solarize',
+						target: 'effects/solarize.solarize'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Oil',
+						ellipsis: true,
+						target: 'effects/oil.oil'
+					},
+					{
+						name: 'Swirl',
+						ellipsis: true,
+						target: 'effects/swirl.swirl'
+					},
+					{
+						name: 'Mosaic',
+						ellipsis: true,
+						target: 'effects/mosaic.mosaic'
+					},
+					{
+						name: 'Hexagonal Pixelate',
+						ellipsis: true,
+						target: 'effects/hexagonal_pixelate.hexagonal_pixelate'
+					},
+					{
+						name: 'Dot Screen',
+						ellipsis: true,
+						target: 'effects/dot_screen.dot_screen'
+					},
+				]
+			},
+			{
+				name: 'Photo Filters',
 				children: [
 					{
 						name: '1977',
@@ -831,101 +959,21 @@ const menuDefinition = [
 					{
 						name: 'X-Pro II',
 						target: 'effects/instagram/xpro2.xpro2'
-					}
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Vintage',
+						ellipsis: true,
+						target: 'effects/vintage.vintage'
+					},
+					{
+						name: 'Vignette',
+						ellipsis: true,
+						target: 'effects/vignette.vignette'
+					},
 				]
-			},
-			{
-				name: 'Black and White',
-				ellipsis: true,
-				target: 'effects/black_and_white.black_and_white'
-			},
-			{
-				name: 'Blueprint',
-				target: 'effects/blueprint.blueprint'
-			},
-			{
-				name: 'Denoise',
-				ellipsis: true,
-				target: 'effects/denoise.denoise'
-			},
-			{
-				name: 'Dither',
-				ellipsis: true,
-				target: 'effects/dither.dither'
-			},
-			{
-				name: 'Dot Screen',
-				ellipsis: true,
-				target: 'effects/dot_screen.dot_screen'
-			},
-			{
-				name: 'Edge',
-				target: 'effects/edge.edge'
-			},
-			{
-				name: 'Emboss',
-				target: 'effects/emboss.emboss'
-			},
-			{
-				name: 'Grains',
-				ellipsis: true,
-				target: 'effects/grains.grains'
-			},
-			{
-				name: 'Heatmap',
-				target: 'effects/heatmap.heatmap'
-			},
-			{
-				name: 'Mosaic',
-				ellipsis: true,
-				target: 'effects/mosaic.mosaic'
-			},
-			{
-				name: 'Night Vision',
-				target: 'effects/night_vision.night_vision'
-			},
-			{
-				name: 'Oil',
-				ellipsis: true,
-				target: 'effects/oil.oil'
-			},
-			{
-				name: 'Pencil',
-				target: 'effects/pencil.pencil'
-			},
-			{
-				name: 'Sharpen',
-				ellipsis: true,
-				target: 'effects/sharpen.sharpen'
-			},
-			{
-				name: 'Solarize',
-				target: 'effects/solarize.solarize'
-			},
-			{
-				name: 'Tilt Shift',
-				ellipsis: true,
-				target: 'effects/tilt_shift.tilt_shift'
-			},
-			{
-				name: 'Vignette',
-				ellipsis: true,
-				target: 'effects/vignette.vignette'
-			},
-			{
-				name: 'Vibrance',
-				ellipsis: true,
-				target: 'effects/vibrance.vibrance'
-			},
-			{
-				name: 'Vintage',
-				ellipsis: true,
-				target: 'effects/vintage.vintage'
-			},
-			{
-				name: 'Zoom Blur',
-				ellipsis: true,
-				target: 'effects/zoom_blur.zoom_blur'
 			}
 		]
 	},

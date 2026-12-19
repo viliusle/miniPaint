@@ -539,6 +539,8 @@ class Dialog_class {
 		if (this.preview !== false) {
 			//get canvas from layer (gray view of layer mask, if mask is edited)
 			var canvas = this.get_preview_source();
+			//preview pixels per image pixel, for effects with sizes in pixels
+			this.preview_scale = { x: this.width_mini / canvas.width, y: this.height_mini / canvas.height };
 
 			//draw original image
 			var canvas_left = this.el.querySelector('[data-id="pop_pre"]');

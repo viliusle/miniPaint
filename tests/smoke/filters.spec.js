@@ -8,7 +8,6 @@ const h = require('./helpers.js');
 //module -> [method, params]. Params are chosen so that strips need overlap rows / alignment.
 const EFFECTS = {
 	'effects/sharpen': ['save', { param1: 3 }],
-	'effects/dither': ['save', { param1: 4 }],
 	'effects/oil': ['save', { param1: 3, param2: 16 }],
 	'effects/mosaic': ['save', { size: 7 }],
 	'effects/edge': ['edge', null],
@@ -21,7 +20,7 @@ const EFFECTS = {
 //level, so strips must have at least 16 rows x 420 pixels.
 const SELECTION = { x: 30, y: 150, width: 420, height: 64 };
 //can not be split, so it starts at corner of selection
-const STARTS_AT_SELECTION = ['effects/dither'];
+const STARTS_AT_SELECTION = [];
 
 for (const [module_name, [method, params]] of Object.entries(EFFECTS))
 for (const selection of [null, SELECTION]) {

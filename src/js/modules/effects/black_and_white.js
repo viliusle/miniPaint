@@ -18,65 +18,38 @@ class Effects_backAndWhite_class extends Pixel_effect_class {
 		];
 	}
 
-	preview(params, ctx, width, height, canvas) {
-		document.getElementById("pop_data_level").disabled = params.dithering != false;
-		super.preview(params, ctx, width, height, canvas);
-	}
-
 	change(data, params) {
 		var W = data.width;
 		var H = data.height;
-
 		var imgData = data.data;
-		var grey, c, quant_error, m;
-		if (params.dithering !== true) {
-			//no differing
-			for (var i = 0; i < imgData.length; i += 4) {
-				if (imgData[i + 3] == 0)
+		var level = parseInt(params.level);
+		var dithering = params.dithering === true;
+		//Floyd–Steinberg dithering: error of each pixel is spread to neighbours not processed yet
+		var errors = dithering ? new Float32Array(W * H) : null;
+		for (var y = 0; y < H; y++) {
+			for (var x = 0; x < W; x++) {
+				var n = y * W + x;
+				var k = n * 4;
+				if (imgData[k + 3] == 0)
 					continue;	//transparent
-				grey = Math.round(0.2126 * imgData[i] + 0.7152 * imgData[i + 1] + 0.0722 * imgData[i + 2]);
-				if (grey <= params.level)
-					c = 0;
-				else
-					c = 255;
-				imgData[i] = c;
-				imgData[i + 1] = c;
-				imgData[i + 2] = c;
-			}
-		}
-		else {
-			//Floyd–Steinberg dithering
-			var imgData2 = new Uint8ClampedArray(imgData.length);
-			for (var j = 0; j < H; j++) {
-				for (var i = 0; i < W; i++) {
-					var k = ((j * (W * 4)) + (i * 4));
-					if (imgData[k + 3] == 0)
-						continue;	//transparent
-
-					grey = Math.round(0.2126 * imgData[k] + 0.7152 * imgData[k + 1] + 0.0722 * imgData[k + 2]);
-					grey = grey + imgData2[k]; //add data shft from previous iterations
-					c = Math.floor(grey / 256);
-					if (c == 1)
-						c = 255;
-					imgData[k] = c;
-					imgData[k + 1] = c;
-					imgData[k + 2] = c;
-					quant_error = grey - c;
-					if (i + 1 < W) {
-						m = k + 4;
-						imgData2[m] += Math.round(quant_error * 7 / 16);
-					}
-					if (i - 1 > 0 && j + 1 < H) {
-						m = k - 4 + W * 4;
-						imgData2[m] += Math.round(quant_error * 3 / 16);
-					}
-					if (j + 1 < H) {
-						m = k + W * 4;
-						imgData2[m] += Math.round(quant_error * 5 / 16);
-					}
-					if (i + 1 < W && j + 1 < H) {
-						m = k + 4 + W * 4;
-						imgData2[m] += Math.round(quant_error * 1 / 16);
+				var grey = 0.2126 * imgData[k] + 0.7152 * imgData[k + 1] + 0.0722 * imgData[k + 2];
+				if (dithering) {
+					grey += errors[n];
+				}
+				var c = grey <= level ? 0 : 255;
+				imgData[k] = c;
+				imgData[k + 1] = c;
+				imgData[k + 2] = c;
+				if (dithering) {
+					var error = grey - c;
+					if (x + 1 < W)
+						errors[n + 1] += error * 7 / 16;
+					if (y + 1 < H) {
+						if (x > 0)
+							errors[n + W - 1] += error * 3 / 16;
+						errors[n + W] += error * 5 / 16;
+						if (x + 1 < W)
+							errors[n + W + 1] += error * 1 / 16;
 					}
 				}
 			}

@@ -1,6 +1,9 @@
-import Base_effect_class from './abstract/effect.js';
+import Base_effect_class from './../effects/abstract/effect.js';
 
-class Effects_vibrance_class extends Base_effect_class {
+/**
+ * Image > Vibrance: raises saturation of less saturated colors more
+ */
+class Image_vibrance_class extends Base_effect_class {
 
 	constructor() {
 		super('Vibrance', [
@@ -18,4 +21,4 @@ class Effects_vibrance_class extends Base_effect_class {
 
 }
 
-export default Effects_vibrance_class;
+export default Image_vibrance_class;
