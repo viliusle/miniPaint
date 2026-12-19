@@ -539,7 +539,7 @@ class File_open_class {
 		}
 		await this.add_image_layer(image, name || file.name, {
 			is_new: is_new,
-			settings: { _exif: this.extract_exif(file) },
+			settings: { _exif: await this.extract_exif(file) },
 			actions: document_file != null ? [new app.Actions.Set_document_file_action(document_file)] : [],
 		});
 		app.DocumentFile.mark_saved(document_file);
@@ -975,19 +975,28 @@ class File_open_class {
 	}
 
 	/**
-	 * Returns an action that saves the exif data of the provided object to the current layer
+	 * reads file information and exif data, saved as layer._exif
+	 *
+	 * @param {File} object
+	 * @returns {Promise<{general: object, exif: object}>}
 	 */
-	extract_exif(object) {
+	async extract_exif(object) {
 		var exif_data = {
-			general: [],
-			exif: [],
+			general: {},
+			exif: {},
 		};
 
-		//exif data
-		EXIF.getData(object, function () {
-			exif_data.exif = this.exifdata;
-			delete this.exifdata.thumbnail;
-		});
+		//exif data, only in JPEG
+		try {
+			var exif = EXIF.readFromBinaryFile(await object.arrayBuffer());
+			if (exif) {
+				delete exif.thumbnail;
+				exif_data.exif = exif;
+			}
+		}
+		catch (error) {
+			console.warn(error);
+		}
 
 		//general
 		if (object.name != undefined)
