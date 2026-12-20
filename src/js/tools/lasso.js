@@ -49,9 +49,8 @@ class Lasso_class extends Base_tools_class {
 		document.addEventListener('keydown', (e) => {
 			if (config.TOOL.name != this.name || this.Helper.is_input(e.target))
 				return;
-			var code = e.keyCode;
-			if (code == 27) {
-				//escape: cancel outline, or deselect
+			if (e.key == 'Escape') {
+				//cancel outline, or deselect
 				if (this.moving) {
 					this.moving = null;
 					this.Selection.cancel_move();
@@ -63,13 +62,11 @@ class Lasso_class extends Base_tools_class {
 					this.Selection_tool.clear_selection();
 				}
 			}
-			else if (code == 13 && this.points) {
-				//enter
+			else if (e.key == 'Enter' && this.points) {
 				e.preventDefault();
 				this.finish();
 			}
-			else if (code == 8 && !e.altKey && this.points && this.is_polygonal()) {
-				//backspace
+			else if (e.key == 'Backspace' && !e.altKey && this.points && this.is_polygonal()) {
 				e.preventDefault();
 				this.points.pop();
 				if (this.points.length == 0) {
@@ -79,8 +76,7 @@ class Lasso_class extends Base_tools_class {
 					this.update_preview();
 				}
 			}
-			else if (code == 46 && !e.altKey) {
-				//delete
+			else if (e.key == 'Delete' && !e.altKey) {
 				this.Selection_tool.delete_selection();
 			}
 		}, false);

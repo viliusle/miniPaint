@@ -38,11 +38,9 @@ class Magic_wand_class extends Base_tools_class {
 		document.addEventListener('keydown', (e) => {
 			if (this.Helper.is_input(e.target))
 				return;
-			var code = e.keyCode;
 			if (config.TOOL.name != this.name)
 				return;
-			if (code == 27) {
-				//escape
+			if (e.key == 'Escape') {
 				if (this.moving) {
 					this.moving = null;
 					this.Selection.cancel_move();
@@ -50,8 +48,7 @@ class Magic_wand_class extends Base_tools_class {
 				}
 				this.Selection_tool.clear_selection();
 			}
-			if (code == 46 && !e.altKey) {
-				//delete
+			if (e.key == 'Delete' && !e.altKey) {
 				this.Selection_tool.delete_selection();
 			}
 		}, false);

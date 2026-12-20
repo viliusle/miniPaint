@@ -65,12 +65,10 @@ class Selection_class extends Base_tools_class {
 		document.addEventListener('touchend', (event) => this.dragEnd(event));
 
 		document.addEventListener('keydown', (e) => {
-			var code = e.keyCode;
 			if (this.Helper.is_input(e.target))
 				return;
 
-			if (code == 27 && config.TOOL.name == this.name) {
-				//escape
+			if (e.key == 'Escape' && config.TOOL.name == this.name) {
 				if (this.moving) {
 					this.moving = false;
 					this.Selection.cancel_move();
@@ -78,8 +76,7 @@ class Selection_class extends Base_tools_class {
 				}
 				this.clear_selection();
 			}
-			if (code == 46 && !e.altKey && config.TOOL.name == this.name) {
-				//delete
+			if (e.key == 'Delete' && !e.altKey && config.TOOL.name == this.name) {
 				this.delete_selection();
 			}
 		}, false);
