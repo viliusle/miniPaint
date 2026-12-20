@@ -24,7 +24,9 @@ const get_layer = (page) => page.evaluate(() => {
 
 async function drag(page, from, to, key) {
 	const [a, b] = await page.evaluate((points) => {
-		const rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		const canvas_el = document.getElementById('canvas_minipaint');
+		const border = canvas_el.getBoundingClientRect();
+		const rect = { left: border.left + canvas_el.clientLeft, top: border.top + canvas_el.clientTop, x: border.left + canvas_el.clientLeft, y: border.top + canvas_el.clientTop };
 		const start = window.Layers.get_world_coords(0, 0);
 		const zoom = window.AppConfig.ZOOM;
 		return points.map(([x, y]) => [Math.round(rect.x + (x - start.x) * zoom), Math.round(rect.y + (y - start.y) * zoom)]);

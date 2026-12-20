@@ -262,12 +262,37 @@ class Base_gui_class {
 		return commit != null && pending != null ? Promise.all([commit, pending]) : commit || pending;
 	}
 
+	/**
+	 * page position of canvas content (inside of its border): pixel 0, 0 of canvas
+	 */
 	check_canvas_offset() {
-		//calc canvas position offset
 		var bodyRect = document.body.getBoundingClientRect();
-		var canvas_el = document.getElementById('canvas_minipaint').getBoundingClientRect();
-		this.canvas_offset.x = canvas_el.left - bodyRect.left;
-		this.canvas_offset.y = canvas_el.top - bodyRect.top;
+		var canvas = document.getElementById('canvas_minipaint');
+		var canvas_el = canvas.getBoundingClientRect();
+		this.canvas_offset.x = canvas_el.left + canvas.clientLeft - bodyRect.left;
+		this.canvas_offset.y = canvas_el.top + canvas.clientTop - bodyRect.top;
+	}
+
+	/**
+	 * centered canvas can be on half of screen pixel, then it is blurry: moves it to whole device pixels
+	 */
+	align_canvas_to_pixels() {
+		var wrapper = document.getElementById('canvas_wrapper');
+		var canvas = document.getElementById('canvas_minipaint');
+		var dpr = window.devicePixelRatio || 1;
+		wrapper.style.left = '';
+		wrapper.style.top = '';
+		var rect = canvas.getBoundingClientRect();
+		var left = rect.left + canvas.clientLeft;
+		var top = rect.top + canvas.clientTop;
+		var dx = Math.round(left * dpr) / dpr - left;
+		var dy = Math.round(top * dpr) / dpr - top;
+		if (Math.abs(dx) > 0.001) {
+			wrapper.style.left = dx + 'px';
+		}
+		if (Math.abs(dy) > 0.001) {
+			wrapper.style.top = dy + 'px';
+		}
 	}
 
 	prepare_canvas() {
@@ -307,6 +332,7 @@ class Base_gui_class {
 		document.getElementById('canvas_wrapper').style.width = w + 'px';
 		document.getElementById('canvas_wrapper').style.height = h + 'px';
 
+		this.align_canvas_to_pixels();
 		this.check_canvas_offset();
 	}
 

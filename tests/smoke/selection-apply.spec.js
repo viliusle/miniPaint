@@ -162,7 +162,7 @@ for (const name of TOOLS) {
 		const before = await select_rect(page);
 		await save_pixels(page, 'before', false);
 
-		const box = await page.locator('#canvas_minipaint').boundingBox();
+		const box = await h.get_canvas_box(page);
 		const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 		const point = (x, y) => [box.x + x * zoom, box.y + y * zoom];
 		if (name == 'clone') {
@@ -203,7 +203,7 @@ test('brush strokes in selection: painted into active image layer, or new image 
 	await use_canvas_layers(page);
 	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('brush'));
 	await select_rect(page);
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const stroke = async (x, y) => {
 		await page.mouse.move(box.x + x * zoom, box.y + y * zoom);

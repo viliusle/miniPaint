@@ -30,7 +30,7 @@ async function setup(page) {
 async function drag_with_tool(page, tool) {
 	await page.evaluate((tool) => window.Layers.Base_gui.GUI_tools.activate_tool(tool), tool);
 	await h.wait_idle(page);
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const point = await page.evaluate(() => ({ width: window.AppConfig.WIDTH, height: window.AppConfig.HEIGHT }));
 	//doc -> screen, canvas shows whole document
 	const at = (x, y) => [box.x + x * box.width / point.width, box.y + y * box.height / point.height];

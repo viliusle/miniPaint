@@ -32,7 +32,7 @@ async function set_mode(page, mode) {
 }
 
 async function drag(page, from, to, modifier) {
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	await page.mouse.move(box.x + from[0] * zoom, box.y + from[1] * zoom);
 	if (modifier) await page.keyboard.down(modifier);
@@ -621,7 +621,7 @@ test('move tool: box around selected layers, its handle starts free transform, o
 	expect(await get_box()).toEqual({ x: 60, y: 50, width: 240, height: 190 });
 
 	//hover: outline of layer that is not selected
-	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	const canvas = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const hover = async (x, y) => {
 		await page.mouse.move(canvas.x + x * zoom, canvas.y + y * zoom);

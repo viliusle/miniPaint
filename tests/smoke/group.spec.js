@@ -493,7 +493,9 @@ test('tools: paint inside of group, move group', async ({ page }) => {
 	});
 	const before = await h.wait_idle(page);
 	const point = (x, y) => page.evaluate(([x, y]) => {
-		var rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		var canvas_el = document.getElementById('canvas_minipaint');
+		var border = canvas_el.getBoundingClientRect();
+		var rect = { left: border.left + canvas_el.clientLeft, top: border.top + canvas_el.clientTop, x: border.left + canvas_el.clientLeft, y: border.top + canvas_el.clientTop };
 		return [rect.left + x * window.AppConfig.ZOOM, rect.top + y * window.AppConfig.ZOOM];
 	}, [x, y]);
 	const drag = async (from, to) => {
@@ -539,7 +541,7 @@ test('painting on mask of layer in group: preview equals result', async ({ page 
 		window.AppConfig.TOOL.attributes.smoothing.value = 0;
 	});
 	const before = await h.wait_idle(page);
-	const rect = await page.locator('#canvas_minipaint').boundingBox();
+	const rect = await h.get_canvas_box(page);
 	const read = () => page.evaluate(async () => {
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		var canvas = window.Layers.ctx.canvas;

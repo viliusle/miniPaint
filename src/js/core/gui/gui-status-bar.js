@@ -32,7 +32,7 @@ class GUI_status_bar_class {
 		this.Helper = new Helper_class();
 		this.Tools_translate = new Tools_translate_class();
 		this.element = null;
-		this.pointer = null; //{x, y} on canvas element, null if pointer is not over canvas
+		this.pointer = null; //{x, y} page position, null if pointer is not over canvas
 	}
 
 	/**
@@ -140,11 +140,11 @@ class GUI_status_bar_class {
 	set_pointer(event) {
 		this.pointer = null;
 		if (event.target.id == 'canvas_minipaint') {
-			//same position as tools use, see Base_tools_class.set_mouse_info()
+			//page position: canvas can move or zoom while pointer stays
 			var is_mouse = event.pointerType == 'mouse';
 			this.pointer = {
-				x: (is_mouse ? Math.floor(event.pageX) : event.pageX) - this.GUI.canvas_offset.x,
-				y: (is_mouse ? Math.floor(event.pageY) : event.pageY) - this.GUI.canvas_offset.y,
+				x: is_mouse ? Math.floor(event.pageX) : event.pageX,
+				y: is_mouse ? Math.floor(event.pageY) : event.pageY,
 			};
 		}
 		this.update_position();
@@ -156,7 +156,9 @@ class GUI_status_bar_class {
 	update_position() {
 		var text = '';
 		if (this.pointer != null) {
-			var position = this.Base_layers.get_world_coords(this.pointer.x, this.pointer.y);
+			//same position as tools use, see Base_tools_class.get_mouse_coordinates_from_event()
+			var position = this.Base_layers.get_world_coords(
+				this.pointer.x - this.GUI.canvas_offset.x, this.pointer.y - this.GUI.canvas_offset.y);
 			var x = Math.floor(position.x);
 			var y = Math.floor(position.y);
 			if (x >= 0 && y >= 0 && x < config.WIDTH && y < config.HEIGHT) {

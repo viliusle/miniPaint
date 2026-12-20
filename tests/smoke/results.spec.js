@@ -572,7 +572,9 @@ test('bulge / pinch: size of circle changes, Alt switches mode', async ({ page }
 	const before = await count();
 	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('bulge_pinch'));
 	const place = await page.evaluate(() => {
-		const rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		const canvas_el = document.getElementById('canvas_minipaint');
+		const border = canvas_el.getBoundingClientRect();
+		const rect = { left: border.left + canvas_el.clientLeft, top: border.top + canvas_el.clientTop, x: border.left + canvas_el.clientLeft, y: border.top + canvas_el.clientTop };
 		const start = window.Layers.get_world_coords(0, 0);
 		return { x: rect.x + (100 - start.x) * window.AppConfig.ZOOM, y: rect.y + (100 - start.y) * window.AppConfig.ZOOM };
 	});

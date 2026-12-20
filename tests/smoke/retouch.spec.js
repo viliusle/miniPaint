@@ -46,7 +46,7 @@ async function activate(page, name, values) {
 }
 
 async function drag(page, points, { steps = 10, modifier } = {}) {
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const at = ([x, y]) => [box.x + x * zoom, box.y + y * zoom];
 	if (modifier) await page.keyboard.down(modifier);
@@ -252,7 +252,7 @@ for (const name of Object.keys(GROW)) {
 			return [layer.x, layer.y, layer.width, layer.height, layer.width_original, layer.height_original];
 		});
 		//starts at edge: layer grows with first dab
-		const box = await page.locator('#canvas_minipaint').boundingBox();
+		const box = await h.get_canvas_box(page);
 		const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 		const at = ([x, y]) => [box.x + x * zoom, box.y + y * zoom];
 		await page.mouse.move(...at([195, 90]));

@@ -673,8 +673,9 @@ class Canvas_picker {
 		if (event.type != 'pointerdown' || event.button != 0) {
 			return;
 		}
-		var rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
-		var point = app.Layers.get_world_coords(event.clientX - rect.left, event.clientY - rect.top);
+		var canvas = document.getElementById('canvas_minipaint');
+		var rect = canvas.getBoundingClientRect();
+		var point = app.Layers.get_world_coords(event.clientX - rect.left - canvas.clientLeft, event.clientY - rect.top - canvas.clientTop);
 		if (point.x < 0 || point.y < 0 || point.x >= config.WIDTH || point.y >= config.HEIGHT) {
 			return;
 		}

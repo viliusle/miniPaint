@@ -5,13 +5,15 @@ const os = require('os');
 
 const PORT = process.env.SMOKE_PORT || 8123;
 
-//Each worker runs its own Chrome and needs up to 1 GB, so the count depends on memory that is free now:
-//with too many of them the system (or the tool that started tests) stops the run. Override with --workers=N.
+//Each worker runs its own Chrome and needs about 1.2 GB of memory that is free now, and 2.5 GB of all memory
+//(system, test runner, build): with too many of them the system (or the tool that started tests) stops the run.
+//8 GB computer runs 3 workers. Override with --workers=N.
 function get_workers() {
 	if (process.env.CI) return 2;
 	const GB = 1024 * 1024 * 1024;
-	const reserved = 2 * GB; //test runner, other programs
-	return Math.max(1, Math.min(4, Math.floor((os.freemem() - reserved) / GB)));
+	const by_free = Math.floor(os.freemem() / (1.2 * GB));
+	const by_total = Math.floor(os.totalmem() / (2.5 * GB));
+	return Math.max(1, Math.min(4, by_free, by_total));
 }
 
 module.exports = defineConfig({

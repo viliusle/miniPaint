@@ -19,7 +19,9 @@ async function setup(page) {
 
 async function click(page, x, y) {
 	const point = await page.evaluate(([x, y]) => {
-		const rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		const canvas_el = document.getElementById('canvas_minipaint');
+		const border = canvas_el.getBoundingClientRect();
+		const rect = { left: border.left + canvas_el.clientLeft, top: border.top + canvas_el.clientTop, x: border.left + canvas_el.clientLeft, y: border.top + canvas_el.clientTop };
 		const start = window.Layers.get_world_coords(0, 0);
 		const zoom = window.AppConfig.ZOOM;
 		return [Math.round(rect.x + (x - start.x) * zoom), Math.round(rect.y + (y - start.y) * zoom)];

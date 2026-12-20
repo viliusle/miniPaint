@@ -69,7 +69,9 @@ async function select_rect(page, x, y, width, height) {
 /** screen position of document point */
 function point(page, x, y) {
 	return page.evaluate(([x, y]) => {
-		var rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		var canvas_el = document.getElementById('canvas_minipaint');
+		var border = canvas_el.getBoundingClientRect();
+		var rect = { left: border.left + canvas_el.clientLeft, top: border.top + canvas_el.clientTop, x: border.left + canvas_el.clientLeft, y: border.top + canvas_el.clientTop };
 		return [rect.left + x * window.AppConfig.ZOOM, rect.top + y * window.AppConfig.ZOOM];
 	}, [x, y]);
 }

@@ -30,7 +30,7 @@ for (const name of tool_names) {
 		await page.evaluate((name) => window.Layers.Base_gui.GUI_tools.activate_tool(name), name);
 		const before = await h.wait_idle(page);
 
-		const box = await page.locator('#canvas_minipaint').boundingBox();
+		const box = await h.get_canvas_box(page);
 		await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
 		await page.mouse.down();
 		for (let i = 1; i <= 10; i++) {

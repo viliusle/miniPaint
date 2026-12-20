@@ -483,7 +483,7 @@ async function add_noise_layer(page, scale) {
 
 /** paints line in document coordinates, confirms download if asked */
 async function remove_stroke(page, from, to, { confirm = true } = {}) {
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const at = ([x, y]) => [box.x + x * zoom, box.y + y * zoom];
 	await page.mouse.move(...at(from));

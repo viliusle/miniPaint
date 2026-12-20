@@ -558,13 +558,13 @@ test('status bar: zoom, size, mouse position, selection', async ({ page }) => {
 	//first pixel is 0, 0, same position as tools use
 	await menu(page, 'view/zoom.original');
 	await expect(zoom).toHaveText('100%');
-	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	const canvas = await h.get_canvas_box(page);
 	await page.mouse.move(canvas.x + 1, canvas.y + 1);
 	const get_mouse = () => page.evaluate(() => {
 		var { x, y } = window.AppConfig.mouse;
 		return 'X: ' + Math.floor(x) + '  Y: ' + Math.floor(y);
 	});
-	expect(await position.textContent()).toMatch(/^X: [01] {2}Y: [01]$/);
+	expect(await position.textContent()).toBe('X: 1  Y: 1');
 	expect(await position.textContent()).toBe(await get_mouse());
 	await page.mouse.move(canvas.x + 300, canvas.y + 200);
 	expect(await position.textContent()).toBe(await get_mouse());

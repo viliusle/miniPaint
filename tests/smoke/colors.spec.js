@@ -14,7 +14,7 @@ const toggle = (page, section) => page.locator('#toggle_color_' + section + '_se
 
 async function draw(page, tool) {
 	await page.evaluate((tool) => window.Layers.Base_gui.GUI_tools.activate_tool(tool), tool);
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	await page.mouse.move(box.x + 50, box.y + 50);
 	await page.mouse.down();
 	await page.mouse.move(box.x + 90, box.y + 80, { steps: 3 });

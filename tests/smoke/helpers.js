@@ -312,7 +312,22 @@ async function check_undo_redo(page, before, after) {
 	expect(redone.document, 'redo must restore result').toEqual(after.document);
 }
 
+/**
+ * page position and size of canvas content: document pixels start inside the 1px border of canvas,
+ * same as Base_gui.canvas_offset that tools use
+ *
+ * @returns {Promise<{x: number, y: number, width: number, height: number}>}
+ */
+async function get_canvas_box(page) {
+	return page.evaluate(() => {
+		var canvas = document.getElementById('canvas_minipaint');
+		var rect = canvas.getBoundingClientRect();
+		return { x: rect.left + canvas.clientLeft, y: rect.top + canvas.clientTop, width: canvas.clientWidth, height: canvas.clientHeight };
+	});
+}
+
 module.exports = {
+	get_canvas_box,
 	get_menu_targets,
 	get_tool_names,
 	open_app,

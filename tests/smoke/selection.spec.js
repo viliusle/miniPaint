@@ -100,7 +100,7 @@ test('rectangle tool, marching ants, select all, invert, deselect', async ({ pag
 	await h.wait_idle(page);
 
 	//drag from document point (100, 80) to (150, 120)
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	await page.mouse.move(box.x + 100 * zoom, box.y + 80 * zoom);
 	await page.mouse.down();
@@ -309,7 +309,7 @@ test('color, expand, contract, feather match reference', async ({ page }) => {
  * drags mouse between document points, with optional modifier keys held
  */
 async function drag(page, points, modifiers = []) {
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const at = (p) => [box.x + p[0] * zoom, box.y + p[1] * zoom];
 	for (const key of modifiers) await page.keyboard.down(key);
@@ -322,7 +322,7 @@ async function drag(page, points, modifiers = []) {
 }
 
 async function click(page, point) {
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	await page.mouse.click(box.x + point[0] * zoom, box.y + point[1] * zoom);
 }
@@ -778,7 +778,7 @@ test('selection outline is dragged with selection tools; border and smooth comma
 		.toBe('Move Selection');
 
 	//Shift pressed during drag keeps direction
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	await page.mouse.move(box.x + 150 * zoom, box.y + 110 * zoom);
 	await page.mouse.down();

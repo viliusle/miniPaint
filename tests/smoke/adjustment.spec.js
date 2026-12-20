@@ -256,7 +256,7 @@ test('levels dialog: live preview, channels, one history step, edit, cancel', as
  * clicks canvas at document position (zoom is 100%)
  */
 async function click_canvas(page, x, y) {
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	await page.mouse.click(box.x + x + 0.5, box.y + y + 0.5);
 	await page.waitForTimeout(100);
 }
@@ -461,7 +461,7 @@ test('mask: from selection, painted, not changed outside, geometry, JSON', async
 	});
 	await h.wait_idle(page);
 	const start = await h.wait_idle(page);
-	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	const canvas = await h.get_canvas_box(page);
 	await page.mouse.move(canvas.x + 300, canvas.y + 40);
 	await page.mouse.down();
 	await page.mouse.move(canvas.x + 340, canvas.y + 40, { steps: 5 });

@@ -267,7 +267,7 @@ test('move tool: click selects one layer, Ctrl + click adds or removes layer', a
 		await window.Layers.Base_gui.GUI_tools.activate_tool('select');
 	});
 	await h.wait_idle(page);
-	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	const canvas = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const points = { A: [15, 15], B: [110, 70], C: [260, 40] };
 	const click = async (name, modifier) => {
@@ -414,7 +414,9 @@ test('move tool: selection box selects layers it touches', async ({ page }) => {
 		await window.__select(['A']);
 	});
 	const at = (x, y) => page.evaluate(([x, y]) => {
-		var rect = document.getElementById('canvas_minipaint').getBoundingClientRect();
+		var canvas_el = document.getElementById('canvas_minipaint');
+		var border = canvas_el.getBoundingClientRect();
+		var rect = { left: border.left + canvas_el.clientLeft, top: border.top + canvas_el.clientTop, x: border.left + canvas_el.clientLeft, y: border.top + canvas_el.clientTop };
 		return [rect.left + x * window.AppConfig.ZOOM, rect.top + y * window.AppConfig.ZOOM];
 	}, [x, y]);
 	const drag = async (from, to, modifier, key) => {
@@ -523,7 +525,7 @@ test('move tool: Escape, click on empty place or on selected layer keep one laye
 		await window.Layers.Base_gui.GUI_tools.activate_tool('select');
 	});
 	await h.wait_idle(page);
-	const canvas = await page.locator('#canvas_minipaint').boundingBox();
+	const canvas = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const click = async (x, y, modifier) => {
 		if (modifier) await page.keyboard.down(modifier);

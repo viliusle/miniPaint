@@ -254,7 +254,7 @@ for (const name of TOOLS) {
 		await save(page, 'doc_before', 'document');
 		const layers_count = before.document.layers.length;
 
-		const box = await page.locator('#canvas_minipaint').boundingBox();
+		const box = await h.get_canvas_box(page);
 		const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 		const point = (x, y) => [box.x + x * zoom, box.y + y * zoom];
 		if (name == 'clone') {
@@ -292,7 +292,7 @@ test('brush on mask: black hides, white shows, live preview, selection respected
 	await run_target(page, 'layer/mask.add');
 	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('brush'));
 	await page.evaluate(() => window.AppConfig.COLOR = '#000000');
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	const point = (x, y) => [box.x + x * zoom, box.y + y * zoom];
 	const screen_pixel = (x, y) => page.evaluate(({ x, y }) => {

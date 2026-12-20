@@ -159,7 +159,7 @@ async function activate(page, name, values = {}) {
 }
 
 async function get_position(page) {
-	const box = await page.locator('#canvas_minipaint').boundingBox();
+	const box = await h.get_canvas_box(page);
 	const zoom = await page.evaluate(() => window.AppConfig.ZOOM);
 	return ([x, y]) => [box.x + x * zoom, box.y + y * zoom];
 }
@@ -290,7 +290,8 @@ test('positions between frames are used', async ({ page }) => {
 		var canvas = document.getElementById('canvas_minipaint');
 		var box = canvas.getBoundingClientRect();
 		var zoom = window.AppConfig.ZOOM;
-		var options = (x, y) => ({ clientX: box.left + x * zoom, clientY: box.top + y * zoom, pointerId: 1, isPrimary: true,
+		//document pixels start inside of border
+		var options = (x, y) => ({ clientX: box.left + canvas.clientLeft + x * zoom, clientY: box.top + canvas.clientTop + y * zoom, pointerId: 1, isPrimary: true,
 			pointerType: 'mouse', button: 0, buttons: 1, pressure: 0.5, bubbles: true });
 		canvas.dispatchEvent(new PointerEvent('pointerdown', options(50, 100)));
 		var points = [];
