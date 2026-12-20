@@ -282,7 +282,12 @@ config.TOOLS = [
 	{
 		name: 'pick_color',
 		attributes: {
-			global: false,
+			sample_size: {
+				value: 'Point',
+				values: ['Point', '3x3', '5x5', '11x11', '31x31', '51x51', '101x101'],
+			},
+			sample_all_layers: false,
+			copy_to_clipboard: false,
 		},
 	},
 	{
