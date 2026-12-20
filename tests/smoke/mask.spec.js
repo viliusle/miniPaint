@@ -497,3 +497,57 @@ test('duplicate keeps mask, merge down applies it, render cache matches', async 
 	expect(await compare(page, 'doc_masked', 'doc_merged', { tolerance: 1 })).toMatchObject({ different: 0 });
 	expect(report.errors).toEqual([]);
 });
+
+test('layer via copy and cut: pixels hidden by mask are not copied, also while mask is edited', async ({ page }) => {
+	const report = await setup(page);
+	await add_rect_mask(page);
+	expect(await page.evaluate(() => window.Layers.is_mask_edit())).toBe(true);
+	await save(page, 'link', 'link');
+	//selection is larger than visible part of layer (RECT), in layer pixels at 20, 10
+	const SELECTION = { x: 80, y: 60, width: 100, height: 90 };
+	const OFFSET = { x: SELECTION.x - 60, y: SELECTION.y - 50 };
+
+	//expected: original pixels in selection, transparent outside of mask
+	const check = (name) => page.evaluate(({ name, OFFSET, LAYER_RECT }) => {
+		var original = window.__saved.link;
+		var copy = window.__saved[name];
+		var result = { hidden_in_original: 0, different: 0 };
+		for (var y = 0; y < copy.height; y++) {
+			for (var x = 0; x < copy.width; x++) {
+				var lx = x + OFFSET.x;
+				var ly = y + OFFSET.y;
+				var i = (ly * original.width + lx) * 4;
+				var j = (y * copy.width + x) * 4;
+				var visible = lx >= LAYER_RECT.x && lx < LAYER_RECT.x + LAYER_RECT.width
+					&& ly >= LAYER_RECT.y && ly < LAYER_RECT.y + LAYER_RECT.height;
+				if (!visible) {
+					if (original.data[i + 3] > 0) result.hidden_in_original++;
+					if (copy.data[j + 3] != 0) result.different++;
+					continue;
+				}
+				for (var c = 0; c < 4; c++) {
+					if (Math.abs(original.data[i + c] - copy.data[j + c]) > 1) {
+						result.different++;
+						break;
+					}
+				}
+			}
+		}
+		return result;
+	}, { name, OFFSET, LAYER_RECT });
+
+	for (const [target, name] of [['layer/duplicate.via_copy', 'Layer via Copy'], ['layer/duplicate.via_cut', 'Layer via Cut']]) {
+		await select_rect(page, SELECTION);
+		const before = await h.wait_idle(page);
+		const after = await run_target(page, target);
+		expect(after.document.layers.length, name).toBe(3);
+		await save(page, 'copy', 'link');
+		const result = await check('copy');
+		expect(result.hidden_in_original, 'test needs hidden pixels').toBeGreaterThan(0);
+		expect(result.different, name).toBe(0);
+		await h.check_undo_redo(page, before, after);
+		await page.evaluate(() => window.State.undo_action());
+		await h.wait_idle(page);
+	}
+	expect(report.errors).toEqual([]);
+});

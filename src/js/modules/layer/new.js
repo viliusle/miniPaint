@@ -4,6 +4,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Base_selection_mask_class from './../../core/base-selection-mask.js';
 import GUI_tools_class from './../../core/gui/gui-tools.js';
 import * as Mask from './../../libs/selection-mask.js';
+import { apply_mask } from './../../libs/layer-mask.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 class Layer_new_class {
@@ -34,7 +35,9 @@ class Layer_new_class {
 			return;
 		}
 
-		//selected area in document, as it is shown
+		//selected area in document, as it is shown: pixels hidden by layer mask are not copied. Pixels (not mask)
+		//are copied and cut also while mask is edited.
+		var source = app.Layers.has_active_mask(layer) ? apply_mask(layer.link, layer.mask) : layer.link;
 		var x = mask.x;
 		var y = mask.y;
 		var canvas = document.createElement('canvas');
@@ -44,7 +47,7 @@ class Layer_new_class {
 		var matrix = new DOMMatrix().translateSelf(-x, -y).multiplySelf(this.Selection.get_layer_matrix(layer));
 		ctx.imageSmoothingEnabled = !this.Selection.is_integer_translation(matrix);
 		ctx.setTransform(matrix);
-		ctx.drawImage(layer.link, 0, 0);
+		ctx.drawImage(source, 0, 0);
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.globalCompositeOperation = 'destination-in';
 		ctx.drawImage(Mask.to_canvas(mask), 0, 0);
