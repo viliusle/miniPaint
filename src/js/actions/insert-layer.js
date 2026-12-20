@@ -2,7 +2,7 @@ import app from './../app.js';
 import config from './../config.js';
 import { Base_action } from './base.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
-import { copy_to_layer_canvas, is_canvas_source } from './../libs/layer-image.js';
+import { copy_to_layer_canvas, is_canvas_source, decode_image } from './../libs/layer-image.js';
 import { mask_from_alpha } from './../libs/layer-mask.js';
 import { normalize_composition } from './../modules/layer/composition.js';
 
@@ -135,14 +135,6 @@ export class Insert_layer_action extends Base_action {
 				layer.is_vector = true;
 			}
 
-			if (config.layers.length == 1 && config.layer.type != 'group' && (config.layer.width == 0 || config.layer.width === null)
-					&& (config.layer.height == 0 || config.layer.height === null) && config.layer.data == null) {
-				// Remove first empty layer
-
-				this.delete_layer_action = new app.Actions.Delete_layer_action(config.layer.id, true);
-				await this.delete_layer_action.do();
-			}
-
 			if (layer.link == null) {
 				if (is_canvas_source(layer.data)) {
 					// Canvas (private copy made in constructor), no encoding needed.
@@ -205,6 +197,22 @@ export class Insert_layer_action extends Base_action {
 				else {
 					alertify.error('Error: can not load image.');
 				}
+			}
+
+			// Wait for decoded pixels before layer is added: rendering of loading image (and render cache of layers
+			// below it) would be wasted
+			if (image_load_promise) {
+				await image_load_promise;
+				image_load_promise = null;
+			}
+			await decode_image(layer.link);
+
+			if (config.layers.length == 1 && config.layer.type != 'group' && (config.layer.width == 0 || config.layer.width === null)
+					&& (config.layer.height == 0 || config.layer.height === null) && config.layer.data == null) {
+				// Remove first empty layer
+
+				this.delete_layer_action = new app.Actions.Delete_layer_action(config.layer.id, true);
+				await this.delete_layer_action.do();
 			}
 		}
 

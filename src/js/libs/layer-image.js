@@ -4,7 +4,9 @@
  *
  * Pixel storage for image layers.
  *
- * Image layers keep pixels in layer.link as a canvas (an <img> only until the first edit). The canvas in
+ * Image layers keep pixels in layer.link as a canvas (an <img> only until the first edit: browser can discard and
+ * decode again pixels of <img>, while canvas stays in GPU memory, and many large canvases made dragging of layers
+ * very slow on GPU with 2 GB of memory). The canvas in
  * layer.link is never drawn on after it is assigned: every change assigns a new canvas. So any code may keep
  * a reference to layer.link and compare it later to detect changes, and undo history can reference old
  * canvases without copying them.
@@ -126,6 +128,24 @@ export function copy_to_layer_canvas(source) {
 		canvas.getContext('2d').drawImage(source, 0, 0);
 	}
 	return canvas;
+}
+
+/**
+ * Waits until image is decoded (off main thread), so its first render does not decode it on main thread.
+ *
+ * @param {HTMLImageElement|HTMLCanvasElement} image
+ * @returns {Promise<void>} resolved also if image is broken or is not <img>
+ */
+export async function decode_image(image) {
+	if (!is_image_element(image)) {
+		return;
+	}
+	try {
+		await image.decode();
+	}
+	catch (error) {
+		//broken image is handled by caller
+	}
 }
 
 /**

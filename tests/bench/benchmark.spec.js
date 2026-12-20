@@ -214,6 +214,68 @@ test('many layers (10 x 3000x2000)', async ({ page }) => {
 	await measure_brush(page, 'brush');
 });
 
+test('open 10 photos at once (4000x2252 JPEG), move one', async ({ page }) => {
+	await open(page);
+	results['open 10 photos ms'] = Math.round(await page.evaluate(async () => {
+		var config = window.AppConfig;
+		var frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+		var items = [];
+		for (var seed = 0; seed < 10; seed++) {
+			var canvas = document.createElement('canvas');
+			canvas.width = 4000;
+			canvas.height = 2252;
+			var ctx = canvas.getContext('2d');
+			var gradient = ctx.createLinearGradient(0, 0, 4000, 2252);
+			gradient.addColorStop(0, 'hsl(' + (seed * 36) + ', 80%, 50%)');
+			gradient.addColorStop(1, 'hsl(' + (seed * 36 + 180) + ', 80%, 50%)');
+			ctx.fillStyle = gradient;
+			ctx.fillRect(0, 0, 4000, 2252);
+			for (var i = 0; i < 300; i++) {
+				ctx.fillStyle = 'hsla(' + ((i * 37 + seed * 11) % 360) + ', 70%, 50%, 0.4)';
+				ctx.beginPath();
+				ctx.arc((i * 997) % 4000, (i * 613) % 2252, 40 + i % 150, 0, 7);
+				ctx.fill();
+			}
+			var blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+			items.push({ file: new File([blob], 'photo' + seed + '.jpg', { type: 'image/jpeg' }) });
+		}
+		var start = performance.now();
+		await window.Layers.Base_gui.modules['file/open'].open_files(items);
+		do {
+			await frame();
+		} while (config.need_render === true);
+		return performance.now() - start;
+	}));
+
+	//drag top photo with select tool
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.activate_tool('select'));
+	await page.evaluate(() => {
+		window.__frames = [];
+		window.__frames_stop = false;
+		var last = performance.now();
+		(function loop(now) {
+			window.__frames.push(now - last);
+			last = now;
+			if (window.__frames_stop !== true) requestAnimationFrame(loop);
+		})(last);
+	});
+	var box = await page.locator('#canvas_minipaint').boundingBox();
+	var x = box.x + box.width / 2, y = box.y + box.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	for (var j = 0; j < 40; j++) {
+		await page.mouse.move(x + j * 5, y + Math.sin(j / 5) * 30, { steps: 4 });
+	}
+	await page.mouse.up();
+	var frames = await page.evaluate(() => {
+		window.__frames_stop = true;
+		return window.__frames.slice(1);
+	});
+	expect(await page.evaluate(() => window.AppConfig.layer.x)).not.toBe(0);
+	results['move photo frame ms (median)'] = Math.round(median(frames) * 10) / 10;
+	results['move photo frame ms (max)'] = Math.round(Math.max(...frames));
+});
+
 test('layers with live filters (10 x 3000x2000, blur)', async ({ page }) => {
 	await open(page);
 	for (var i = 0; i < 10; i++) {

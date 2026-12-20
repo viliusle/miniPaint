@@ -462,13 +462,31 @@ class File_open_class {
 		}
 
 		config.background_tasks++;
+		var notice = null;
+		var is_paused = false;
 		try {
 			if (documents.length > 0) {
 				await this.open_document_file(documents[0]);
 			}
 			//several images opened to empty document: it gets size of the largest one
 			var is_new = this.is_document_empty();
-			for (var item of images) {
+			if (images.length > 1) {
+				//rendered once at the end: each render would draw all large images added so far
+				this.Base_layers.pause_render();
+				is_paused = true;
+				var notice_content = document.createElement('div');
+				var notice_title = document.createElement('span');
+				notice_title.className = 'trn';
+				notice_title.textContent = 'Opening images...';
+				var notice_count = document.createElement('span');
+				notice_content.append(notice_title, ' ', notice_count);
+				notice = alertify.message(notice_content, 0);
+			}
+			for (var i = 0; i < images.length; i++) {
+				var item = images[i];
+				if (notice != null) {
+					notice_count.textContent = (i + 1) + ' / ' + images.length;
+				}
 				if (!this.is_image(item.file)) {
 					alertify.error('Wrong file type, must be image, PSD or JSON.');
 					continue;
@@ -478,6 +496,12 @@ class File_open_class {
 			}
 		}
 		finally {
+			if (is_paused) {
+				this.Base_layers.resume_render();
+			}
+			if (notice != null) {
+				notice.dismiss();
+			}
 			config.background_tasks--;
 		}
 	}

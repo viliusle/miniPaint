@@ -118,6 +118,7 @@ class Base_layers_class {
 		this.preview_pending = false;
 		this.last_preview_time = 0;
 		this.PREVIEW_DRAG_INTERVAL = 250;
+		this.render_paused = 0; //see pause_render()
 
 		//loaded fonts change how text layers look, without changing layers
 		if (document.fonts && document.fonts.addEventListener) {
@@ -179,6 +180,21 @@ class Base_layers_class {
 		);
 	}
 
+	/**
+	 * Stops rendering of main canvas and preview until resume_render(), e.g. while several images are added: each
+	 * render would draw (and browser decode again) all large images added so far. Calls can be nested.
+	 */
+	pause_render() {
+		this.render_paused++;
+	}
+
+	resume_render() {
+		this.render_paused = Math.max(0, this.render_paused - 1);
+		if (this.render_paused == 0) {
+			config.need_render = true;
+		}
+	}
+
 	after_render() {
 		config.need_render = false;
 		config.need_render_changed_params = false;
@@ -196,6 +212,14 @@ class Base_layers_class {
 		if (force !== true) {
 			//request render and exit
 			config.need_render = true;
+			return;
+		}
+
+		if (this.render_paused > 0) {
+			//see pause_render(): requested render is done after resume
+			requestAnimationFrame(function () {
+				_this.render(force);
+			});
 			return;
 		}
 
