@@ -587,7 +587,7 @@ body .sp-preview{
 /* layers */
 .layers_head{
 	position: sticky;
-	top: 0;
+	top: -7.5px; /* sticky offset is inside of padding of .content: same as margin, else it covers first layer */
 	z-index: 2;
 	margin: -7.5px -5px 0 -5px;
 	padding: 7.5px 5px 5px 5px;

@@ -383,7 +383,7 @@ test('top bar: box of selected layers, only basic fields, units', async ({ page 
 	});
 	before = await h.wait_idle(page);
 	after = await type('x', '1');
-	expect((await get(page, 'x')).C).toBe(29);
+	expect((await get(page, 'x')).C).toBe(28); //1 cm at 72 dpi = 28.35 px, rounded
 	await h.check_undo_redo(page, before, after);
 	await page.evaluate(() => window.Layers.Base_gui.GUI_object.Helper.setCookie('default_units', 'pixels'));
 

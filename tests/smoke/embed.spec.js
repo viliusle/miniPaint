@@ -79,10 +79,10 @@ test('open: canvas, image, bitmap, file, address, each replaces document', async
 	expect(await page.evaluate(async () => {
 		await Promise.all([
 			window.__editor.open(window.__canvas(30, 30, '#ff0000')),
-			window.__editor.open(new URL('../images/logo.png?v=1', location.href).href),
+			window.__editor.open(new URL('../images/logo.avif?v=1', location.href).href),
 		]);
 		return window.__layers();
-	})).toEqual([['logo.png', 'image', 120, 73]]);
+	})).toEqual([['logo.avif', 'image', 200, 200]]);
 
 	//undo returns previous document
 	expect(await page.evaluate(async () => {
@@ -230,7 +230,7 @@ test('example: open, save, layers', async ({ page }) => {
 	await page.locator('#image').click();
 	await expect(status).toHaveText('Opened');
 	await page.locator('#save').click();
-	await expect(status).toContainText('Saved logo.png');
+	await expect(status).toContainText('Saved logo.avif');
 	await expect(page.locator('#image')).toHaveAttribute('src', /^blob:/);
 	await page.locator('#export_jpg').click();
 	await expect(status).toContainText('image/jpeg');
@@ -241,6 +241,6 @@ test('example: open, save, layers', async ({ page }) => {
 	//edited image can be opened again
 	await page.locator('#image').click();
 	await expect(status).toHaveText('Opened');
-	expect(await page.evaluate(() => window.__layers())).toEqual([['logo.png', 'image', 120, 73]]);
+	expect(await page.evaluate(() => window.__layers())).toEqual([['logo.avif', 'image', 200, 200]]);
 	expect(errors).toEqual([]);
 });
