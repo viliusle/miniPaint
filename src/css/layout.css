@@ -1027,17 +1027,42 @@ body .sp-preview{
 
 /* ========== content ======================================================= */
 
-.ruler_left{
-	display: none;
-	position: absolute;
-	left:0;
-	top: 20px;
-	background-color: var(--ruler-background-color, #ccc);
-	color: var(--ruler-color, #111);
-}
+/* rulers: size must be same as offset of .main_wrapper */
 .ruler_left,
 .ruler_top{
+	display: none;
+	position: absolute;
+	background-color: var(--ruler-background-color, #ccc);
+	color: var(--ruler-color, #111);
 	touch-action: none; /* drag guides out of rulers */
+}
+.ruler_left{
+	left: 0;
+	top: 20px;
+	width: 20px;
+	height: calc(100% - 20px);
+	cursor: ew-resize;
+}
+.ruler_top{
+	left: 20px;
+	top: 0;
+	width: calc(100% - 20px);
+	height: 20px;
+	cursor: ns-resize;
+}
+.middle_area.has-ruler .ruler_left,
+.middle_area.has-ruler .ruler_top{
+	display: block;
+}
+/* corner between rulers */
+.middle_area.has-ruler::before{
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 20px;
+	height: 20px;
+	background-color: var(--ruler-background-color, #ccc);
 }
 body.guide_cursor_v,
 body.guide_cursor_v *{
@@ -1050,14 +1075,6 @@ body.guide_cursor_h *{
 body.guide_cursor_v #mouse,
 body.guide_cursor_h #mouse{
 	display: none;
-}
-.ruler_top{
-	display: none;
-	position: absolute;
-	left: 20px;
-	top:0;
-	background-color: var(--ruler-background-color, #ccc);
-	color: var(--ruler-color, #111);
 }
 .middle_area{
 	position: relative;

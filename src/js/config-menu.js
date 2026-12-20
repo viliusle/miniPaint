@@ -257,7 +257,8 @@ const menuDefinition = [
 			},
 			{
 				name: 'Ruler',
-				target: 'view/ruler.ruler'
+				target: 'view/ruler.ruler',
+				checkable: true
 			},
 			{
 				name: 'Status Bar',

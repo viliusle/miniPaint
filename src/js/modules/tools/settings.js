@@ -157,6 +157,7 @@ class Tools_settings_class {
 			'enable_autoresize': config.enable_autoresize_by_default,
 			'large_tool_icons': false,
 			'status_bar': true,
+			'ruler': false,
 			'grid': false,
 			'grid_size': 50,
 			'grid_subdivisions': 5,
