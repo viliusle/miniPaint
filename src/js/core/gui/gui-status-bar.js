@@ -18,7 +18,13 @@ var template = `
 		<span class="trn">Selection:</span>
 		<span class="value" id="status_selection_size"></span>
 	</span>
+	<span class="status_fps hidden" id="status_fps"></span>
 `;
+
+//FPS is shown while canvas is redrawn continuously (dragging, keyboard moving, animations),
+//updated each FPS_INTERVAL ms, hidden FPS_HIDE_DELAY ms after last redraw
+const FPS_INTERVAL = 500;
+const FPS_HIDE_DELAY = 2000;
 
 /**
  * Status bar under canvas: zoom, size of document, mouse position, size of selection. View > Status Bar.
@@ -33,6 +39,10 @@ class GUI_status_bar_class {
 		this.Tools_translate = new Tools_translate_class();
 		this.element = null;
 		this.pointer = null; //{x, y} page position, null if pointer is not over canvas
+		this.fps_last = 0; //time of last redraw
+		this.fps_time = 0; //sum of frame intervals
+		this.fps_frames = 0;
+		this.fps_hide_timer = null;
 	}
 
 	/**
@@ -47,6 +57,7 @@ class GUI_status_bar_class {
 		this.position = document.getElementById('status_position');
 		this.selection = document.getElementById('status_selection');
 		this.selection_size = document.getElementById('status_selection_size');
+		this.fps = document.getElementById('status_fps');
 		this.update_units();
 		this.set_events();
 	}
@@ -135,6 +146,38 @@ class GUI_status_bar_class {
 
 		//other pixel is under the mouse after zoom
 		this.update_position();
+	}
+
+	/**
+	 * counts redraws of canvas, called after each render
+	 */
+	frame_rendered() {
+		if (this.element == null) {
+			return;
+		}
+		var now = performance.now();
+		var interval = now - this.fps_last;
+		this.fps_last = now;
+		if (interval >= FPS_INTERVAL) {
+			//longer pause means nothing changed, not slow rendering
+			return;
+		}
+		this.fps_time += interval;
+		this.fps_frames++;
+
+		if (this.fps_time >= FPS_INTERVAL) {
+			this.set_text(this.fps, Math.round(1000 * this.fps_frames / this.fps_time) + ' FPS');
+			this.fps.classList.remove('hidden');
+			this.fps_time = 0;
+			this.fps_frames = 0;
+
+			clearTimeout(this.fps_hide_timer);
+			this.fps_hide_timer = setTimeout(() => {
+				this.fps.classList.add('hidden');
+				this.fps_time = 0;
+				this.fps_frames = 0;
+			}, FPS_HIDE_DELAY);
+		}
 	}
 
 	set_pointer(event) {

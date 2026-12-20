@@ -312,6 +312,7 @@ class Base_layers_class {
 
 			this.Base_gui.GUI_object.update();
 			this.Base_gui.GUI_status_bar.update();
+			this.Base_gui.GUI_status_bar.frame_rendered();
 			this.View_ruler.render_ruler();
 			if (this.Base_gui.GUI_layers) {
 				//pixels and masks can change without layers list update
