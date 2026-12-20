@@ -1,3 +1,4 @@
+import {imageResultUrl, downloadResult} from "../../libs/image-result.js";
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
@@ -249,9 +250,24 @@ class File_open_class {
 		var settings = {
 			title: 'Open URL',
 			params: [
-				{name: "url", title: "URL:", value: ""},
+				{name: "url", title: "Image URL or completed job JSON:", type: "textarea", value: ""},
 			],
-			on_finish: function (params) {
+			on_finish: async function (params) {
+				if (params.url.trim().startsWith('{')) {
+					try {
+						const url = imageResultUrl(JSON.parse(params.url));
+						if (!url) {
+							alertify.error('Expected a completed PixelDojo or PixelRouter image result.');
+							return;
+						}
+						const file = await downloadResult(url);
+						await _this.open_handler({target: {files: [file]}});
+					}
+					catch (error) {
+						alertify.error('Cannot import result. Check the JSON or download the image and open it locally.');
+					}
+					return;
+				}
 				_this.file_open_url_handler(params);
 			},
 		};
