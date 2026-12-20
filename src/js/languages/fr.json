@@ -756,6 +756,7 @@
     "Rotate Layer": "Faire pivoter le calque",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "La rotation n'est pas prise en charge sur ce type d'objet. Convertir en raster?",
     "Rotate:": "Tourner:",
     "Ruler": "Règle",

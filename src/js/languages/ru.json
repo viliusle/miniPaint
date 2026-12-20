@@ -756,6 +756,7 @@
     "Rotate Layer": "Повернуть слой",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Поворот на этом типе объекта не поддерживается. Растрировать?",
     "Rotate:": "Поворот:",
     "Ruler": "Линейки",

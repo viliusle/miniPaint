@@ -756,6 +756,7 @@
     "Rotate Layer": "Girar capa",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Girar no es compatible con este tipo de objeto. Convertir a raster?",
     "Rotate:": "Girar:",
     "Ruler": "Gobernante",

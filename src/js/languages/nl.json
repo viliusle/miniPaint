@@ -756,6 +756,7 @@
     "Rotate Layer": "Laag roteren",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Roteren wordt niet ondersteund voor dit type object. Omzetten naar raster?",
     "Rotate:": "Roteren:",
     "Ruler": "Liniaal",

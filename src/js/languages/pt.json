@@ -756,6 +756,7 @@
     "Rotate Layer": "Rotacionar Camada",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Rotacionar não é suportado neste tipo de objeto. Rasterizar objeto?",
     "Rotate:": "Rotacionar:",
     "Ruler": "Régua",

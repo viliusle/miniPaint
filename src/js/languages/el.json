@@ -756,6 +756,7 @@
     "Rotate Layer": "Επίπεδο περιστροφής",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Η περιστροφή δεν υποστηρίζεται σε αυτού του τύπου αντικείμενο. Μετατροπή σε πίνακα;",
     "Rotate:": "Περιστροφή",
     "Ruler": "Χάρακας",

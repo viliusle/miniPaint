@@ -756,6 +756,7 @@
     "Rotate Layer": "Pasukti sluoksnį",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Šio tipo objektuose nepavyksta pakeisti rotacijos. konvertuoti į rastrą?",
     "Rotate:": "Pasukti:",
     "Ruler": "Valdovas",

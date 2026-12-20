@@ -756,6 +756,7 @@
     "Rotate Layer": "レイヤーを回転",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "このタイプのオブジェクトでは、回転はサポートされていません。ラスタに変換しますか？",
     "Rotate:": "回転：",
     "Ruler": "ルーラー",

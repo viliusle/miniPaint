@@ -756,6 +756,7 @@
     "Rotate Layer": "Katmanı Döndür",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Döndürme, bu tür nesne üzerinde desteklenmiyor. Rastere dönüştürün?",
     "Rotate:": "Dönüşümlü:",
     "Ruler": "Cetvel",

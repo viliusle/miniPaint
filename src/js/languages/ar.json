@@ -756,6 +756,7 @@
     "Rotate Layer": "تدوير طبقة",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "التدوير غير مدعوم في هذا النوع من الكائنات. تحويل إلى نقطية؟",
     "Rotate:": "استدارة:",
     "Ruler": "مسطرة",

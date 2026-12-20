@@ -756,6 +756,7 @@
     "Rotate Layer": "Ebene drehen",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Drehen wird bei diesem Objekttyp nicht unterstützt. In Raster konvertieren?",
     "Rotate:": "Drehen:",
     "Ruler": "Herrscher",

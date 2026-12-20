@@ -756,6 +756,7 @@
     "Rotate Layer": "旋转图层",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "此类型对象不支持旋转。转换为栅格图？",
     "Rotate:": "旋转：",
     "Ruler": "标尺",

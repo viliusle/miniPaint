@@ -705,16 +705,17 @@ test('selection follows flip, crop, rotate and resize', async ({ page }) => {
 	await h.wait_idle(page);
 	expect(await bounds()).toEqual({ x: 150, y: 30, width: 20, height: 10 });
 
-	//rotate right around layer center (100, 80); layer 120x160 does not fit, document grows by 20 and layer moves 10 down
+	//rotate right around layer center (100, 80); layer 120x160 does not fit, document grows by 20 and rotated layer
+	//starts at its top (it is already there)
 	await page.evaluate(modules('image/rotate') + '.right()');
 	const rotated = await h.wait_idle(page);
 	expect([rotated.document.width, rotated.document.height]).toEqual([200, 160]);
-	expect(await bounds()).toEqual({ x: 140, y: 140, width: 10, height: 20 });
+	expect(await bounds()).toEqual({ x: 140, y: 130, width: 10, height: 20 });
 
 	//resize document to 50%
 	await page.evaluate(modules('image/resize') + '.do_resize({ width_percent: 50, height_percent: 50, mode: "Basic", layers: "All" })');
 	await h.wait_idle(page);
-	expect(await bounds()).toEqual({ x: 70, y: 70, width: 5, height: 10 });
+	expect(await bounds()).toEqual({ x: 70, y: 65, width: 5, height: 10 });
 	expect(await page.evaluate(() => window.Selection.Mask.is_rect(window.Selection.get_mask()))).toBe(true);
 	const end = await h.wait_idle(page);
 

@@ -756,6 +756,7 @@
     "Rotate Layer": "",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "",
     "Rotate:": "",
     "Ruler": "",

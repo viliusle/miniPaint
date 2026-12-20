@@ -756,6 +756,7 @@
     "Rotate Layer": "레이어 회전",
     "Rotate Left": "왼쪽으로 회전",
     "Rotate Right": "오른쪽으로 회전",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "회전은이 유형의 객체에서 지원되지 않습니다. 래스터로 변환 하시겠습니까?",
     "Rotate:": "회전 :",
     "Ruler": "눈금자",

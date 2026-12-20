@@ -756,6 +756,7 @@
     "Rotate Layer": "Ruota livello",
     "Rotate Left": "",
     "Rotate Right": "",
+    "Rotate is not supported on this type of layer.": "",
     "Rotate is not supported on this type of object. Convert to raster?": "Ruota non è supportato su questo tipo di oggetto. Converti in raster?",
     "Rotate:": "Ruotare:",
     "Ruler": "Governate",
