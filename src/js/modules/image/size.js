@@ -7,7 +7,7 @@ import Tools_settings_class from './../tools/settings.js';
 import Helper_class from './../../libs/helpers.js';
 
 //largest document side: browsers fail on bigger canvases
-const MAX_CANVAS_SIZE = 16384;
+export const MAX_CANVAS_SIZE = 16384;
 
 /**
  * checks size of document (pixels) entered by user, shows error if it is not valid

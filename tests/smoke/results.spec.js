@@ -172,6 +172,101 @@ test('resize: active vector layer', async ({ page }) => {
 	expect(size).toEqual([10, 10, 40, 20]);
 });
 
+test('resize: brush, pencil, polygon, bezier and text layers are scaled with document', async ({ page }) => {
+	const report = await setup(page, []);
+	await page.evaluate(async () => {
+		const shape_params = { size: 2, border_size: 0, border: false, fill: true, border_color: '#000000', fill_color: '#00ff00', radius: 0 };
+		const insert = (layer) => window.Layers.insert({ is_vector: true, render_function: [layer.type, 'render'], ...layer });
+		await insert({ name: 'Brush', type: 'brush', x: 20, y: 20, width: 100, height: 50,
+			data: [[[0, 0, 6], [100, 0, 6], [100, 50, 6]]], params: { size: 6, pressure: false } });
+		await insert({ name: 'Pencil', type: 'pencil', x: 40, y: 40, width: 20, height: 20,
+			data: [[0, 0, 4], [20, 20, 4], null, [20, 0, 4]], params: { size: 4 } });
+		await insert({ name: 'Polygon', type: 'polygon', x: 0, y: 0, width: null, height: null, rotate: null,
+			data: [{ x: 10, y: 10 }, { x: 110, y: 10 }, { x: 60, y: 90 }], params: shape_params });
+		await insert({ name: 'Bezier', type: 'bezier_curve', x: 100, y: 100, width: null, height: null, rotate: null,
+			data: { start: { x: 0, y: 0 }, cp1: { x: 50, y: 0 }, cp2: { x: 50, y: 100 }, end: { x: 100, y: 100 } }, params: shape_params });
+		await insert({ name: 'Text', type: 'text', x: 100, y: 100, width: 200, height: 80, rotate: 0,
+			params: { boundary: 'box', kerning: 'metrics', text_direction: 'ltr', wrap_direction: 'ttb', halign: 'left', valign: 'top', wrap: 'word' },
+			data: [[{ text: 'Hello', meta: { family: 'Arial', size: 30, stroke_size: 2, leading: 10, kerning: -2 } }]] });
+	});
+	await h.wait_idle(page);
+	const resize = async (params) => {
+		await page.evaluate((params) => window.Layers.Base_gui.modules['image/resize'].do_resize({
+			width: '', height: '', width_percent: '', height_percent: '', mode: 'Basic', layers: 'All', ...params }), params);
+		await h.wait_idle(page);
+	};
+	const get = (name) => page.evaluate((name) => {
+		const { x, y, width, height, data } = window.AppConfig.layers.find((layer) => layer.name == name);
+		return JSON.parse(JSON.stringify({ x, y, width, height, data }));
+	}, name);
+
+	await resize({ width_percent: 50 });
+	expect(await page.evaluate(() => [window.AppConfig.WIDTH, window.AppConfig.HEIGHT])).toEqual([200, 150]);
+	expect(await get('Brush')).toEqual({ x: 10, y: 10, width: 50, height: 25, data: [[[0, 0, 3], [50, 0, 3], [50, 25, 3]]] });
+	expect(await get('Pencil')).toEqual({ x: 20, y: 20, width: 10, height: 10, data: [[0, 0, 2], [10, 10, 2], null, [10, 0, 2]] });
+	expect((await get('Polygon')).data).toEqual([{ x: 5, y: 5 }, { x: 55, y: 5 }, { x: 30, y: 45 }]);
+	expect(await get('Bezier')).toMatchObject({ x: 100, y: 100,
+		data: { start: { x: -50, y: -50 }, cp1: { x: -25, y: -50 }, cp2: { x: -25, y: 0 }, end: { x: 0, y: 0 } } });
+	const text = await get('Text');
+	expect([text.x, text.y, text.width, text.height]).toEqual([50, 50, 100, 40]);
+	expect(text.data[0][0].meta).toEqual({ family: 'Arial', size: 15, stroke_size: 1, leading: 5, kerning: -1 });
+
+	//text does not grow on repeated resize
+	await resize({ width_percent: 200 });
+	await resize({ width_percent: 50 });
+	await resize({ width_percent: 200 });
+	expect((await get('Text')).data[0][0].meta).toEqual({ family: 'Arial', size: 30, stroke_size: 2, leading: 10, kerning: -2 });
+	expect(await get('Brush')).toMatchObject({ x: 20, y: 20, width: 100, height: 50 });
+	expect(report.errors).toEqual([]);
+});
+
+test('resize: size limit, group and several selected layers', async ({ page }) => {
+	const report = await setup(page, [
+		{ width: 100, height: 60, x: 40, y: 20, draw: 'ctx.fillRect(0, 0, 100, 60);' },
+		{ width: 50, height: 50, x: 200, y: 100, draw: 'ctx.fillRect(0, 0, 50, 50);' },
+	]);
+	const rects = () => page.evaluate(() => window.AppConfig.layers.filter((layer) => layer.type == 'image')
+		.map((layer) => [layer.x, layer.y, layer.width, layer.height]));
+	const resize = (params) => page.evaluate((params) => window.Layers.Base_gui.modules['image/resize'].do_resize({
+		width: '', height: '', width_percent: '', height_percent: '', mode: 'Basic', ...params }), params);
+
+	//too big: nothing changes, one message
+	const before = await get_history_length(page);
+	expect(await resize({ width_percent: 5000, layers: 'All' })).toBe(false);
+	expect(await get_history_length(page)).toBe(before);
+	expect(await page.evaluate(() => [window.AppConfig.WIDTH, window.AppConfig.HEIGHT])).toEqual([400, 300]);
+
+	//several selected layers: their box is resized, its top left corner stays
+	await page.evaluate(() => {
+		const images = window.AppConfig.layers.filter((layer) => layer.type == 'image');
+		window.AppConfig.layer = images[1];
+		window.Layers.set_extra_selection([images[2].id]);
+	});
+	await resize({ width_percent: 50, layers: 'Active' });
+	await h.wait_idle(page);
+	expect(await rects()).toEqual([[0, 0, 400, 300], [40, 20, 50, 30], [120, 60, 25, 25]]);
+	await page.evaluate(() => window.State.undo_action());
+	await h.wait_idle(page);
+
+	//group: its layers are resized
+	await page.evaluate(async () => {
+		const config = window.AppConfig;
+		const images = config.layers.filter((layer) => layer.type == 'image');
+		await window.Layers.insert({ name: 'Group', type: 'group' });
+		const group = config.layer;
+		group.parent_id = 0;
+		group.order = images[2].order + 1;
+		images[1].parent_id = group.id;
+		images[2].parent_id = group.id;
+		window.Layers.set_extra_selection([]);
+		window.Layers.invalidate_render_cache();
+	});
+	await resize({ width: 105, layers: 'Active' });
+	await h.wait_idle(page);
+	expect(await rects()).toEqual([[0, 0, 400, 300], [40, 20, 50, 30], [120, 60, 25, 25]]);
+	expect(report.errors).toEqual([]);
+});
+
 test('valencia: color is applied', async ({ page }) => {
 	await setup(page, [{ width: 100, height: 100, draw: 'ctx.fillRect(0, 0, 100, 100);' }]);
 	await page.evaluate(() => window.Layers.Base_gui.modules['effects/instagram/valencia'].valencia());
