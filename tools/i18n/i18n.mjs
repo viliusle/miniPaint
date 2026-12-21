@@ -5,8 +5,6 @@
  *   node tools/i18n/i18n.mjs extract [--prune]   find UI strings in the source, write empty.json,
  *                                                add missing strings to every language as ""
  *   node tools/i18n/i18n.mjs status              strings missing in each language
- *   node tools/i18n/i18n.mjs translate [--lang de,fr] [--model ...] [--batch 80] [--concurrency 3] [--dry-run] [--no-fallback]
- *                                                translate missing ("") strings with the Claude API
  *
  * Strings are string literals of JavaScript (comments skipped), and in HTML (index.html and HTML in strings) text
  * between tags and title / alt / placeholder attributes, then filtered with the rules of tools/translator/ (PHP).
@@ -38,8 +36,6 @@ const SOURCES = [
 	'src/js/libs/popup.js',
 	'src/js/libs/ai/ai.js',
 ];
-
-const DEFAULT_MODEL = 'claude-opus-5-5';
 
 // ---------------------------------------------------------------- files
 
@@ -440,285 +436,6 @@ function command_status() {
 	console.log(rows.join('\n'));
 }
 
-// ---------------------------------------------------------------- AI translation
-
-const OUTPUT_SCHEMA = {
-	type: 'object',
-	properties: {
-		translations: {
-			type: 'array',
-			items: {
-				type: 'object',
-				properties: {
-					source: { type: 'string' },
-					translation: { type: 'string' },
-				},
-				required: ['source', 'translation'],
-				additionalProperties: false,
-			},
-		},
-	},
-	required: ['translations'],
-	additionalProperties: false,
-};
-
-function language_name(code) {
-	try {
-		return new Intl.DisplayNames(['en'], { type: 'language' }).of(code);
-	}
-	catch (e) {
-		return code;
-	}
-}
-
-function system_prompt(lang, examples) {
-	var name = language_name(lang);
-	var lines = [
-		`You translate the user interface of miniPaint, an online image editor (layers, filters, selections, brushes, `
-			+ `like Photoshop or GIMP), from English to ${name} (language code "${lang}").`,
-		'',
-		'The strings are menu items, tool names, buttons, labels of dialog fields, tooltips and short messages. '
-			+ 'Some are fragments of a longer sentence: translate them as fragments.',
-		'',
-		'Rules:',
-		`- Use the terms that localized image editors normally use in ${name}, and keep them consistent with the existing translations below.`,
-		'- Keep translations about as short as the English text: they are shown in narrow buttons and panels.',
-		'- Keep a trailing colon (use the form usual for the language, as in the existing translations) and a trailing "...".',
-		'- Keep HTML tags, HTML entities, numbers, units (px, %, °), placeholders and keyboard key names (Ctrl, Shift, Alt, Enter) unchanged.',
-		'- Do not translate product names, file formats and proper names (miniPaint, PSD, PNG, JPG, WebP, Instagram filter names, font names).',
-		'- Return one item for every given string, with "source" exactly equal to the given English string.',
-	];
-	if (examples.length > 0) {
-		lines.push('', 'Existing translations of this application:');
-		for (var [source, translation] of examples) {
-			lines.push(`${JSON.stringify(source)} => ${JSON.stringify(translation)}`);
-		}
-	}
-	return lines.join('\n');
-}
-
-function pick_examples(data, limit) {
-	var done = Object.entries(data).filter(([key, value]) => value && key.length <= 40);
-	if (done.length <= limit) {
-		return done;
-	}
-	var step = done.length / limit;
-	var result = [];
-	for (var i = 0; i < limit; i++) {
-		result.push(done[Math.floor(i * step)]);
-	}
-	return result;
-}
-
-function get_tags(text) {
-	return (text.match(/<[^>]+>|&[a-z#0-9]+;/gi) || []).sort();
-}
-
-/**
- * @returns {string|null} reason why a translation is not accepted
- */
-function check_translation(source, translation) {
-	if (typeof translation != 'string' || translation.trim() == '') {
-		return 'empty';
-	}
-	if (JSON.stringify(get_tags(source)) != JSON.stringify(get_tags(translation))) {
-		return 'HTML tags or entities changed';
-	}
-	if (/\r|\n/.test(translation)) {
-		return 'contains a line break';
-	}
-	return null;
-}
-
-async function translate_batch(client, options, system, batch) {
-	var params = {
-		model: options.model,
-		max_tokens: 16000,
-		system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
-		output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
-		messages: [{
-			role: 'user',
-			content: 'Translate these strings:\n' + JSON.stringify(batch, null, 1),
-		}],
-	};
-	var response;
-	if (options.fallback) {
-		//on a refusal by a safety classifier, the API runs the same request on a fallback model
-		response = await client.beta.messages.create({
-			...params,
-			betas: ['server-side-fallback-2026-07-01'],
-			fallbacks: 'default',
-		});
-	}
-	else {
-		response = await client.messages.create(params);
-	}
-
-	if (response.stop_reason == 'refusal') {
-		throw new Error('request was refused' + (response.stop_details?.category ? ` (${response.stop_details.category})` : ''));
-	}
-	if (response.stop_reason == 'max_tokens') {
-		throw new Error('response was cut off (max_tokens)');
-	}
-	var text = response.content.filter((block) => block.type == 'text').map((block) => block.text).join('');
-	var parsed = JSON.parse(text);
-	return {
-		translations: parsed.translations,
-		usage: response.usage,
-	};
-}
-
-async function translate_language(client, options, lang, log) {
-	var file = lang_file(lang);
-	var strings = Object.keys(read_json(EMPTY_FILE));
-	var data = read_json(file);
-	var missing = strings.filter((s) => !data[s]);
-	if (missing.length == 0) {
-		log(`${lang}: nothing to translate`);
-		return { done: 0, failed: [] };
-	}
-
-	var system = system_prompt(lang, pick_examples(data, options.examples));
-	var failed = new Map(); //source => reason
-	var done = 0;
-
-	var save = () => {
-		//read again: keep the order and anything changed meanwhile, fill only empty values
-		var current = read_json(file);
-		for (var key in data) {
-			if (!current[key] && data[key]) {
-				current[key] = data[key];
-			}
-		}
-		write_json(file, current);
-	};
-
-	var run = async (batch) => {
-		var result;
-		try {
-			result = await translate_batch(client, options, system, batch);
-		}
-		catch (error) {
-			if (is_fatal(error)) {
-				throw error;
-			}
-			if (batch.length > 1) {
-				//split and try again, so one bad string does not block the others
-				log(`${lang}: batch of ${batch.length} failed (${error.message}), splitting`);
-				var half = Math.ceil(batch.length / 2);
-				await run(batch.slice(0, half));
-				await run(batch.slice(half));
-				return;
-			}
-			failed.set(batch[0], error.message);
-			return;
-		}
-
-		var by_source = new Map();
-		for (var item of result.translations || []) {
-			by_source.set(item.source, item.translation);
-		}
-		for (var source of batch) {
-			if (by_source.has(source) == false) {
-				failed.set(source, 'missing in response');
-				continue;
-			}
-			var translation = by_source.get(source).trim();
-			var problem = check_translation(source, translation);
-			if (problem) {
-				failed.set(source, problem + ': ' + JSON.stringify(translation));
-				continue;
-			}
-			data[source] = translation;
-			failed.delete(source);
-			done++;
-		}
-		save();
-		log(`${lang}: ${done} / ${missing.length}`);
-	};
-
-	for (var i = 0; i < missing.length; i += options.batch) {
-		await run(missing.slice(i, i + options.batch));
-	}
-	//one more try for strings that failed
-	var again = [...failed.keys()];
-	for (var i = 0; i < again.length; i += options.batch) {
-		await run(again.slice(i, i + options.batch));
-	}
-
-	return { done, failed: [...failed.entries()] };
-}
-
-var Anthropic = null;
-
-function is_fatal(error) {
-	return Anthropic && (error instanceof Anthropic.AuthenticationError
-		|| error instanceof Anthropic.PermissionDeniedError
-		|| error instanceof Anthropic.NotFoundError
-		|| (error instanceof Anthropic.BadRequestError && /model|fallback|beta|output_config/i.test(error.message)));
-}
-
-async function command_translate(options) {
-	var languages = get_languages();
-	if (options.lang) {
-		var wanted = options.lang.split(',').map((s) => s.trim()).filter(Boolean);
-		var unknown = wanted.filter((lang) => languages.includes(lang) == false);
-		if (unknown.length > 0) {
-			throw new Error('unknown language: ' + unknown.join(', ') + ' (create src/js/languages/<code>.json first)');
-		}
-		languages = wanted;
-	}
-
-	var strings = Object.keys(read_json(EMPTY_FILE));
-	var total = 0;
-	for (var lang of languages) {
-		var data = read_json(lang_file(lang));
-		var count = strings.filter((s) => !data[s]).length;
-		total += count;
-		console.log(`  ${lang.padEnd(4)} ${language_name(lang).padEnd(12)} missing ${count}`);
-	}
-	console.log(`${total} strings to translate, model ${options.model}.`);
-	if (options['dry-run'] || total == 0) {
-		return;
-	}
-
-	Anthropic = (await import('@anthropic-ai/sdk')).default;
-	var client = new Anthropic({ maxRetries: 5 });
-	var log = (text) => console.log(text);
-
-	var results = {};
-	var queue = [...languages];
-	var worker = async () => {
-		while (queue.length > 0) {
-			var lang = queue.shift();
-			results[lang] = await translate_language(client, options, lang, log);
-		}
-	};
-	try {
-		await Promise.all(Array.from({ length: Math.max(1, options.concurrency) }, worker));
-	}
-	catch (error) {
-		if (Anthropic && error instanceof Anthropic.AuthenticationError) {
-			console.error('\nNo valid credentials: run "ant auth login", or set ANTHROPIC_API_KEY.');
-		}
-		throw error;
-	}
-
-	console.log('');
-	for (var lang of languages) {
-		var result = results[lang];
-		if (!result) {
-			continue;
-		}
-		console.log(`${lang}: translated ${result.done}` + (result.failed.length ? `, failed ${result.failed.length}:` : ''));
-		for (var [source, reason] of result.failed) {
-			console.log(`    ${JSON.stringify(source)}: ${reason}`);
-		}
-	}
-	console.log('');
-	command_status();
-}
-
 // ---------------------------------------------------------------- main
 
 async function main() {
@@ -726,22 +443,9 @@ async function main() {
 		allowPositionals: true,
 		options: {
 			prune: { type: 'boolean', default: false },
-			lang: { type: 'string' },
-			model: { type: 'string', default: DEFAULT_MODEL },
-			batch: { type: 'string', default: '80' },
-			examples: { type: 'string', default: '60' },
-			concurrency: { type: 'string', default: '3' },
-			'dry-run': { type: 'boolean', default: false },
-			'no-fallback': { type: 'boolean', default: false },
 		},
 	});
-	var options = {
-		...values,
-		batch: Math.max(1, parseInt(values.batch)),
-		examples: Math.max(0, parseInt(values.examples)),
-		concurrency: parseInt(values.concurrency),
-		fallback: !values['no-fallback'],
-	};
+	var options = values;
 
 	var command = positionals[0];
 	if (command == 'extract') {
@@ -750,11 +454,8 @@ async function main() {
 	else if (command == 'status') {
 		command_status();
 	}
-	else if (command == 'translate') {
-		await command_translate(options);
-	}
 	else {
-		console.log('Usage: node tools/i18n/i18n.mjs <extract [--prune] | status | translate [--lang de,fr] [--dry-run]>');
+		console.log('Usage: node tools/i18n/i18n.mjs <extract [--prune] | status>');
 		process.exitCode = 1;
 	}
 }
