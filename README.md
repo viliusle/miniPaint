@@ -57,7 +57,3 @@ MIT License
 
 ## Support
 Please use the GitHub issues for support, feature requests and bug reports, or contact us by sending an email to www.viliusl@gmail.com.
-
-### Import a finished image
-
-In File → Open → Open URL, paste a completed PixelDojo or PixelRouter image job JSON instead of a URL. This fetches the first image directly from the provider without cookies or a proxy. No API key is needed. If the link has expired or cross-origin access is disabled, download the image and open the local file.
