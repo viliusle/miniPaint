@@ -563,7 +563,7 @@ class GUI_layers_class {
 			mask_edit: mask_edit,
 			has_effects: has_effects,
 		}).filter((item) => item[1]).map((item) => item[0]).join(' ');
-		var id = 'data-id="' + layer.id + '"';
+		var id = 'data-id="' + this.Helper.escapeHtml(String(layer.id)) + '"';
 		var level = ' style="--level:' + Math.min(parents.length, MAX_LEVEL) + '"';
 		var name = this.Helper.escapeHtml(layer.name);
 
@@ -600,11 +600,11 @@ class GUI_layers_class {
 			html += '<div class="filters"' + level + '>';
 			for (var type of styles) {
 				html += this.get_effect_html('style', STYLE_TITLES[type],
-					'data-pid="' + layer.id + '" data-style="' + type + '"');
+					'data-pid="' + this.Helper.escapeHtml(String(layer.id)) + '" data-style="' + type + '"');
 			}
 			for (var filter of layer.filters) {
 				html += this.get_effect_html('filter', this.Helper.ucfirst(filter.name).replace(/-/g, ' '),
-					'data-pid="' + layer.id + '" data-id="' + filter.id + '" data-filter="' + this.Helper.escapeHtml(filter.name) + '"');
+					'data-pid="' + this.Helper.escapeHtml(String(layer.id)) + '" data-id="' + this.Helper.escapeHtml(String(filter.id)) + '" data-filter="' + this.Helper.escapeHtml(filter.name) + '"');
 			}
 			html += '</div>';
 		}
@@ -641,7 +641,7 @@ class GUI_layers_class {
 			return '<span class="layer_thumbnail icon" style="--icon:url(images/icons/' + TYPE_ICONS[layer.type] + '.svg)"></span>';
 		}
 		return '<canvas class="layer_thumbnail' + (layer.type == 'image' ? ' pixels' : layer.type == null ? '' : ' shape') + '" '
-			+ 'data-id="' + layer.id + '" width="' + THUMBNAIL_SIZE + '" height="' + THUMBNAIL_SIZE + '"></canvas>';
+			+ 'data-id="' + this.Helper.escapeHtml(String(layer.id)) + '" width="' + THUMBNAIL_SIZE + '" height="' + THUMBNAIL_SIZE + '"></canvas>';
 	}
 
 	/**

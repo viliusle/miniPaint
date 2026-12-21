@@ -22,6 +22,44 @@ const JSON_EXTENSION = /\.json$/i;
 //some browsers give empty type for files from directories
 const IMAGE_EXTENSION = /\.(png|jpe?g|jfif|webp|gif|avif|bmp|svg|ico|tiff?)$/i;
 
+/**
+ * @param {*} value id from file
+ * @returns {number}
+ */
+function to_id(value) {
+	var id = typeof value == 'number' || typeof value == 'string' ? Number(value) : NaN;
+	if (!Number.isFinite(id)) {
+		throw new Error('Wrong id in file: ' + String(value).slice(0, 50));
+	}
+	return id;
+}
+
+/**
+ * makes ids of layers and filters numbers. Files can come from other websites (?image=), and ids are used in HTML.
+ *
+ * @param {object} json content of file, changed in place
+ */
+function validate_ids(json) {
+	if (!Array.isArray(json.layers)) {
+		throw new Error('Wrong file: layers are missing.');
+	}
+	for (var layer of json.layers) {
+		layer.id = to_id(layer.id);
+		if (layer.parent_id != null) {
+			layer.parent_id = Number.isFinite(Number(layer.parent_id)) ? Number(layer.parent_id) : 0;
+		}
+		if (Array.isArray(layer.filters)) {
+			layer.filters = layer.filters.map((filter) => Object.assign({}, filter, { id: to_id(filter.id) }));
+		}
+		else if (layer.filters != null) {
+			layer.filters = [];
+		}
+	}
+	if (json.info.layer_active != undefined && !Number.isFinite(Number(json.info.layer_active))) {
+		delete json.info.layer_active;
+	}
+}
+
 /** 
  * manages files / open
  * 
@@ -707,7 +745,7 @@ class File_open_class {
 			window.fetch(resource_url).then(function(response) {
 				return response.json();
 			}).then(function(json) {
-				_this.load_json(json, app.DocumentFile.create_file(_this.get_url_file_name(resource_url)));
+				return _this.load_json(json, app.DocumentFile.create_file(_this.get_url_file_name(resource_url)));
 			}).catch(function(ex) {
 				alertify.error('Sorry, image could not be loaded.');
 			});
@@ -924,6 +962,7 @@ class File_open_class {
 	 * @param {object|null} document_file where to save it later, see app.DocumentFile
 	 */
 	async load_document(json, action_id, action_name, document_file = null) {
+		validate_ids(json);
 		const actions = [];
 
 		//reset zoom
