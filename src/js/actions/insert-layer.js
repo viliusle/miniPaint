@@ -2,7 +2,7 @@ import app from './../app.js';
 import config from './../config.js';
 import { Base_action } from './base.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
-import { copy_to_layer_canvas, is_canvas_source, decode_image } from './../libs/layer-image.js';
+import { copy_to_layer_canvas, is_canvas_source, is_image_element, decode_image } from './../libs/layer-image.js';
 import { mask_from_alpha } from './../libs/layer-mask.js';
 import { normalize_composition } from './../modules/layer/composition.js';
 
@@ -205,7 +205,11 @@ export class Insert_layer_action extends Base_action {
 				await image_load_promise;
 				image_load_promise = null;
 			}
-			await decode_image(layer.link);
+			if (is_image_element(layer.link)) {
+				// Only <img> needs it: canvas layer is added without waiting, so callers that do not await
+				// (e.g. raster() in clone tool) get the new layer at once
+				await decode_image(layer.link);
+			}
 
 			if (config.layers.length == 1 && config.layer.type != 'group' && (config.layer.width == 0 || config.layer.width === null)
 					&& (config.layer.height == 0 || config.layer.height === null) && config.layer.data == null) {
