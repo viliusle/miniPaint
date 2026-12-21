@@ -1,5 +1,5 @@
 /*
- * Layer styles, drawn from the shape (alpha) of layer, see Base_layers_class.render_styled().
+ * Layer styles, drawn from the shape (alpha) of layer, see render_styled() in core/layers/layer-style-renderer.js.
  * layer.styles is null or object {drop_shadow: {...}, stroke: {...}, ...}, any of them can be missing, see STYLES.
  * It is immutable: assign new object to change it. Sizes are in document pixels, angles in degrees (counterclockwise,
  * direction to light), percents 0-100.

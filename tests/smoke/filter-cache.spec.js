@@ -1,5 +1,5 @@
 /*
- * Results of layer filters (ctx.filter) are kept between frames (Layers.render_filtered): filters must run only when layer
+ * Results of layer filters (ctx.filter) are kept between frames (render_filtered()): filters must run only when layer
  * changes, and cached result must match direct render.
  */
 const { test, expect } = require('@playwright/test');
@@ -37,18 +37,18 @@ async function add_filter_helpers(page) {
 		layers.render_preview = () => {};
 		window.__frame = async function (dragging = false) {
 			config.mouse.is_drag = dragging;
-			var before = layers.filter_cache.render_count;
+			var before = layers.filter_renderer.filter_cache.render_count;
 			config.need_render = true;
 			await frame();
-			return layers.filter_cache.render_count - before;
+			return layers.filter_renderer.filter_cache.render_count - before;
 		};
 		window.__compare = async function () {
 			await window.__frame();
 			var cached = read();
-			layers.render_cache_enabled = false;
+			layers.renderer.render_cache_enabled = false;
 			await window.__frame();
 			var direct = read();
-			layers.render_cache_enabled = true;
+			layers.renderer.render_cache_enabled = true;
 			var max = 0;
 			for (var i = 0; i < direct.length; i++) {
 				max = Math.max(max, Math.abs(direct[i] - cached[i]));
@@ -99,7 +99,7 @@ test('layer filters run only when layer changes, result matches direct render', 
 			config.layer.composition = 'source-atop';
 		});
 		await check('clip masking with style', () => { layer.styles = { stroke: { size: 6, color: '#00ff00' } }; });
-		return { runs, differences, count: layers.filter_cache.entries.size };
+		return { runs, differences, count: layers.filter_renderer.filter_cache.entries.size };
 	});
 
 	for (const [name, runs] of Object.entries(result.runs)) {
@@ -154,11 +154,11 @@ test('layer filters while dragging at fractional zoom, and while painting', asyn
 		result.after_preview_difference = await window.__compare();
 
 		//memory is limited, deleted layers are forgotten
-		result.pixels = layers.filter_cache.pixels;
+		result.pixels = layers.filter_renderer.filter_cache.pixels;
 		await layers.delete(layer.id);
 		await window.__frame();
-		result.entries_after_delete = layers.filter_cache.entries.size;
-		result.pixels_after_delete = layers.filter_cache.pixels;
+		result.entries_after_delete = layers.filter_renderer.filter_cache.entries.size;
+		result.pixels_after_delete = layers.filter_renderer.filter_cache.pixels;
 		return result;
 	});
 

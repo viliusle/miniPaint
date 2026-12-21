@@ -16,19 +16,19 @@ async function compare_cached(page) {
 		var read = () => layers.ctx.getImageData(0, 0, layers.ctx.canvas.width, layers.ctx.canvas.height).data;
 
 		config.mouse.is_drag = true;
-		layers.render_cache_enabled = false;
+		layers.renderer.render_cache_enabled = false;
 		config.need_render = true;
 		await frame();
 		var direct = read();
 
-		layers.render_cache_enabled = true;
+		layers.renderer.render_cache_enabled = true;
 		config.need_render = true;
 		await frame();
 		//second frame uses already filled cache
 		config.need_render = true;
 		await frame();
 		var cached = read();
-		var used_cache = layers.render_cache != null;
+		var used_cache = layers.renderer.render_cache != null;
 		config.mouse.is_drag = false;
 
 		var max = 0;

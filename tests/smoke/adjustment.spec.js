@@ -547,7 +547,7 @@ test('render cache matches direct render', async ({ page }) => {
 		var config = window.AppConfig;
 		var frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		var render = async (cache) => {
-			layers.render_cache_enabled = cache;
+			layers.renderer.render_cache_enabled = cache;
 			for (var i = 0; i < 2; i++) {
 				config.need_render = true;
 				await frame();
@@ -560,7 +560,7 @@ test('render cache matches direct render', async ({ page }) => {
 		for (var i = 0; i < direct.length; i++) {
 			max = Math.max(max, Math.abs(direct[i] - cached[i]));
 		}
-		return { max: max, used: layers.render_cache != null };
+		return { max: max, used: layers.renderer.render_cache != null };
 	});
 
 	await insert(page, get_data('color_balance'));

@@ -581,7 +581,7 @@ class Base_tools_class {
 
 	/**
 	 * Draft layer of painting tool paints on mask of target layer: it is not rendered itself, target layer is
-	 * rendered with mask changed by draft (Base_layers.render_mask_preview()). Gray value of draft colors is mask
+	 * rendered with mask changed by draft (Layer_masks_class.render_mask_preview()). Gray value of draft colors is mask
 	 * value: black hides, white shows.
 	 *
 	 * @param {object} layer draft layer

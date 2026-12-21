@@ -1,6 +1,6 @@
 /*
- * Cache of rendered layers with CSS filters (blur, shadow...), used by Base_layers_class.render_filtered(). Running
- * ctx.filter on every frame is slow, drawing its result is not.
+ * Cache of rendered layers with CSS filters (blur, shadow...), used by render_filtered() in
+ * core/layers/layer-filter-renderer.js. Running ctx.filter on every frame is slow, drawing its result is not.
  *
  * Entry: {key, canvas, left, top, anchor_x, anchor_y}. Canvas is part of the screen that starts at left, top. Anchor is
  * position of layer on screen when it was rendered, so result can be drawn in other place when layer or view is moved.

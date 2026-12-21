@@ -469,9 +469,9 @@ test('duplicate keeps mask, merge down applies it, render cache matches', async 
 		};
 		layers.invalidate_render_cache();
 		var cached = read();
-		layers.render_cache_enabled = false;
+		layers.renderer.render_cache_enabled = false;
 		var direct = read();
-		layers.render_cache_enabled = true;
+		layers.renderer.render_cache_enabled = true;
 		var max = 0;
 		for (var i = 0; i < cached.length; i++) max = Math.max(max, Math.abs(cached[i] - direct[i]));
 		return max;

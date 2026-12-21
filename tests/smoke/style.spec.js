@@ -442,7 +442,7 @@ test('render cache matches direct render', async ({ page }) => {
 		}
 		var frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		var render = async (enabled) => {
-			layers.render_cache_enabled = enabled;
+			layers.renderer.render_cache_enabled = enabled;
 			config.need_render = true;
 			await frame();
 			return layers.ctx.getImageData(0, 0, layers.ctx.canvas.width, layers.ctx.canvas.height);
@@ -451,13 +451,13 @@ test('render cache matches direct render', async ({ page }) => {
 		for (var active of [9, 10, 11, 12]) {
 			config.layer = window.__find(active);
 			await render(true);
-			var before = layers.render_cache != null;
+			var before = layers.renderer.render_cache != null;
 			//layer that is not active
 			var other = window.__find(active == 10 ? 11 : 10);
 			other.styles = { stroke: { ...stroke, color: '#00' + active + '00', size: active } };
 			result.push([before, window.__difference(await render(true), await render(false)) <= 3]);
 		}
-		layers.render_cache_enabled = true;
+		layers.renderer.render_cache_enabled = true;
 		return result;
 	}, STROKE);
 	expect(result).toEqual([[true, true], [true, true], [true, true], [true, true]]);

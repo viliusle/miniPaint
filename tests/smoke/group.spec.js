@@ -257,7 +257,7 @@ test('render cache matches direct render', async ({ page }) => {
 		config.layer = find(active);
 		var frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		var render = async (enabled) => {
-			layers.render_cache_enabled = enabled;
+			layers.renderer.render_cache_enabled = enabled;
 			config.need_render = true;
 			await frame();
 			config.need_render = true;
@@ -273,10 +273,10 @@ test('render cache matches direct render', async ({ page }) => {
 				find(active == 11 ? 12 : 11).x += 15; //other layer of group
 			}
 			var cached = await render(true);
-			var used = layers.render_cache != null;
-			result.push({ used: used, inner: used && layers.render_cache.group != null, difference: window.__difference(cached, await render(false)) });
+			var used = layers.renderer.render_cache != null;
+			result.push({ used: used, inner: used && layers.renderer.render_cache.group != null, difference: window.__difference(cached, await render(false)) });
 		}
-		layers.render_cache_enabled = true;
+		layers.renderer.render_cache_enabled = true;
 		find(active).opacity = 100;
 		return result;
 	}, { active, group });

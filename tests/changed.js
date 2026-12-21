@@ -37,6 +37,10 @@ const FULL = [
 const LIB_SPECS = {
 	'libs/selection-mask': ['selection', 'selection-apply'],
 	'core/base-selection-mask': ['selection', 'selection-apply'],
+	'core/layers/layer-masks': ['mask', 'layer-masks-select'],
+	'core/layers/layer-renderer': ['render', 'group', 'adjustment', 'mask'],
+	'core/layers/layer-filter-renderer': ['filter-cache', 'filters', 'render'],
+	'core/layers/layer-style-renderer': ['style'],
 	'libs/layer-mask': ['mask', 'layer-masks-select'],
 	'libs/layer-groups': ['group'],
 	'libs/layer-styles': ['style'],
@@ -54,6 +58,7 @@ const LIB_SPECS = {
 	'libs/liquify': ['retouch'],
 	'libs/file-access': ['file'],
 	'libs/data-transfer': ['file'],
+	'libs/compare-preview': ['file'],
 	'core/base-embed': ['embed'],
 	'core/base-document-file': ['file', 'embed'],
 	'core/shape-attributes': ['shapes'],
