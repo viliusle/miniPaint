@@ -399,6 +399,54 @@ test('upscale whole document 2x', async ({ page }) => {
 	expect(app.errors).toEqual([]);
 });
 
+test('upscale active layer enlarges canvas if it is the only layer, after crop', async ({ page }) => {
+	const app = await setup(page);
+	await page.evaluate(async () => {
+		const canvas = document.createElement('canvas');
+		canvas.width = 120;
+		canvas.height = 80;
+		const ctx = canvas.getContext('2d');
+		ctx.fillStyle = '#ff0000';
+		ctx.fillRect(0, 0, 120, 80);
+		//cropped area: left half green, right half blue
+		ctx.fillStyle = '#00ff00';
+		ctx.fillRect(40, 20, 30, 40);
+		ctx.fillStyle = '#0000ff';
+		ctx.fillRect(70, 20, 30, 40);
+		await window.FileOpen.open_files([{
+			file: new File([await new Promise((resolve) => canvas.toBlob(resolve))], 'a.png', { type: 'image/png' }),
+		}]);
+		const crop = window.Layers.Base_gui.GUI_tools.tools_modules.crop.object;
+		await window.Layers.Base_gui.GUI_tools.activate_tool('crop');
+		Object.assign(crop.selection, { x: 40, y: 20, width: 60, height: 40 });
+		await crop.on_params_update();
+	});
+	const before = await h.wait_idle(page);
+	expect(before.document.layers.length).toBe(1);
+	expect([before.document.width, before.document.height]).toEqual([60, 40]);
+
+	await page.evaluate(() => window.Layers.Base_gui.modules['image/upscale'].do_upscale(4, false));
+	const after = await h.wait_idle(page);
+	expect([after.document.width, after.document.height]).toEqual([240, 160]);
+	const { x, y, width, height } = after.document.layers[0];
+	expect([x, y, width, height]).toEqual([0, 0, 240, 160]);
+	const colors = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		canvas.width = 240;
+		canvas.height = 160;
+		const ctx = canvas.getContext('2d');
+		window.Layers.convert_layers_to_canvas(ctx);
+		return [[60, 80], [180, 80]].map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data));
+	});
+	expect(colors[0][1]).toBeGreaterThan(200);
+	expect(colors[0][2]).toBeLessThan(60);
+	expect(colors[1][2]).toBeGreaterThan(200);
+	expect(colors[1][1]).toBeLessThan(60);
+	await h.check_undo_redo(page, before, after);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+	expect(app.errors).toEqual([]);
+});
+
 test('upscale active layer 4x, size limit, change of document', async ({ page }) => {
 	const app = await setup(page);
 	const before = await add_upscale_document(page);

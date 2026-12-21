@@ -237,6 +237,13 @@ class Image_resize_class {
 			alertify.error('Missing at least 1 size parameter.');
 			return false;
 		}
+		var ignore_locks = resize_all;
+		if (!resize_all && this.is_canvas_enlarged(box, new_size)) {
+			resize_all = true;
+			params = Object.assign({}, params, { layers: 'All' });
+			box = this.get_target_box(params);
+			new_size = this.get_new_size(params, box.width, box.height);
+		}
 		if (resize_all && !check_canvas_size(new_size.width, new_size.height)) {
 			return false;
 		}
@@ -322,8 +329,25 @@ class Image_resize_class {
 		}
 		return app.State.do_action(
 			new app.Actions.Bundle_action('resize_layers', 'Resize Layers', actions),
-			{ ignore_locks: resize_all }
+			{ ignore_locks: ignore_locks }
 		);
+	}
+
+	/**
+	 * "Active" layer is the only one and fills the canvas (e.g. after crop): when it is enlarged, canvas is enlarged
+	 * too, otherwise only corner of result would be visible.
+	 *
+	 * @param {{x: number, y: number, width: number, height: number}} box current box of layer
+	 * @param {{width: int, height: int}} new_size
+	 * @returns {boolean}
+	 */
+	is_canvas_enlarged(box, new_size) {
+		//size of cropped layer can be rounded
+		var is_same = (a, b) => Math.abs(a - b) <= 1;
+		return config.layers.length == 1 && !config.layers[0].rotate
+			&& is_same(box.x, 0) && is_same(box.y, 0)
+			&& is_same(box.width, config.WIDTH) && is_same(box.height, config.HEIGHT)
+			&& (new_size.width > config.WIDTH || new_size.height > config.HEIGHT);
 	}
 
 	/**

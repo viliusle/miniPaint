@@ -159,6 +159,42 @@ test('resize: layers keep their proportions to document', async ({ page }) => {
 	expect(report.errors).toEqual([]);
 });
 
+test('resize: active layer enlarges canvas if it is the only layer and fills it, after crop', async ({ page }) => {
+	const report = await setup(page, []);
+	const get_sizes = () => page.evaluate(() => {
+		const { WIDTH, HEIGHT, layers } = window.AppConfig;
+		return [[WIDTH, HEIGHT], ...layers.map((layer) => [layer.x, layer.y, layer.width, layer.height])];
+	});
+	const resize = async (params) => {
+		await page.evaluate((params) => window.Layers.Base_gui.modules['image/resize'].do_resize({
+			width: '', height: '', width_percent: '', height_percent: '', mode: 'Basic', layers: 'Active', ...params }), params);
+		await h.wait_idle(page);
+		return get_sizes();
+	};
+	await page.evaluate(async () => {
+		const gui_tools = window.Layers.Base_gui.GUI_tools;
+		await gui_tools.activate_tool('crop');
+		const crop = gui_tools.tools_modules.crop.object;
+		Object.assign(crop.selection, { x: 100, y: 50, width: 200, height: 100 });
+		await crop.on_params_update();
+	});
+	await h.wait_idle(page);
+	const cropped = [[200, 100], [0, 0, 200, 100]];
+	expect(await get_sizes()).toEqual(cropped);
+
+	for (const params of [{ width_percent: 400 }, { width: 800 }, { width_percent: 400, mode: 'Lanczos' }]) {
+		expect(await resize(params)).toEqual([[800, 400], [0, 0, 800, 400]]);
+		await page.evaluate(() => window.State.undo_action());
+		await h.wait_idle(page);
+		expect(await get_sizes()).toEqual(cropped);
+	}
+
+	//smaller layer: canvas stays, also when layer that does not fill it is enlarged
+	expect(await resize({ width_percent: 50 })).toEqual([[200, 100], [0, 0, 100, 50]]);
+	expect(await resize({ width_percent: 400 })).toEqual([[200, 100], [0, 0, 400, 200]]);
+	expect(report.errors).toEqual([]);
+});
+
 test('resize: active vector layer', async ({ page }) => {
 	await setup(page, []);
 	const size = await page.evaluate(async () => {

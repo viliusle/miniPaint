@@ -43,13 +43,18 @@ class Image_upscale_class {
 
 	/**
 	 * @param {int} scale 2 or 4
-	 * @param {boolean} all true: whole document, false: only active layer
+	 * @param {boolean} all true: whole document, false: only active layer (if document has no other layers, canvas is
+	 *     enlarged too, otherwise only corner of result would be visible)
 	 */
 	async do_upscale(scale, all) {
 		var layers = all ? config.layers.slice() : [config.layer];
 		if (!all && (config.layer == null || config.layer.type != 'image' || !get_source_size(config.layer.link))) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
+		}
+		var ignore_locks = all;
+		if (config.layers.length == 1) {
+			all = true;
 		}
 
 		var images = layers.filter((layer) => layer.type == 'image' && get_source_size(layer.link));
@@ -124,7 +129,7 @@ class Image_upscale_class {
 		}
 		return app.State.do_action(
 			new app.Actions.Bundle_action('upscale', 'AI Upscale', actions),
-			{ ignore_locks: all }
+			{ ignore_locks: ignore_locks }
 		);
 	}
 
