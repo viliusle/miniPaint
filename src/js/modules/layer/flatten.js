@@ -15,28 +15,24 @@ class Layer_flatten_class {
 		canvas.width = config.WIDTH;
 		canvas.height = config.HEIGHT;
 		var ctx = canvas.getContext("2d");
-		
-		var layers_sorted = this.Base_layers.get_sorted_layers();
 
 		//paint layers
-		for (var i = layers_sorted.length - 1; i >= 0; i--) {
-			var layer = layers_sorted[i];
-			
-			ctx.globalAlpha = layer.opacity / 100;
-			ctx.globalCompositeOperation = layer.composition;
-
-			this.Base_layers.render_object(ctx, layer);
-		}
+		this.Base_layers.convert_layers_to_canvas(ctx, null, false);
 
 		//create requested layer
 		var params = [];
 		params.type = 'image';
 		params.name = 'Merged';
-		params.data = canvas.toDataURL("image/png");
+		params.parent_id = 0;
+		params.data = canvas;
 
 		//remove rest of layers
 		let delete_actions = [];
 		for (var i = config.layers.length - 1; i >= 0; i--) {
+			if (this.Base_layers.get_parent(config.layers[i]) != null) {
+				//deleted with its group
+				continue;
+			}
 			delete_actions.push(new app.Actions.Delete_layer_action(config.layers[i].id));
 		}
 		// Run actions
@@ -44,7 +40,8 @@ class Layer_flatten_class {
 			new app.Actions.Bundle_action('flatten_image', 'Flatten Image', [
 				new app.Actions.Insert_layer_action(params),
 				...delete_actions
-			])
+			]),
+			{ ignore_locks: true }
 		);
 
 		canvas.width = 1;

@@ -3,6 +3,7 @@
  * author: Vilius L.
  */
 
+import app from './../app.js';
 import config from './../config.js';
 
 var instance = null;
@@ -10,10 +11,23 @@ var settings_all = [];
 
 const handle_size = 12;
 
+/** color of frames and outlines of objects (layers), see draw_selection() */
+export const OBJECT_COLOR = '#1e88e5';
+
+//full frame of layer that became active, while frame is faint: ms shown fully, ms of fading to faint frame
+const FLASH_HOLD = 400;
+const FLASH_FADE = 500;
+
 const DRAG_TYPE_TOP = 1;
 const DRAG_TYPE_BOTTOM = 2;
 const DRAG_TYPE_LEFT = 4;
 const DRAG_TYPE_RIGHT = 8;
+
+//of handles, each is turned by 45 degrees
+const CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
+
+//degrees, with Shift
+const ROTATE_STEP = 15;
 
 /**
  * Selection class - draws rectangular selection on canvas, can be resized.
@@ -28,6 +42,8 @@ class Base_selection_class {
 	 * - enable_rotation
 	 * - enable_move
 	 * - keep_ratio
+	 * - faint: thin half transparent frame without handles, e.g. while painting
+	 * - outline_layers: outlines of selected layers (also of layers in selected groups) that are not the box itself
 	 * 
 	 * @param {ctx} ctx
 	 * @param {object} settings
@@ -55,6 +71,8 @@ class Base_selection_class {
 		// True if dragging from inside canvas area
 		this.is_drag = false;
 		this.current_angle = null;
+		this.last_active_id = undefined; //id of active layer in last render, see update_flash()
+		this.flash = null; //{layer, start}
 
 		this.events();
 	}
@@ -157,7 +175,52 @@ class Base_selection_class {
 		//find data
 		settings.data = (settings.data_function).call();
 
+		if (settings.data != null && (settings.data.locked === true
+			|| config.layers.includes(settings.data) && app.Layers.is_locked(settings.data))) {
+			//locked layer: frame without handles
+			settings = Object.assign({}, settings, { enable_controls: false, enable_rotation: false, enable_move: false });
+		}
+		if (config.layers.includes(settings.data) && this.is_line(settings.data)) {
+			//its ends are dragged instead, see Line_class
+			settings = Object.assign({}, settings, { enable_borders: false, enable_controls: false, enable_rotation: false, enable_move: false });
+		}
+
 		return settings;
+	}
+
+	is_line(layer) {
+		return layer.render_function != null && ['line', 'arrow'].includes(layer.render_function[0]);
+	}
+
+	/**
+	 * state of layer when its handle is grabbed, see get_resize_action()
+	 */
+	get_geometry(layer) {
+		var { x, y, width, height, rotate } = layer;
+		return { x, y, width, height, rotate };
+	}
+
+	/**
+	 * Handle was released: layer gets its old geometry back, and returned action changes it.
+	 *
+	 * @param {object} layer
+	 * @param {object} start get_geometry() when handle was grabbed
+	 * @returns {Bundle_action|null} null if nothing was changed
+	 */
+	get_resize_action(layer, start) {
+		var changes = {};
+		for (var key in start) {
+			if (layer[key] !== start[key]) {
+				changes[key] = layer[key];
+				layer[key] = start[key];
+			}
+		}
+		if (Object.keys(changes).length == 0) {
+			return null;
+		}
+		return new app.Actions.Bundle_action('resize_layer', 'Resize Layer', [
+			new app.Actions.Update_layer_action(layer.id, changes)
+		]);
 	}
 
 	calcRotateDistanceFromX(layerW) {
@@ -169,17 +232,35 @@ class Base_selection_class {
 		);
 	}
 	/**
-	 * marks object as selected, and draws corners
+	 * marks object as selected, and draws corners. Solid lines: dashed lines are used by pixel selection and by box
+	 * that selects layers.
+	 *
+	 * @param {CanvasRenderingContext2D} [ctx] canvas that is not limited to document area
 	 */
-	draw_selection() {
-		const ctx = this.ctx_overlay || this.ctx;
+	draw_selection(ctx) {
+		ctx = ctx || this.ctx_overlay || this.ctx;
 
+		this.update_flash();
 		var settings = this.find_settings();
 		var data = settings.data;
 
 		if (settings.data === null || settings.data.status == 'draft'
 			|| (settings.data.hide_selection_if_active === true && settings.data.type == config.TOOL.name)) {
 			return;
+		}
+		var is_layer = config.layers.includes(data);
+		if (is_layer && !app.Layers.is_layer_visible(data)) {
+			return;
+		}
+
+		var flash_alpha = settings.faint === true ? this.get_flash_alpha(data) : null;
+		if (flash_alpha !== null) {
+			//full frame, also for layer of document size
+			settings = Object.assign({}, settings, { faint: false, frame_alpha: flash_alpha });
+		}
+
+		if (settings.outline_layers === true) {
+			this.draw_layer_outlines(ctx, data, settings.faint === true);
 		}
 
 		var x = settings.data.x;
@@ -225,14 +306,25 @@ class Base_selection_class {
 		const wholeLineWidth = 2 / config.ZOOM;
 		const halfLineWidth = wholeLineWidth / 2;
 
-		//borders
-		if (settings.enable_borders == true && (x != 0 || y != 0 || w != config.WIDTH || h != config.HEIGHT)) {
-			ctx.lineWidth = wholeLineWidth;
-			ctx.strokeStyle = 'rgb(255, 255, 255)';
-			ctx.strokeRect(x - halfLineWidth, y - halfLineWidth, w + wholeLineWidth, h + wholeLineWidth);
-			ctx.lineWidth = halfLineWidth;
-			ctx.strokeStyle = 'rgb(0, 0, 0)';
-			ctx.strokeRect(x - wholeLineWidth, y - wholeLineWidth, w + (wholeLineWidth * 2), h + (wholeLineWidth * 2));
+		//borders, just outside of box
+		var is_document = x == 0 && y == 0 && w == config.WIDTH && h == config.HEIGHT;
+		if (settings.enable_borders == true && !(settings.faint === true && is_document)) {
+			const pixel = 1 / config.ZOOM;
+			const rect = [x - pixel / 2, y - pixel / 2, w + pixel, h + pixel];
+			if (settings.faint === true) {
+				ctx.globalAlpha = 0.5;
+			}
+			else {
+				ctx.globalAlpha = settings.frame_alpha != null ? settings.frame_alpha : 1;
+				//halo, visible on any image
+				ctx.lineWidth = 3 * pixel;
+				ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+				ctx.strokeRect(...rect);
+			}
+			ctx.lineWidth = pixel;
+			ctx.strokeStyle = OBJECT_COLOR;
+			ctx.strokeRect(...rect);
+			ctx.globalAlpha = 1;
 		}
 
 		//show crop lines
@@ -278,19 +370,12 @@ class Base_selection_class {
 
 		//draw corners
 		var corner = (x, y, dx, dy, drag_type, cursor) => {
-			var angle = 0;
-			if (settings.data.rotate != null && settings.data.rotate != 0) {
-				angle = settings.data.rotate;
+			if (isRotated) {
+				const turn = Math.round(data.rotate / 45) % CURSORS.length;
+				cursor = CURSORS[(CURSORS.indexOf(cursor) + turn + CURSORS.length) % CURSORS.length];
 			}
-
-			if (settings.enable_controls == false || angle != 0) {
-				ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
-				ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
-			}
-			else {
-				ctx.strokeStyle = "#000000";
-				ctx.fillStyle = "#ffffff";
-			}
+			ctx.strokeStyle = "#000000";
+			ctx.fillStyle = "#ffffff";
 			ctx.lineWidth = wholeLineWidth;
 
 			//create path
@@ -370,6 +455,76 @@ class Base_selection_class {
 		ctx.restore();
 	}
 
+	/**
+	 * Another layer became active (e.g. selected in layers panel): it gets full frame for a moment, because faint frame
+	 * is easy to miss, and layer of document size has none.
+	 */
+	update_flash() {
+		var layer = config.layer;
+		var id = layer != null ? layer.id : null;
+		if (id === this.last_active_id) {
+			return;
+		}
+		var is_first = this.last_active_id === undefined || this.last_active_id === null;
+		this.last_active_id = id;
+		this.flash = is_first || layer == null ? null : { layer: layer, start: performance.now() };
+	}
+
+	/**
+	 * @param {object} layer
+	 * @returns {number|null} opacity of full frame of layer that became active, null if it is not highlighted
+	 */
+	get_flash_alpha(layer) {
+		var flash = this.flash;
+		if (flash == null || flash.layer !== layer || config.mouse.is_drag) {
+			this.flash = null;
+			return null;
+		}
+		var time = performance.now() - flash.start;
+		if (time >= FLASH_HOLD + FLASH_FADE) {
+			this.flash = null;
+			return null;
+		}
+		//next frame of fading
+		requestAnimationFrame(() => {
+			config.need_render = true;
+		});
+		return 1 - 0.5 * Math.max(0, (time - FLASH_HOLD) / FLASH_FADE);
+	}
+
+	/**
+	 * thin outlines of selected layers, except box itself: several selected layers, layers of group
+	 *
+	 * @param {CanvasRenderingContext2D} ctx
+	 * @param {object} box
+	 * @param {boolean} faint
+	 */
+	draw_layer_outlines(ctx, box, faint) {
+		var Layers = app.Layers;
+		var layers = Layers.get_selected_layers()
+			.flatMap((layer) => [layer, ...Layers.get_group_layers(layer)])
+			.filter((layer) => layer !== box && !Layers.is_group(layer) && Layers.is_layer_visible(layer));
+		var select = app.GUI.GUI_tools.tools_modules.select;
+		if (layers.length == 0 || select == null) {
+			return;
+		}
+		ctx.save();
+		ctx.globalAlpha = faint ? 0.5 : 0.8;
+		ctx.strokeStyle = OBJECT_COLOR;
+		ctx.lineWidth = 1 / config.ZOOM;
+		ctx.beginPath();
+		for (var layer of new Set(layers)) {
+			var points = select.object.get_layer_outline(layer);
+			if (points == null) {
+				continue;
+			}
+			points.forEach(([x, y], index) => index == 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+			ctx.closePath();
+		}
+		ctx.stroke();
+		ctx.restore();
+	}
+
 	selected_object_actions(e) {
 		var settings = this.find_settings();
 		var data = settings.data;
@@ -378,12 +533,17 @@ class Base_selection_class {
 			return;
 		}
 
+		//handles are checked in rotated coordinates
 		this.ctx.save();
 		if (data.rotate != null && data.rotate != 0) {
 			this.ctx.translate(data.x + data.width / 2, data.y + data.height / 2);
 			this.ctx.rotate(data.rotate * Math.PI / 180);
 		}
+		this.use_handles(e, settings);
+		this.ctx.restore();
+	}
 
+	use_handles(e, settings) {
 		var x = settings.data.x;
 		var y = settings.data.y;
 		var w = settings.data.width;
@@ -399,11 +559,16 @@ class Base_selection_class {
 			return;
 
 		const mainWrapper = document.getElementById('main_wrapper');
-		const defaultCursor = config.TOOL && config.TOOL.name === 'text' ? 'text' : 'default';
+		const defaultCursor = app.GUI.GUI_tools.get_default_cursor();
 		if (mainWrapper.style.cursor != defaultCursor) {
 			mainWrapper.style.cursor = defaultCursor;
 		}
 		if (event_type == 'mousedown' && config.mouse.valid == false || settings.enable_controls == false) {
+			return;
+		}
+		if (app.GUI.GUI_object.is_over_point || app.GUI.GUI_object.is_point_drag) {
+			//point of shape is above handles
+			mainWrapper.style.cursor = 'pointer';
 			return;
 		}
 
@@ -416,6 +581,7 @@ class Base_selection_class {
 				y: settings.data.y,
 				width: settings.data.width,
 				height: settings.data.height,
+				rotate: settings.data.rotate,
 			};
 			this.current_angle = null;
 		}
@@ -426,11 +592,6 @@ class Base_selection_class {
 
 			mainWrapper.style.cursor = "pointer";
 			
-			var is_ctrl = false;
-			if (e.ctrlKey == true || e.metaKey) {
-				is_ctrl = true;
-			}
-
 			const is_drag_type_left = Math.floor(drag_type / DRAG_TYPE_LEFT) % 2 === 1;
 			const is_drag_type_right = Math.floor(drag_type / DRAG_TYPE_RIGHT) % 2 === 1;
 			const is_drag_type_top = Math.floor(drag_type / DRAG_TYPE_TOP) % 2 === 1;
@@ -455,15 +616,27 @@ class Base_selection_class {
 				var dy = mouse.y - (y + h / 2);
 				var angle = Math.atan2(dy, dx) / Math.PI * 180 + original_angle;
 
-				//settings.data.rotate = angle;
+				angle = e.shiftKey ? Math.round(angle / ROTATE_STEP) * ROTATE_STEP : Math.round(angle * 10) / 10;
+				if (angle > 180) {
+					angle -= 360;
+				}
 				this.current_angle = angle;
 
 				config.need_render = true;
 			}
 			else if (e.buttons == 1 || typeof e.buttons == "undefined") {
 				// Do transformations
-				var dx = Math.round(mouse.x - mouse.click_x);
-				var dy = Math.round(mouse.y - mouse.click_y);
+				var dx = mouse.x - mouse.click_x;
+				var dy = mouse.y - mouse.click_y;
+				const angle = (this.click_details.rotate || 0) * Math.PI / 180;
+				if (angle != 0) {
+					//along sides of rotated layer
+					[dx, dy] = [dx * Math.cos(angle) + dy * Math.sin(angle), dy * Math.cos(angle) - dx * Math.sin(angle)];
+				}
+				//Alt: from center, both sides are moved
+				const is_center = e.altKey === true;
+				dx = Math.round(dx) * (is_center ? 2 : 1);
+				dy = Math.round(dy) * (is_center ? 2 : 1);
 				var width = this.click_details.width + dx;
 				var height = this.click_details.height + dy;
 				if (is_drag_type_top)
@@ -472,8 +645,8 @@ class Base_selection_class {
 					width = this.click_details.width - dx;
 
 				// Keep ratio - (if drag_type power of 2, only dragging on single axis)
-				if (drag_type && (drag_type & (drag_type - 1)) !== 0 && (settings.keep_ratio == true && is_ctrl == false) 
-					|| (settings.keep_ratio !== true && is_ctrl == true)){
+				// Shift changes the default
+				if (drag_type && (drag_type & (drag_type - 1)) !== 0 && (settings.keep_ratio == true) != (e.shiftKey === true)) {
 					var ratio = this.click_details.width / this.click_details.height;
 					var width_new = Math.round(height * ratio);
 					var height_new = Math.round(width / ratio);
@@ -517,6 +690,9 @@ class Base_selection_class {
 						}
 					}
 				}
+				if (is_center || angle != 0) {
+					this.move_resized(settings.data, is_center, angle);
+				}
 				config.need_render = true;
 			}
 			return;
@@ -528,7 +704,7 @@ class Base_selection_class {
 
 		if (!this.mouse_lock) {
 			//set mouse move cursor
-			if(settings.enable_move && mouse.x > x &&  mouse.x < x + w && mouse.y > y &&  mouse.y < y + h){
+			if (settings.enable_move && this.is_inside(settings.data, mouse)) {
 				mainWrapper.style.cursor = "move";
 			}
 
@@ -564,9 +740,33 @@ class Base_selection_class {
 					mainWrapper.style.cursor = position.cursor;
 				}
 			}
-
-			this.ctx.restore();
 		}
+	}
+
+	/**
+	 * Position of layer after its size was changed by dragging: center stays in place, or side opposite to the handle of
+	 * rotated layer (layer is rotated around its center, so it moves together with the center).
+	 */
+	move_resized(data, is_center, angle) {
+		var start = this.click_details;
+		var start_x = start.x + start.width / 2;
+		var start_y = start.y + start.height / 2;
+		//move of center, along sides of layer
+		var dx = is_center ? 0 : data.x + data.width / 2 - start_x;
+		var dy = is_center ? 0 : data.y + data.height / 2 - start_y;
+		data.x = Math.round(start_x + dx * Math.cos(angle) - dy * Math.sin(angle) - data.width / 2);
+		data.y = Math.round(start_y + dx * Math.sin(angle) + dy * Math.cos(angle) - data.height / 2);
+	}
+
+	/**
+	 * true if document point is inside of box, also rotated
+	 */
+	is_inside(data, point) {
+		var angle = (data.rotate || 0) * Math.PI / 180;
+		var dx = point.x - data.x - data.width / 2;
+		var dy = point.y - data.y - data.height / 2;
+		return Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) < Math.abs(data.width / 2)
+			&& Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle)) < Math.abs(data.height / 2);
 	}
 
 }

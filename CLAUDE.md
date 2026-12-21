@@ -1,39 +1,37 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-## Project
-
-miniPaint is a browser-only image editor (layers, filters, tools) written in plain ES modules + jQuery, bundled with webpack/Babel. Everything runs client-side; nothing is sent to a server. `index.html` loads `dist/bundle.js`.
+miniPaint: browser-only image editor, plain ES modules + jQuery, webpack. All client-side.
 
 ## Commands
 
-- `npm run server` — webpack dev server (serves repo root, opens browser, live rebuild)
-- `npm run dev` — development build to `dist/`
-- `npm run build` — production build to `dist/bundle.js`
+`npm run server` (dev) · `npm run build` · `npm test` (Playwright: every menu item and tool, JS errors + exact undo/redo; ~30 min) · `npm run test:changed` (only tests related to changes, `-- --dry` to see them) · `npm run lint` · `npm run bench`
 
-There is no test suite and no linter. Verify changes by running the app. `dist/bundle.js` is committed and is only rebuilt for releases (commits titled `version x.y.z`), so don't commit rebuilt `dist/` files with ordinary changes unless asked.
+Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only with a reason. Commit `dist/` only in releases (`version x.y.z`), and then all of it.
 
 ## Architecture
 
-**Entry and singletons.** `src/js/main.js` creates the core singletons (`Base_layers_class`, `Base_tools_class`, `Base_gui_class`, `Base_state_class`, `File_open`, `File_save`, `Base_search`) and registers them on `src/js/app.js`, the shared registry (`app.Layers`, `app.GUI`, `app.State`, `app.Actions`, ...). A few are also exposed on `window` for external or embed use. The core classes in `src/js/core/` follow a singleton pattern: their constructor returns the existing `instance`, so `new Base_layers_class()` anywhere gives back the same object.
-
-**Global mutable state** lives in `src/js/config.js` (`config.layers`, `config.layer` = the active layer, `config.WIDTH/HEIGHT`, `config.ZOOM`, `config.COLOR`, `config.TOOL`, `config.need_render`, ...). Most code imports `config` and reads or writes it directly.
-
-**Menu → modules.** `src/js/config-menu.js` defines the menu tree. Each item's `target` is `"<module path>.<method>"`, e.g. `file/open.open_file`. `Base_gui_class.load_modules()` uses `require.context` to auto-load every file under `src/js/modules/` and keys each one by its path without `.js` (`image/resize`, `effects/instagram/...`). The menu calls `modules[path][method](parameter)`. To add a menu feature, add a module class (default export) and a menu entry; no extra registration is needed.
-
-**Tools.** Every file under `src/js/tools/` (including `tools/shapes/`) is auto-loaded by `GUI_tools.load_plugins()` via `require.context`. Each one is keyed by its file name and constructed with the main canvas ctx; `load()` is called once to attach events. Tools extend `Base_tools_class` (`src/js/core/base-tools.js`), which provides mouse info, snapping and the shared shape drawing flow (`shape_mousedown/move/up`). For a tool to appear in the toolbar it also needs an entry in `config.TOOLS` (name, attributes shown in the tool settings bar, optional `on_activate`/`on_leave` hooks).
-
-**Layers and rendering.** `Base_layers_class` (`src/js/core/base-layers.js`) owns `config.layers`. Its header comment documents the layer object (`type`, `x/y/width/height`, `params`, `data`, `filters`, `render_function`, `is_vector`, ...). Rendering is pull-based: `render()` with no arguments only sets `config.need_render = true`, and a loop does the actual draw later. Each layer is drawn by the tool named in its `type` or `render_function`, by calling that tool object's `render(ctx, layer)`. So vector or shape layers stay editable, and each tool is responsible for drawing its own layer type.
-
-**Undo/redo via actions.** Every change to state that the user can undo must go through `app.State.do_action(new app.Actions.X_action(...))`. Actions live in `src/js/actions/`, extend `Base_action` (`do`, `undo`, `free`) and are exported from `actions/index.js`. Group several changes into one history step with `Bundle_action(id, description, [actions])`. Common ones: `Insert_layer_action`, `Update_layer_action`, `Update_layer_image_action`, `Delete_layer_action`, `Update_config_action`. Don't mutate layers directly when the change should be undoable. Wiki: https://github.com/viliusle/miniPaint/wiki/Undo-Redo-system
-
-**GUI.** `src/js/core/gui/` holds the panels (menu, tools, colors, layers, details, preview, information). `src/js/core/components/` holds custom widget components such as color, number and range inputs. Dialogs use `src/js/libs/popup.js`, and notifications use alertifyjs.
-
-**Translations.** UI strings are English in the source and are translated at runtime with `src/js/languages/*.json` (loaded by `modules/tools/translate.js`). Wrap strings that must not be translated in `//no-translate BEGIN` / `//no-translate END` comments, as done in `config.js`. `tools/translator/` is a separate PHP helper for generating and auto-translating language files. It is not part of the build.
+- **Registry:** core singletons on `app.js` (`app.Layers`, `app.State`, `app.Selection`...); global state in `config.js` (`config.layer` = active layer).
+- **Modules/tools** are auto-loaded from `modules/` and `tools/` (`export default` class). Menu: `config-menu.js` targets `"path.method"`. Toolbar: `config.TOOLS`. Layer object documented in `core/base-layers.js`; each layer is drawn by its tool's `render(ctx, layer)`.
+- **Undo:** every undoable change goes through `app.State.do_action(...)` (`actions/`, `Bundle_action`), each with a readable name (History panel).
+- **Immutable:** `layer.link`, `layer.mask`, `layer.data` of adjustment layers, `layer.styles`, brush stroke arrays. Assign new objects; change pixels only with `Update_layer_image_action`. If a non-active layer's look changes another way, call `app.Layers.invalidate_render_cache()`; new image-look properties go into `render_filtered()` key and `get_layer_signature()` (`core/layers/`: drawing, filters, styles and masks of `app.Layers`).
+- **Pixels to edit:** `app.Layers.get_pixel_source(layer)` (mask edit aware), check `has_pixels()`, never assume `layer.link`. Geometry of those pixels: `app.Layers.get_pixel_layer()` (masks of text/vector/group have own position). Geometry changes: `{ target: 'link' }` + `get_mask_transform_action()`, and add `app.Selection.get_transform_action()` / `get_layer_transform_action()` to the bundle.
+- **Selection** (`libs/selection-mask.js`): change only via `Set_selection_mask_action` / `app.Selection`. Applied centrally by `Update_layer_image_action` (`{ selection: false }` to opt out).
+- **Effects** (`modules/effects/abstract/`): method named as file returns `this.start()`; never read the whole layer, use `apply_filter_to_layer()` / `apply_pixel_effect_to_layer()` / `apply_effect_to_layer()` with `margin`/`place`. Add to `EFFECTS` in `tests/smoke/effect-area.spec.js`.
+- **Several selected layers:** `get_selected_top_layers()` (Ctrl/Shift+click in panel); actions on "the layer" should handle all of them.
+- **Groups:** never sort by `order`; use `get_sorted_layers()`, `get_siblings()`, `Move_layer_action`. Group geometry is `null`. Use `get_composition()`, `is_layer_visible()`.
+- **Layers panel** (`core/gui/gui-layers.js`): collapsed state (`params.collapsed` of group, `layer.effects_collapsed`) is not undoable, but saved in JSON. Thumbnails are cached by `layer.link`. Icons are css masks, so they have color of text.
+- **Styles:** wrap in `app.Layers.without_styles()` when rendered output becomes the layer's own pixels.
+- **Brushes** extend `Base_brush_class` (`stroke_start/move/end`); no own mouse/touch listeners; don't mix `config.mouse` with stroke points.
+- **Keep CPU and GPU versions in sync:** `adjustments(-gl)`, `distance-field`, `transform-mesh` / `transform-gl`.
+- **Pending tool changes:** implement `finish_changes()`; menu and shortcuts wait for it.
+- **Top bar** (`core/gui/gui-object.js`): edits selected object (`GUI_object.get_target()`), or attributes of the next one when a shape tool has nothing selected. Never change layer from attributes of shape tool in other way. New layer properties get a field there; opacity and composition are in layers panel. Fields: `attribute-fields.js`.
+- **Shapes** (`core/base-shape.js`): drawn shape stays selected; own handles with `get_points()` / `move_point()`. Toolbar button and menu of shapes: `tools/shape.js` (new shape needs only its file and `config.TOOLS`). Border or line is drawn with `libs/line-style.js` (dashes), own `draw()` should call `fit_*()` when its outline is simple. Keys everywhere: Shift - ratio / 45°, Alt - from center, Ctrl - no snapping. Attributes are remembered, fill/border/line style are shared by all shapes (`core/shape-attributes.js`).
+- **Shortcuts:** only in `config-shortcuts.js`; no `keydown` listeners in modules, no keys in titles.
+- **Document file:** code replacing the document bundles `Set_document_file_action`; files open via `File_open_class.open_files()`, images are added with `add_image_layer()` (empty document gets image size, otherwise image is centered and fitted); read `DataTransfer` before the first `await`. PSD: new layer properties go into `libs/psd/`, or `warn()` with a fixed string.
+- **AI** (`libs/ai/`): local only, use `run_with_progress()`, re-check layer afterwards.
+- **Panels** may float: don't select through `.sidebar_right`; call `update_canvas()` on size changes.
+- **Translations:** English text is the key (`languages/*.json`); `//no-translate BEGIN/END`; To update translations, run: `npm run i18n:extract`.
 
 ## Conventions
 
-- Tabs for indentation; classes are named `Something_class` (snake_case + `_class`); methods are snake_case.
-- Modules and tools must `export default` a class: the `require.context` loaders instantiate `default`.
-- Files ending in `.js.ignore` are excluded from git.
+Tabs; `Something_class`; snake_case methods; `*.js.ignore` is git-ignored.

@@ -1,335 +1,245 @@
 import app from './../app.js';
 import config from './../config.js';
-import Base_tools_class from './../core/base-tools.js';
-import Base_layers_class from './../core/base-layers.js';
+import Base_stamp_brush_class from './../core/base-stamp-brush.js';
 import Layer_raster_class from './../modules/layer/raster.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
-class Clone_class extends Base_tools_class {
+/**
+ * Clone: copies pixels from position chosen with right click, Alt + click or long press. Each stroke starts from that
+ * position, or keeps distance of the first stroke if attribute "aligned" is on. Shift + click continues previous stroke.
+ */
+class Clone_class extends Base_stamp_brush_class {
 
 	constructor(ctx) {
-		super();
-		this.Base_layers = new Base_layers_class();
+		super(ctx, 'clone', 'Clone Tool');
 		this.Layer_raster = new Layer_raster_class();
-		this.ctx = ctx;
-		this.name = 'clone';
-		this.tmpCanvas = null;
-		this.tmpCanvasCtx = null;
-		this.started = false;
-		this.clone_coords = null;
-		this.pressTimer = null;
+		this.clone_coords = null; //position in document
+		this.offset = null; //from source to painted position in last stroke, null if source is new
+		this.copy = null; //{image, matrix, alpha} pixels that are copied by current stroke
+		this.press_timer = null;
+		this.is_press = false; //pointer is down and not moved yet
+		this.expand_layer = true; //layer grows when cloned over its edge
 	}
 
 	load() {
-		var _this = this;
-		var is_touch = false;
+		super.load();
 
-		//mouse events
-		document.addEventListener('mousedown', function (event) {
-			if(is_touch)
+		document.addEventListener('contextmenu', (event) => {
+			if (config.TOOL.name != this.name || config.mouse.valid !== true || !event.target.closest('#main_wrapper')) {
 				return;
-			_this.dragStart(event);
-		});
-		document.addEventListener('mousemove', function (event) {
-			if(is_touch)
-				return;
-			_this.dragMove(event);
-		});
-		document.addEventListener('mouseup', function (event) {
-			if(is_touch)
-				return;
-			_this.dragEnd(event);
-		});
-
-		// collect touch events
-		document.addEventListener('touchstart', function (event) {
-			is_touch = true;
-			_this.dragStart(event);
-		});
-		document.addEventListener('touchmove', function (event) {
-			_this.dragMove(event);
-		});
-		document.addEventListener('touchend', function (event) {
-			_this.dragEnd(event);
-		});
-
-		document.addEventListener('contextmenu', function (event) {
-			_this.mouseRightClick(event);
+			}
+			event.preventDefault();
+			if (this.is_press) {
+				//long press of touch or pen, Ctrl + click on Mac
+				this.end_press();
+			}
+			else if (this.inputs.size == 0) {
+				this.set_source();
+			}
 		});
 	}
 
-	dragStart(event) {
-		var _this = this;
-		if (config.TOOL.name != _this.name)
+	pointerdown(e) {
+		super.pointerdown(e);
+		this.clear_press();
+		if (config.TOOL.name != this.name || !e.isPrimary || !config.mouse.click_valid || e.altKey) {
 			return;
-		_this.mousedown(event);
-
-		var mouse = this.get_mouse_info(event);
-		if (mouse.click_valid == true) {
-			this.pressTimer = window.setTimeout(function() {
-				//long press success
-				_this.mouseLongClick();
-			}, 2000);
+		}
+		this.is_press = true;
+		if (e.pointerType != 'mouse') {
+			this.press_timer = setTimeout(() => this.end_press(), 2000);
 		}
 	}
 
-	dragMove(event) {
-		var _this = this;
-		if (config.TOOL.name != _this.name)
-			return;
-		_this.mousemove(event);
-
-		//mouse cursor
-		var mouse = _this.get_mouse_info(event);
-		var params = _this.getParams();
-		_this.show_mouse_cursor(mouse.x, mouse.y, params.size, 'circle');
-
-		clearTimeout(this.pressTimer);
-	}
-
-	dragEnd(event) {
-		var _this = this;
-		if (config.TOOL.name != _this.name)
-			return;
-		_this.mouseup(event);
-
-		clearTimeout(this.pressTimer);
-	}
-
-	on_params_update() {
-		var params = this.getParams();
-		var strict_element = document.getElementById('strict');
-
-		if (params.circle == false) {
-			//hide strict controls
-			strict_element.style.display = 'none';
+	pointermove(e) {
+		super.pointermove(e);
+		var mouse = config.mouse;
+		//finger is never completely still
+		if (this.is_press && Math.hypot(mouse.x - mouse.click_x, mouse.y - mouse.click_y) * config.ZOOM > 5) {
+			this.clear_press();
 		}
-		else {
-			//show strict controls
-			strict_element.style.display = 'block';
+		if (config.TOOL.name == this.name && this.offset != null && this.getParams().aligned) {
+			//source mark follows mouse
+			config.need_render = true;
 		}
 	}
 
-	mouseRightClick(e) {
-		if (config.TOOL.name != this.name)
-			return;
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-
-		if (e.which == 3 && mouse.valid == true) {
-			e.preventDefault();
-		}
-		if (params.source_layer.value == 'Previous' && config.layer.type === null) {
-			this.Layer_raster.raster();
-		}
-		if (config.layer.type != 'image') {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-		if (config.layer.rotate || 0 > 0) {
-			alertify.error('Erase on rotate object is disabled. Please rasterize first.');
-			return;
-		}
-		if (e.which == 3 && mouse.valid == true) {
-			//right click - save coords
-
-			var mouse_x = this.adaptSize(mouse.x, 'width');
-			var mouse_y = this.adaptSize(mouse.y, 'height');
-
-			this.clone_coords = {
-				x: mouse_x,
-				y: mouse_y,
-			};
-			alertify.success('Source coordinates saved.');
-		}
+	pointerup(e) {
+		this.clear_press();
+		super.pointerup(e);
 	}
 
-	mouseLongClick(){
-		var params = this.getParams();
-		var mouse = this.get_mouse_info();
+	clear_press() {
+		clearTimeout(this.press_timer);
+		this.is_press = false;
+	}
 
-		if (params.source_layer.value == 'Previous' && config.layer.type === null) {
-			this.Layer_raster.raster();
-		}
-		if (config.layer.type != 'image') {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+	/**
+	 * long press: it chooses source, so mark that was painted when it started is removed
+	 */
+	end_press() {
+		this.clear_press();
+		if (config.TOOL.name != this.name) {
 			return;
 		}
-		if (config.layer.rotate || 0 > 0) {
-			alertify.error('Erase on rotate object is disabled. Please rasterize first.');
+		if (this.stroke != null) {
+			this.inputs.clear();
+			this.stroke.changed = null; //nothing is saved
+			this.stroke_end();
+		}
+		this.set_source();
+	}
+
+	/**
+	 * saves mouse position as source
+	 */
+	set_source() {
+		if (this.getParams().source_layer.value != 'Previous' && !this.check_pixels()) {
 			return;
 		}
-
-		var mouse_x = this.adaptSize(mouse.x, 'width');
-		var mouse_y = this.adaptSize(mouse.y, 'height');
-
-		this.clone_coords = {
-			x: mouse_x,
-			y: mouse_y,
-		};
+		this.clone_coords = { x: config.mouse.x, y: config.mouse.y };
+		this.offset = null;
+		config.need_render = true;
 		alertify.success('Source coordinates saved.');
 	}
 
-	mousedown(e) {
-		this.started = false;
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-		var layer = config.layer;
-		var previous_layer = this.Base_layers.find_previous(config.layer.id);
-
-		if (mouse.click_valid == false) {
-			return;
-		}
-
-		if (params.source_layer.value == 'Previous' && config.layer.type === null) {
-			this.Layer_raster.raster();
-		}
-		if (config.layer.type != 'image') {
+	/**
+	 * returns false if active layer can not be painted
+	 */
+	check_pixels() {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
+			return false;
 		}
-		if (config.layer.rotate || 0 > 0) {
-			alertify.error('Erase on rotate object is disabled. Please rasterize first.');
-			return;
+		return true;
+	}
+
+	/**
+	 * returns closest visible layer below active layer, or null
+	 */
+	get_previous_layer() {
+		var layer = config.layer;
+		do {
+			layer = app.Layers.find_previous(layer.id);
+		} while (layer != null && (layer.type === null || !app.Layers.is_layer_visible(layer)));
+		return layer;
+	}
+
+	/**
+	 * returns pixels of other layer as it looks in document: {image, matrix (image -> document), alpha}
+	 */
+	get_layer_copy(layer) {
+		var alpha = layer.opacity / 100;
+		if (layer.type == 'image' && !app.Layers.has_active_mask(layer) && layer.filters.length == 0
+			&& !app.Layers.has_styles(layer)) {
+			//original pixels, sharp also if layer is resized
+			return { image: layer.link, matrix: app.Selection.get_layer_matrix(layer), alpha: alpha };
+		}
+		return {
+			image: app.Layers.convert_layer_to_canvas(layer.id, false, false),
+			matrix: new DOMMatrix(),
+			alpha: alpha,
+		};
+	}
+
+	stroke_start(e, point, input) {
+		if (e.altKey) {
+			this.set_source();
+			return false;
+		}
+		if (app.Layers.warn_if_locked()) {
+			return false;
 		}
 		if (this.clone_coords === null) {
 			alertify.error('Source is empty, right click on image or use long press to save source position.');
-			return;
+			return false;
 		}
-		if (layer.width != layer.width_original || layer.height != layer.height_original) {
-			alertify.error('Clone tool disabled for resized image. Please rasterize first.');
-			return;
-		}
-		if (params.source_layer.value == 'Previous' &&
-			(previous_layer.width != previous_layer.width_original
-				|| previous_layer.height != previous_layer.height_original)) {
-			alertify.error('Clone tool disabled for resized image. Please rasterize first.');
-			return;
-		}
-		if (params.source_layer.value == 'Previous') {
-			if (previous_layer == null) {
+
+		var copy = null;
+		if (input.params.source_layer.value == 'Previous') {
+			var source_layer = this.get_previous_layer();
+			if (source_layer == null) {
 				alertify.error('Can not find previous layer.');
-				return;
+				return false;
 			}
-			if (previous_layer.type != 'image') {
+			if (app.Layers.is_adjustment(source_layer)) {
 				alertify.error('Previous layer must be image, convert it to raster to apply this tool.');
-				return;
+				return false;
 			}
+			if (config.layer.type === null) {
+				this.Layer_raster.raster();
+			}
+			copy = this.get_layer_copy(source_layer);
 		}
-		this.started = true;
+		if (!this.check_pixels()) {
+			return false;
+		}
+		var layer = app.Layers.get_pixel_layer();
+		var layer_matrix = app.Selection.get_layer_matrix(layer);
+		if (copy == null) {
+			copy = { image: app.Layers.get_pixel_source(layer), matrix: layer_matrix, alpha: 1 };
+		}
 
-		//get canvas from layer
-		this.tmpCanvas = document.createElement('canvas');
-		this.tmpCanvasCtx = this.tmpCanvas.getContext("2d");
-		this.tmpCanvas.width = config.layer.width_original;
-		this.tmpCanvas.height = config.layer.height_original;
-		this.tmpCanvasCtx.drawImage(config.layer.link, 0, 0);
+		//line with Shift + click starts at the end of previous stroke, not at mouse position
+		var is_line = point !== input.last;
+		if (this.offset == null || (!is_line && !input.params.aligned)) {
+			//both positions are from config.mouse, so they are rounded the same way
+			var start = is_line ? point : config.mouse;
+			this.offset = { x: start.x - this.clone_coords.x, y: start.y - this.clone_coords.y };
+		}
 
-		//clone
-		this.clone_general(this.tmpCanvas, this.tmpCanvas, 'click', mouse);
-
-		//register tmp canvas for progress redraw
-		config.layer.link_canvas = this.tmpCanvas;
-		config.need_render = true;
+		//pixels of source layer -> document -> moved to painted position -> pixels of active layer
+		var matrix = layer_matrix.inverse().translateSelf(this.offset.x, this.offset.y).multiplySelf(copy.matrix);
+		if (Math.abs(matrix.a - 1) < 1e-6 && Math.abs(matrix.d - 1) < 1e-6 && Math.abs(matrix.b) < 1e-6
+			&& Math.abs(matrix.c) < 1e-6) {
+			//same size: copied pixels stay sharp
+			matrix = new DOMMatrix([1, 0, 0, 1, Math.round(matrix.e), Math.round(matrix.f)]);
+		}
+		this.copy = { image: copy.image, matrix: matrix, alpha: copy.alpha };
+		return super.stroke_start(e, point, input);
 	}
 
-	mousemove(e) {
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-
-		if (mouse.is_drag == false)
-			return;
-		if (mouse.click_valid == false) {
-			return;
-		}
-		if (this.started == false) {
-			return;
-		}
-
-		//clone
-		this.clone_general(this.tmpCanvas, this.tmpCanvas, 'move', mouse);
-
-		//draw draft preview
-		config.need_render = true;
+	stroke_end() {
+		super.stroke_end();
+		this.copy = null;
 	}
 
-	mouseup(e) {
-		if (this.started == false) {
-			return;
-		}
-		delete config.layer.link_canvas;
-
-		app.State.do_action(
-			new app.Actions.Bundle_action('clone_tool', 'Clone Tool', [
-				new app.Actions.Update_layer_image_action(this.tmpCanvas)
-			])
-		);
-
-		//decrease memory
-		this.tmpCanvas.width = 1;
-		this.tmpCanvas.height = 1;
-		this.tmpCanvas = null;
-		this.tmpCanvasCtx = null;
+	on_expand(dx, dy, stroke) {
+		this.copy.matrix = new DOMMatrix().translateSelf(dx, dy).multiplySelf(this.copy.matrix);
 	}
 
-	clone_general(canvas_from, canvas_to, type, mouse) {
-		var params = this.getParams();
+	compose(ctx, rect, stroke) {
+		var canvas = this.create_canvas(rect.width, rect.height);
+		var canvas_ctx = canvas.getContext('2d');
+		canvas_ctx.drawImage(stroke.shape, -rect.x, -rect.y);
+		canvas_ctx.globalCompositeOperation = 'source-in';
+		canvas_ctx.globalAlpha = this.copy.alpha;
+		canvas_ctx.translate(-rect.x, -rect.y);
+		canvas_ctx.transform(...['a', 'b', 'c', 'd', 'e', 'f'].map((key) => this.copy.matrix[key]));
+		canvas_ctx.drawImage(this.copy.image, 0, 0);
+		ctx.drawImage(canvas, rect.x, rect.y);
+	}
 
-		var mouse_x = Math.round(mouse.x) - config.layer.x;
-		var mouse_y = Math.round(mouse.y) - config.layer.y;
-		var half = Math.round(params.size / 2);
-
-		//adapt to origin size
-		mouse_x = this.adaptSize(mouse_x, 'width');
-		mouse_y = this.adaptSize(mouse_y, 'height');
-
-		//convert float coords to integers
-		mouse_x = Math.round(mouse_x);
-		mouse_y = Math.round(mouse_y);
-
-		//create source canvas
-		var canvas_source = document.createElement("canvas");
-		var ctx_source = canvas_source.getContext("2d");
-		var w = Math.ceil(params.size);
-		var h = Math.ceil(params.size);
-		canvas_source.width = w;
-		canvas_source.height = h;
-
-		//add data
-		var x_from = Math.round(this.clone_coords.x - (mouse.click_x - mouse_x));
-		var y_from = Math.round(this.clone_coords.y - (mouse.click_y - mouse_y));
-		if (params.anti_aliasing == false) {
-			ctx_source.arc(half, half, half, 0, Math.PI * 2, false);
-			ctx_source.clip();
+	/**
+	 * returns position that is copied now, or where next stroke starts to copy. Null if source is not chosen.
+	 */
+	get_source_position() {
+		if (this.clone_coords == null) {
+			return null;
 		}
-		if (params.source_layer.value == 'Previous') {
-			var previous_layer = this.Base_layers.find_previous(config.layer.id);
-
-			x_from = Math.round(this.clone_coords.x - (mouse.click_x - mouse_x)) - previous_layer.x + config.layer.x;
-			y_from = Math.round(this.clone_coords.y - (mouse.click_y - mouse_y)) - previous_layer.y + config.layer.y;
-
-			ctx_source.drawImage(previous_layer.link, x_from - half, y_from - half, w, h, 0, 0, w, h);
+		if (this.stroke != null || (this.offset != null && this.getParams().aligned)) {
+			return { x: config.mouse.x - this.offset.x, y: config.mouse.y - this.offset.y };
 		}
-		else {
-			ctx_source.drawImage(canvas_from, x_from - half, y_from - half, w, h, 0, 0, w, h);
+		return this.clone_coords;
+	}
+
+	render_overlay(ctx) {
+		var position = this.get_source_position();
+		if (position != null) {
+			this.draw_source_mark(ctx, position.x, position.y);
 		}
-
-		//apply anti aliasing
-		if (params.anti_aliasing == true) {
-			var gradient = ctx_source.createRadialGradient(half, half, 0, half, half, half + 1);
-			gradient.addColorStop(0, 'white');
-			gradient.addColorStop(0.3, 'white');
-			gradient.addColorStop(1, 'transparent');
-			ctx_source.fillStyle = gradient;
-
-			ctx_source.globalCompositeOperation = 'destination-in';
-			ctx_source.fillRect(0, 0, params.size, params.size);
-			ctx_source.globalCompositeOperation = 'source-over';
-		}
-
-		//finish
-		canvas_to.getContext("2d").drawImage(canvas_source, mouse_x - half, mouse_y - half);
 	}
 
 }
+
 export default Clone_class;

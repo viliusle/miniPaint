@@ -581,92 +581,42 @@ button img{
 | UI Swatches |
 \*************/
 
-.ui_swatches {
-    display: flex;
-    justify-content: center;
-}
-
 .ui_swatches .swatch_group {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    margin: auto;
-    border-radius: var(--input-border-radius);
-    border: 1px solid var(--border-color);
-    border-right: transparent;
-    box-shadow: 0 1px 0 0 rgba(1, 1, 1, 0.1);
-    overflow: hidden;
-    max-height: calc(2.3rem);
+    display: grid;
+    gap: 2px;
 }
 .ui_swatches .swatch_group:focus {
     outline: 0;
-    box-shadow: 0 0 0 1px var(--input-border-color-active);
 }
-
-.ui_swatches .swatch_group.rows_2 {
-    max-height: calc(4.6rem - 1px);
+.ui_swatches .swatch_group:focus-visible {
+    outline: 1px solid var(--input-border-color-active);
+    outline-offset: 2px;
 }
-.ui_swatches .swatch_group.rows_3 {
-    max-height: calc(6.9rem - 2px);
-}
-.ui_swatches .swatch_group.cols_1 .swatch {
-    width: 100%;
-}
-.ui_swatches .swatch_group.cols_2 .swatch {
-    width: 50%;
-}
-.ui_swatches .swatch_group.cols_3 .swatch {
-    width: 33.33%;
-}
-.ui_swatches .swatch_group.cols_4 .swatch {
-    width: 25%;
-}
-.ui_swatches .swatch_group.cols_5 .swatch {
-    width: 20%;
-}
-.ui_swatches .swatch_group.cols_6 .swatch {
-    width: 16.66%;
-}
-.ui_swatches .swatch_group.cols_7 .swatch {
-    width: 14.29%;
-}
-.ui_swatches .swatch_group.cols_8 .swatch {
-    width: 12.5%;
-}
-
-.ui_swatches .swatch {
-    background: white;
-    display: inline-block;
-    position: relative;
+.ui_swatches .swatch,
+.ui_swatches .swatch_add {
     border: 1px solid var(--border-color);
-    border-radius: 0;
-    box-shadow: 0 0 0 1px white inset;
-    margin: -1px 0 0 -1px;
+    border-radius: 2px;
+    box-shadow: none;
+    cursor: pointer;
+    height: 2rem;
+    min-width: 0;
     padding: 0;
-    height: 2.3rem;
-    min-width: 2.3rem;
-    flex-grow: 1;
 }
-
-.ui_swatches .swatch:hover,
-.ui_swatches .swatch:focus {
-    background: white;
-    box-shadow: 0 0 0 2px white inset, 0 0 0 3px var(--border-color) inset;
+.ui_swatches .swatch_add {
+    line-height: 1;
 }
-.ui_swatches .swatch:hover:after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: linear-gradient(to bottom right, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.2) 50%, rgba(0, 0, 0, 0.1) 51%,  rgba(0, 0, 0, 0.1) 100%);   
+.ui_swatches .swatch_add:disabled {
+    cursor: default;
+    opacity: 0.4;
+    visibility: visible;
 }
-
+.ui_swatches .swatch:hover {
+    border-color: var(--text-color);
+}
 .ui_swatches .swatch.active {
-    box-shadow: 0 0 0 3px var(--button-text-color-active) inset, 0 0 0 4px var(--border-color) inset;
+    border-color: var(--block-background-color);
+    box-shadow: 0 0 0 2px var(--button-text-color-active);
 }
-
 
 /******************\
 | UI Toggle Button |
@@ -695,6 +645,44 @@ button img{
 }
 
 /* media */
+.media-results{
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.media-results::after{
+	/* images of last row are not stretched */
+	content: '';
+	flex: 1000 1 0;
+	order: 1;
+}
+.media-results .media-credit{
+	width: 100%;
+}
+.media-results .media-paging{
+	order: 2;
+}
+.media-results .item{
+	/* width by proportions of image: images in a row have same height */
+	flex: var(--ratio) 1 calc(var(--ratio) * 170px);
+	min-width: 0;
+	max-width: 100%;
+}
+.media-results .item img{
+	display: block;
+	width: 100%;
+	aspect-ratio: var(--ratio);
+}
+.media-results .item a{
+	display: block;
+	overflow: hidden;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	/* long name must not make item wider */
+	width: 0;
+	min-width: 100%;
+}
 
 .media-paging{
     width: 100%;
@@ -727,6 +715,40 @@ button img{
     color: var(--text-color-red);
 }
 
-.popup.shortcuts table{
-    line-height: 1;
+.popup.shortcuts .shortcuts_header{
+    display: flex;
+    gap: 10px;
+}
+.popup.shortcuts .shortcuts_header button{
+    white-space: nowrap;
+    padding: 3px 10px;
+}
+.popup.shortcuts p{
+    margin: 5px 0;
+    font-size: 12px;
+}
+.popup.shortcuts caption{
+    padding: 12px 0 4px 0;
+    text-align: left;
+    font-weight: bold;
+    border-bottom: 1px solid var(--border-color);
+}
+#popups .popup.shortcuts th{
+    width: auto;
+    font-weight: normal;
+}
+.popup.shortcuts td{
+    text-align: right;
+}
+.popup.shortcuts .key{
+    margin-left: 4px;
+    padding: 2px 7px;
+    font-size: 12px;
+}
+.popup.shortcuts .key.add{
+    opacity: 0.5;
+}
+.popup.shortcuts .key.recording{
+    outline: 2px solid var(--background-color-active);
+    opacity: 1;
 }

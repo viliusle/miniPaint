@@ -11,7 +11,8 @@ export class Add_layer_filter_action extends Base_action {
 	 * @param {object} params
 	 */
 	constructor(layer_id, name, params, filter_id) {
-		super('add_layer_filter', 'Add Layer Filter');
+		//name of effect is name of history step: "hue-rotate" => "Hue rotate"
+		super('add_layer_filter', name ? name.charAt(0).toUpperCase() + name.slice(1).replace(/-/g, ' ') : 'Add Layer Filter');
 		if (layer_id == null)
 			layer_id = config.layer.id;
 		this.layer_id = parseInt(layer_id);
@@ -19,6 +20,10 @@ export class Add_layer_filter_action extends Base_action {
 		this.params = params;
 		this.filter_id = filter_id;
 		this.reference_layer = null;
+	}
+
+	get_changed_layer_ids() {
+		return [this.layer_id];
 	}
 
 	async do() {

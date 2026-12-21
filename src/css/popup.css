@@ -190,6 +190,38 @@
 	text-align: center;
 	max-width: 150px;
 }
+#popups .popup .effects_search_bar{
+	/* stays at top while list scrolls; dialog_content has 1rem padding */
+	position: sticky;
+	top: -1rem;
+	z-index: 3; /* above canvases, see canvas in layout.css */
+	margin: -1rem -1rem 0 -1rem;
+	padding: 1.5rem 2rem 1rem 2rem;
+	background-color: var(--block-background-color);
+}
+#popups .popup .effects_search{
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.5rem 0.8rem;
+}
+#popups .popup .effects_search_bar + .effects_group h3{
+	margin-top: 0.5rem;
+}
+#popups .popup .effects_group h3{
+	margin: 1rem 0 0.5rem 0;
+	font-size: 1.4rem;
+	opacity: 0.7;
+}
+#popups .popup .effects_browser .item[data-target]{
+	cursor: pointer;
+	text-align: center;
+}
+#popups .popup .effects_empty{
+	padding: 2rem 0;
+	text-align: center;
+	opacity: 0.7;
+}
 #popups .popup .field_comment{
 	display: inline-block;
 	margin-left: 10px;
@@ -262,6 +294,42 @@
 #popups .popup .pagination button:last-child {
 	border-radius: 0 var(--button-border-radius) var(--button-border-radius) 0;
 	margin-right: auto;
+}
+
+#popups .popup .palette_colors{
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+	gap: 6px;
+}
+#popups .popup .palette_color{
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	min-width: 0;
+	padding: 3px;
+	border: 1px solid var(--border-color);
+	border-radius: 2px;
+	background: var(--input-background-color);
+	color: var(--text-color);
+	box-shadow: none;
+	cursor: pointer;
+	text-align: left;
+	line-height: 1.4;
+}
+#popups .popup .palette_color:hover{
+	border-color: var(--text-color);
+}
+#popups .popup .palette_swatch{
+	display: block;
+	height: 32px;
+	margin-bottom: 3px;
+	border: 1px solid var(--border-color);
+}
+#popups .popup .palette_hex{
+	font-family: monospace;
+}
+#popups .popup .palette_share{
+	color: var(--text-color-muted);
 }
 
 @media screen and (max-width:500px){

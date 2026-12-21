@@ -14,7 +14,6 @@ const menuDefinition = [
 				children: [
 					{
 						name: 'Open File',
-						shortcut: 'O',
 						ellipsis: true,
 						target: 'file/open.open_file'
 					},
@@ -33,13 +32,9 @@ const menuDefinition = [
 						target: 'file/open.open_url'
 					},
 					{
-						name: 'Open Data URL',
+						name: 'Open data URL',
 						ellipsis: true,
 						target: 'file/open.open_data_url'
-					},
-					{
-						name: 'Open Test Template',
-						target: 'file/open.open_template_test'
 					}
 				]
 			},
@@ -52,15 +47,17 @@ const menuDefinition = [
 				divider: true
 			},
 			{
+				name: 'Save',
+				target: 'file/save.save_file'
+			},
+			{
 				name: 'Export',
 				ellipsis: true,
-				shortcut: 'S',
 				target: 'file/save.export'
 			},
 			{
-				name: 'Save As',
+				name: 'Save as',
 				ellipsis: true,
-				shortcut: 'Shift + S',
 				target: 'file/save.save'
 			},
 			{
@@ -71,7 +68,6 @@ const menuDefinition = [
 			{
 				name: 'Print',
 				ellipsis: true,
-				shortcut: 'Ctrl+P',
 				target: 'file/print.print'
 			},
 			{
@@ -79,12 +75,10 @@ const menuDefinition = [
 			},
 			{
 				name: 'Quick Save',
-				shortcut: 'F9',
 				target: 'file/quicksave.quicksave'
 			},
 			{
 				name: 'Quick Load',
-				shortcut: 'F10',
 				target: 'file/quickload.quickload'
 			}
 		]
@@ -94,12 +88,10 @@ const menuDefinition = [
 		children: [
 			{
 				name: 'Undo',
-				shortcut: 'Ctrl+Z',
 				target: 'edit/undo.undo'
 			},
 			{
 				name: 'Redo',
-				shortcut: 'Ctrl+Y',
 				target: 'edit/redo.redo'
 			},
 			{
@@ -107,30 +99,96 @@ const menuDefinition = [
 			},
 			{
 				name: 'Delete Selection',
-				shortcut: 'Del',
 				target: 'edit/selection.delete'
 			},
 			{
-				name: 'Copy Selection',
-				target: 'layer/new.new_selection'
+				name: 'Cut',
+				target: 'edit/copy.cut'
 			},
 			{
-				name: 'Copy to Clipboard',
-				shortcut: 'Ctrl+C',
+				name: 'Copy to clipboard',
 				target: 'edit/copy.copy_to_clipboard'
 			},
 			{
 				name: 'Paste',
-				shortcut: 'Ctrl+V',
 				target: 'edit/paste.paste'
 			},
 			{
 				divider: true
 			},
 			{
+				name: 'Fill with Color',
+				target: 'edit/fill.fill'
+			}
+		]
+	},
+	{
+		name: 'Select',
+		children: [
+			{
 				name: 'Select All',
-				shortcut: 'Ctrl+A',
 				target: 'edit/selection.select_all'
+			},
+			{
+				name: 'Deselect',
+				target: 'edit/selection.deselect'
+			},
+			{
+				name: 'Reselect',
+				target: 'edit/selection.reselect'
+			},
+			{
+				name: 'Invert Selection',
+				target: 'edit/selection.invert'
+			},
+			{
+				divider: true
+			},
+			{
+				name: 'Subject',
+				target: 'image/remove_background.select_subject'
+			},
+			{
+				name: 'Color Range',
+				ellipsis: true,
+				target: 'edit/selection.color_range'
+			},
+			{
+				name: 'Modify',
+				children: [
+					{
+						name: 'Border',
+						ellipsis: true,
+						target: 'edit/selection.border'
+					},
+					{
+						name: 'Smooth',
+						ellipsis: true,
+						target: 'edit/selection.smooth'
+					},
+					{
+						name: 'Feather',
+						ellipsis: true,
+						target: 'edit/selection.feather'
+					},
+					{
+						name: 'Expand',
+						ellipsis: true,
+						target: 'edit/selection.expand'
+					},
+					{
+						name: 'Contract',
+						ellipsis: true,
+						target: 'edit/selection.contract'
+					}
+				]
+			},
+			{
+				divider: true
+			},
+			{
+				name: 'Quick Mask',
+				target: 'edit/selection.quick_mask'
 			}
 		]
 	},
@@ -141,34 +199,47 @@ const menuDefinition = [
 				name: 'Zoom',
 				children: [
 					{
-						name: 'Zoom In',
+						name: 'Zoom in',
 						target: 'view/zoom.in'
 					},
 					{
-						name: 'Zoom Out',
+						name: 'Zoom out',
 						target: 'view/zoom.out'
 					},
 					{
 						divider: true
 					},
 					{
-						name: 'Original Size',
+						name: 'Original size',
 						target: 'view/zoom.original'
 					},
 					{
-						name: 'Fit Window',
+						name: 'Fit window',
 						target: 'view/zoom.auto'
 					}
 				]
 			},
 			{
 				name: 'Grid',
-				shortcut: 'G',
-				target: 'view/grid.grid'
+				children: [
+					{
+						name: 'Show / Hide',
+						target: 'view/grid.grid'
+					},
+					{
+						name: 'Settings',
+						ellipsis: true,
+						target: 'view/grid.settings'
+					}
+				]
 			},
 			{
 				name: 'Guides',
 				children: [
+					{
+						name: 'Show / Hide',
+						target: 'view/guides.toggle'
+					},
 					{
 						name: 'Insert',
 						ellipsis: true,
@@ -186,10 +257,56 @@ const menuDefinition = [
 			},
 			{
 				name: 'Ruler',
-				target: 'view/ruler.ruler'
+				target: 'view/ruler.ruler',
+				checkable: true
+			},
+			{
+				name: 'Status Bar',
+				target: 'view/status_bar.status_bar',
+				checkable: true
 			},
 			{
 				divider: true
+			},
+			{
+				name: 'Panels',
+				children: [
+					{
+						name: 'Preview',
+						target: 'view/panels.toggle',
+						parameter: 'preview',
+						checkable: true
+					},
+					{
+						name: 'Colors',
+						target: 'view/panels.toggle',
+						parameter: 'colors',
+						checkable: true
+					},
+					{
+						name: 'History',
+						target: 'view/panels.toggle',
+						parameter: 'history',
+						checkable: true
+					},
+					{
+						name: 'Layers',
+						target: 'view/panels.toggle',
+						parameter: 'layers',
+						checkable: true
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Show / Hide All Panels',
+						target: 'view/panels.toggle_all'
+					},
+					{
+						name: 'Reset Panels',
+						target: 'view/panels.reset'
+					}
+				]
 			},
 			{
 				name: 'Full Screen',
@@ -202,7 +319,6 @@ const menuDefinition = [
 		children: [
 			{
 				name: 'Information',
-				shortcut: 'I',
 				ellipsis: true,
 				target: 'image/information.information'
 			},
@@ -214,7 +330,6 @@ const menuDefinition = [
 			{
 				name: 'Trim',
 				ellipsis: true,
-				shortcut: 'T',
 				target: 'image/trim.trim'
 			},
 			{
@@ -223,13 +338,21 @@ const menuDefinition = [
 			{
 				name: 'Resize',
 				ellipsis: true,
-				shortcut: 'R',
 				target: 'image/resize.resize'
+			},
+			{
+				name: 'AI Upscale',
+				ellipsis: true,
+				target: 'image/upscale.upscale'
 			},
 			{
 				name: 'Rotate',
 				ellipsis: true,
 				target: 'image/rotate.rotate'
+			},
+			{
+				name: 'Free Transform',
+				target: 'image/transform.transform'
 			},
 			{
 				name: 'Skew',
@@ -250,30 +373,41 @@ const menuDefinition = [
 				]
 			},
 			{
-				name: 'Translate',
-				ellipsis: true,
-				target: 'image/translate.translate'
+				divider: true
 			},
 			{
-				name: 'Opacity',
-				ellipsis: true,
-				target: 'image/opacity.opacity'
+				name: 'Remove Background',
+				target: 'image/remove_background.remove_background'
 			},
 			{
 				divider: true
 			},
 			{
-				name: 'Color Corrections',
+				name: 'Levels',
 				ellipsis: true,
-				target: 'image/color_corrections.color_corrections'
+				target: 'image/adjust.levels'
+			},
+			{
+				name: 'Curves',
+				ellipsis: true,
+				target: 'image/adjust.curves'
+			},
+			{
+				name: 'Vibrance',
+				ellipsis: true,
+				target: 'image/vibrance.vibrance'
 			},
 			{
 				name: 'Auto Adjust Colors',
-				shortcut: 'F',
 				target: 'image/auto_adjust.auto_adjust'
 			},
 			{
+				name: 'Auto Contrast',
+				target: 'image/auto_adjust.auto_contrast'
+			},
+			{
 				name: 'Decrease Color Depth',
+				ellipsis: true,
 				target: 'image/decrease_colors.decrease_colors'
 			},
 			{
@@ -296,7 +430,6 @@ const menuDefinition = [
 		children: [
 			{
 				name: 'New',
-				shortcut: 'N',
 				target: 'layer/new.new'
 			},
 			{
@@ -308,12 +441,23 @@ const menuDefinition = [
 			},
 			{
 				name: 'Duplicate',
-				shortcut: 'D',
 				target: 'layer/duplicate.duplicate'
+			},
+			{
+				name: 'Layer via Copy',
+				target: 'layer/duplicate.via_copy'
+			},
+			{
+				name: 'Layer via Cut',
+				target: 'layer/duplicate.via_cut'
 			},
 			{
 				name: 'Show / Hide',
 				target: 'layer/visibility.toggle'
+			},
+			{
+				name: 'Lock / Unlock',
+				target: 'layer/lock.toggle'
 			},
 			{
 				name: 'Delete',
@@ -336,6 +480,80 @@ const menuDefinition = [
 					{
 						name: 'Down',
 						target: 'layer/move.down'
+					},
+					{
+						name: 'To Top',
+						target: 'layer/move.top'
+					},
+					{
+						name: 'To Bottom',
+						target: 'layer/move.bottom'
+					}
+				]
+			},
+			{
+				name: 'Align',
+				children: [
+					{
+						name: 'Left Edges',
+						target: 'layer/align.left'
+					},
+					{
+						name: 'Horizontal Centers',
+						target: 'layer/align.center'
+					},
+					{
+						name: 'Right Edges',
+						target: 'layer/align.right'
+					},
+					{
+						name: 'Top Edges',
+						target: 'layer/align.top'
+					},
+					{
+						name: 'Vertical Centers',
+						target: 'layer/align.middle'
+					},
+					{
+						name: 'Bottom Edges',
+						target: 'layer/align.bottom'
+					}
+				]
+			},
+			{
+				name: 'Distribute',
+				children: [
+					{
+						name: 'Left Edges',
+						target: 'layer/align.distribute_left'
+					},
+					{
+						name: 'Horizontal Centers',
+						target: 'layer/align.distribute_center'
+					},
+					{
+						name: 'Right Edges',
+						target: 'layer/align.distribute_right'
+					},
+					{
+						name: 'Top Edges',
+						target: 'layer/align.distribute_top'
+					},
+					{
+						name: 'Vertical Centers',
+						target: 'layer/align.distribute_middle'
+					},
+					{
+						name: 'Bottom Edges',
+						target: 'layer/align.distribute_bottom'
+					},
+					{
+						name: 'Horizontal Spacing',
+						target: 'layer/align.distribute_horizontal'
+					},
+					{
+						name: 'Vertical Spacing',
+						target: 'layer/align.distribute_vertical'
 					}
 				]
 			},
@@ -352,6 +570,161 @@ const menuDefinition = [
 			{
 				name: 'Clear',
 				target: 'layer/clear.clear'
+			},
+			{
+				divider: true
+			},
+			{
+				name: 'Adjustment Layer',
+				children: [
+					{
+						name: 'Levels',
+						ellipsis: true,
+						target: 'layer/adjustment.levels'
+					},
+					{
+						name: 'Curves',
+						ellipsis: true,
+						target: 'layer/adjustment.curves'
+					},
+					{
+						name: 'Hue / Saturation',
+						ellipsis: true,
+						target: 'layer/adjustment.hue_saturation'
+					},
+					{
+						name: 'Exposure',
+						ellipsis: true,
+						target: 'layer/adjustment.exposure'
+					},
+					{
+						name: 'Color Balance',
+						ellipsis: true,
+						target: 'layer/adjustment.color_balance'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Edit Adjustment',
+						ellipsis: true,
+						target: 'layer/adjustment.edit'
+					},
+					{
+						name: 'Clip to layer below',
+						target: 'layer/adjustment.clip'
+					}
+				]
+			},
+			{
+				name: 'Layer Style',
+				children: [
+					{
+						name: 'Drop Shadow',
+						ellipsis: true,
+						target: 'layer/style.drop_shadow'
+					},
+					{
+						name: 'Inner Shadow',
+						ellipsis: true,
+						target: 'layer/style.inner_shadow'
+					},
+					{
+						name: 'Outer Glow',
+						ellipsis: true,
+						target: 'layer/style.outer_glow'
+					},
+					{
+						name: 'Inner Glow',
+						ellipsis: true,
+						target: 'layer/style.inner_glow'
+					},
+					{
+						name: 'Bevel and Emboss',
+						ellipsis: true,
+						target: 'layer/style.bevel'
+					},
+					{
+						name: 'Stroke',
+						ellipsis: true,
+						target: 'layer/style.stroke'
+					},
+					{
+						name: 'Color Overlay',
+						ellipsis: true,
+						target: 'layer/style.color_overlay'
+					},
+					{
+						name: 'Gradient Overlay',
+						ellipsis: true,
+						target: 'layer/style.gradient_overlay'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Copy Layer Style',
+						target: 'layer/style.copy'
+					},
+					{
+						name: 'Paste Layer Style',
+						target: 'layer/style.paste'
+					},
+					{
+						name: 'Clear Layer Style',
+						target: 'layer/style.clear'
+					}
+				]
+			},
+			{
+				name: 'Group',
+				children: [
+					{
+						name: 'New group',
+						target: 'layer/group.new'
+					},
+					{
+						name: 'Group Layer',
+						target: 'layer/group.group'
+					},
+					{
+						name: 'Ungroup',
+						target: 'layer/group.ungroup'
+					}
+				]
+			},
+			{
+				name: 'Mask',
+				children: [
+					{
+						name: 'Add Mask',
+						target: 'layer/mask.add'
+					},
+					{
+						name: 'Add Mask: Hide',
+						target: 'layer/mask.add_hidden'
+					},
+					{
+						name: 'Edit Mask',
+						target: 'layer/mask.edit'
+					},
+					{
+						name: 'Disable / Enable Mask',
+						target: 'layer/mask.toggle_enabled'
+					},
+					{
+						name: 'Invert Mask',
+						target: 'layer/mask.invert'
+					},
+					{
+						name: 'Apply Mask',
+						target: 'layer/mask.apply'
+					},
+					{
+						name: 'Delete Mask',
+						target: 'layer/mask.delete'
+					}
+				]
 			},
 			{
 				divider: true
@@ -382,13 +755,66 @@ const menuDefinition = [
 				divider: true
 			},
 			{
-				name: 'Common Filters',
+				name: 'Blur and Sharpen',
 				children: [
 					{
 						name: 'Gaussian Blur',
 						ellipsis: true,
 						target: 'effects/common/blur.blur'
 					},
+					{
+						name: 'Lens Blur',
+						ellipsis: true,
+						target: 'effects/lens_blur.lens_blur'
+					},
+					{
+						name: 'Motion Blur',
+						ellipsis: true,
+						target: 'effects/motion_blur.motion_blur'
+					},
+					{
+						name: 'Zoom Blur',
+						ellipsis: true,
+						target: 'effects/zoom_blur.zoom_blur'
+					},
+					{
+						name: 'Tilt Shift',
+						ellipsis: true,
+						target: 'effects/tilt_shift.tilt_shift'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Sharpen',
+						ellipsis: true,
+						target: 'effects/sharpen.sharpen'
+					},
+					{
+						name: 'Unsharp Mask',
+						ellipsis: true,
+						target: 'effects/unsharp_mask.unsharp_mask'
+					},
+				]
+			},
+			{
+				name: 'Noise',
+				children: [
+					{
+						name: 'Add Noise',
+						ellipsis: true,
+						target: 'effects/grains.grains'
+					},
+					{
+						name: 'Denoise',
+						ellipsis: true,
+						target: 'effects/denoise.denoise'
+					},
+				]
+			},
+			{
+				name: 'Color',
+				children: [
 					{
 						name: 'Brightness',
 						ellipsis: true,
@@ -400,24 +826,19 @@ const menuDefinition = [
 						target: 'effects/common/contrast.contrast'
 					},
 					{
-						name: 'Grayscale',
+						name: 'Saturate',
 						ellipsis: true,
-						target: 'effects/common/grayscale.grayscale'
+						target: 'effects/common/saturate.saturate'
 					},
 					{
-						name: 'Hue Rotate',
+						name: 'Hue rotate',
 						ellipsis: true,
 						target: 'effects/common/hue-rotate.hue_rotate'
 					},
 					{
-						name: 'Negative',
+						name: 'Grayscale',
 						ellipsis: true,
-						target: 'effects/common/invert.invert'
-					},
-					{
-						name: 'Saturate',
-						ellipsis: true,
-						target: 'effects/common/saturate.saturate'
+						target: 'effects/common/grayscale.grayscale'
 					},
 					{
 						name: 'Sepia',
@@ -425,14 +846,84 @@ const menuDefinition = [
 						target: 'effects/common/sepia.sepia'
 					},
 					{
-						name: 'Shadow',
+						name: 'Negative',
 						ellipsis: true,
-						target: 'effects/common/shadow.shadow'
+						target: 'effects/common/invert.invert'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Black and White',
+						ellipsis: true,
+						target: 'effects/black_and_white.black_and_white'
+					},
+					{
+						name: 'Gradient Map',
+						ellipsis: true,
+						target: 'effects/gradient_map.gradient_map'
+					},
+					{
+						name: 'Heatmap',
+						target: 'effects/heatmap.heatmap'
 					},
 				]
 			},
 			{
-				name: 'Instagram Filters',
+				name: 'Stylize',
+				children: [
+					{
+						name: 'Edge',
+						target: 'effects/edge.edge'
+					},
+					{
+						name: 'Emboss',
+						target: 'effects/emboss.emboss'
+					},
+					{
+						name: 'Pencil',
+						target: 'effects/pencil.pencil'
+					},
+					{
+						name: 'Blueprint',
+						target: 'effects/blueprint.blueprint'
+					},
+					{
+						name: 'Solarize',
+						target: 'effects/solarize.solarize'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Oil',
+						ellipsis: true,
+						target: 'effects/oil.oil'
+					},
+					{
+						name: 'Swirl',
+						ellipsis: true,
+						target: 'effects/swirl.swirl'
+					},
+					{
+						name: 'Mosaic',
+						ellipsis: true,
+						target: 'effects/mosaic.mosaic'
+					},
+					{
+						name: 'Hexagonal Pixelate',
+						ellipsis: true,
+						target: 'effects/hexagonal_pixelate.hexagonal_pixelate'
+					},
+					{
+						name: 'Dot Screen',
+						ellipsis: true,
+						target: 'effects/dot_screen.dot_screen'
+					},
+				]
+			},
+			{
+				name: 'Photo Filters',
 				children: [
 					{
 						name: '1977',
@@ -469,116 +960,21 @@ const menuDefinition = [
 					{
 						name: 'X-Pro II',
 						target: 'effects/instagram/xpro2.xpro2'
-					}
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Vintage',
+						ellipsis: true,
+						target: 'effects/vintage.vintage'
+					},
+					{
+						name: 'Vignette',
+						ellipsis: true,
+						target: 'effects/vignette.vignette'
+					},
 				]
-			},
-			{
-				name: 'Black and White',
-				ellipsis: true,
-				target: 'effects/black_and_white.black_and_white'
-			},
-			{
-				name: 'Borders',
-				ellipsis: true,
-				target: 'effects/borders.borders'
-			},
-			{
-				name: 'Blueprint',
-				target: 'effects/blueprint.blueprint'
-			},
-			{
-				name: 'Box Blur',
-				ellipsis: true,
-				target: 'effects/box_blur.box_blur'
-			},
-			{
-				name: 'Denoise',
-				ellipsis: true,
-				target: 'effects/denoise.denoise'
-			},
-			{
-				name: 'Dither',
-				ellipsis: true,
-				target: 'effects/dither.dither'
-			},
-			{
-				name: 'Dot Screen',
-				ellipsis: true,
-				target: 'effects/dot_screen.dot_screen'
-			},
-			{
-				name: 'Edge',
-				target: 'effects/edge.edge'
-			},
-			{
-				name: 'Emboss',
-				target: 'effects/emboss.emboss'
-			},
-			{
-				name: 'Enrich',
-				ellipsis: true,
-				target: 'effects/enrich.enrich'
-			},
-			{
-				name: 'Grains',
-				ellipsis: true,
-				target: 'effects/grains.grains'
-			},
-			{
-				name: 'Heatmap',
-				target: 'effects/heatmap.heatmap'
-			},
-			{
-				name: 'Mosaic',
-				ellipsis: true,
-				target: 'effects/mosaic.mosaic'
-			},
-			{
-				name: 'Night Vision',
-				target: 'effects/night_vision.night_vision'
-			},
-			{
-				name: 'Oil',
-				ellipsis: true,
-				target: 'effects/oil.oil'
-			},
-			{
-				name: 'Pencil',
-				target: 'effects/pencil.pencil'
-			},
-			{
-				name: 'Sharpen',
-				ellipsis: true,
-				target: 'effects/sharpen.sharpen'
-			},
-			{
-				name: 'Solarize',
-				target: 'effects/solarize.solarize'
-			},
-			{
-				name: 'Tilt Shift',
-				ellipsis: true,
-				target: 'effects/tilt_shift.tilt_shift'
-			},
-			{
-				name: 'Vignette',
-				ellipsis: true,
-				target: 'effects/vignette.vignette'
-			},
-			{
-				name: 'Vibrance',
-				ellipsis: true,
-				target: 'effects/vibrance.vibrance'
-			},
-			{
-				name: 'Vintage',
-				ellipsis: true,
-				target: 'effects/vintage.vintage'
-			},
-			{
-				name: 'Zoom Blur',
-				ellipsis: true,
-				target: 'effects/zoom_blur.zoom_blur'
 			}
 		]
 	},
@@ -590,11 +986,7 @@ const menuDefinition = [
 				target: 'tools/sprites.sprites'
 			},
 			{
-				name: 'Key-Points',
-				target: 'tools/keypoints.keypoints'
-			},
-			{
-				name: 'Content Fill',
+				name: 'Extend edges',
 				ellipsis: true,
 				target: 'tools/content_fill.content_fill'
 			},
@@ -602,19 +994,14 @@ const menuDefinition = [
 				divider: true
 			},
 			{
-				name: 'Color Zoom',
+				name: 'Color to Alpha',
 				ellipsis: true,
-				target: 'tools/color_zoom.color_zoom'
+				target: 'tools/color_to_alpha.color_to_alpha'
 			},
 			{
 				name: 'Replace Color',
 				ellipsis: true,
 				target: 'tools/replace_color.replace_color'
-			},
-			{
-				name: 'Restore Alpha',
-				ellipsis: true,
-				target: 'tools/restore_alpha.restore_alpha'
 			},
 			{
 				name: 'External',
@@ -738,7 +1125,6 @@ const menuDefinition = [
 			},
 			{
 				name: 'Search',
-				shortcut: 'F3',
 				ellipsis: true,
 				target: 'tools/search.search'
 			},
@@ -756,6 +1142,10 @@ const menuDefinition = [
 				name: 'Keyboard Shortcuts',
 				ellipsis: true,
 				target: 'help/shortcuts.shortcuts'
+			},
+			{
+				name: 'Open Sample Image',
+				target: 'file/open.open_sample'
 			},
 			{
 				name: 'Report Issues',

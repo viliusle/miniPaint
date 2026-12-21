@@ -18,6 +18,12 @@ export class Update_layer_action extends Base_action {
 		this.old_settings = {};
 	}
 
+	get_changed_layer_ids() {
+		//allowed on locked layer
+		var unlocked = ['locked', 'visible', 'name'];
+		return Object.keys(this.settings).every((key) => unlocked.includes(key)) ? [] : [this.layer_id];
+	}
+
 	async do() {
 		super.do();
 		this.reference_layer = app.Layers.get_layer(this.layer_id);

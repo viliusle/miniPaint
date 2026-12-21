@@ -15,6 +15,10 @@ export class Clear_layer_action extends Base_action {
 		this.delete_layer_settings_action = null;
 	}
 
+	get_changed_layer_ids() {
+		return [this.layer_id];
+	}
+
 	async do() {
 		super.do();
 		let layer = app.Layers.get_layer(this.layer_id);
@@ -32,6 +36,7 @@ export class Clear_layer_action extends Base_action {
 			rotate: 0,
 			data: null,
 			params: {},
+			styles: null,
 			status: null,
 			render_function: null,
 			type: null

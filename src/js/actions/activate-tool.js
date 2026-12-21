@@ -22,9 +22,8 @@ export class Activate_tool_action extends Base_action {
 		this.old_key = app.GUI.GUI_tools.active_tool;
 
 		if (this.key !== this.old_key || this.ignore_same_tool) {
-
-			//reset last
-			document.querySelector('#tools_container .' + this.old_key).classList.remove("active");
+			//new tool starts with new object
+			app.GUI.GUI_object.deselect();
 
 			//send exit event to old previous tool
 			if (config.TOOL.on_leave != undefined) {
@@ -40,8 +39,7 @@ export class Activate_tool_action extends Base_action {
 
 			//change active
 			app.GUI.GUI_tools.active_tool = key;
-			document.querySelector('#tools_container .' + app.GUI.GUI_tools.active_tool)
-				.classList.add("active");
+			app.GUI.GUI_tools.show_active_tool();
 			for (let i in config.TOOLS) {
 				if (config.TOOLS[i].name == app.GUI.GUI_tools.active_tool) {
 					config.TOOL = config.TOOLS[i];
@@ -56,7 +54,7 @@ export class Activate_tool_action extends Base_action {
 
 			//set default cursor
 			const mainWrapper = document.getElementById('main_wrapper');
-			const defaultCursor = config.TOOL && config.TOOL.name === 'text' ? 'text' : 'default';
+			const defaultCursor = app.GUI.GUI_tools.get_default_cursor();
 			if (mainWrapper.style.cursor != defaultCursor) {
 				mainWrapper.style.cursor = defaultCursor;
 			}
@@ -83,6 +81,7 @@ export class Activate_tool_action extends Base_action {
 
 	async undo() {
 		super.undo();
+		app.GUI.GUI_object.deselect();
 
 		// Undo activate actions
 		if (this.tool_activate_actions) {
@@ -93,14 +92,9 @@ export class Activate_tool_action extends Base_action {
 			this.tool_activate_actions = null;
 		}
 
-		//reset last
-		document.querySelector('#tools_container .' + this.key)
-			.classList.remove("active");
-
 		//change active
 		app.GUI.GUI_tools.active_tool = this.old_key;
-		document.querySelector('#tools_container .' + app.GUI.GUI_tools.active_tool)
-			.classList.add("active");
+		app.GUI.GUI_tools.show_active_tool();
 		for (let i in config.TOOLS) {
 			if (config.TOOLS[i].name == app.GUI.GUI_tools.active_tool) {
 				config.TOOL = config.TOOLS[i];
@@ -112,7 +106,7 @@ export class Activate_tool_action extends Base_action {
 
 		//set default cursor
 		const mainWrapper = document.getElementById('main_wrapper');
-		const defaultCursor = config.TOOL && config.TOOL.name === 'text' ? 'text' : 'default';
+		const defaultCursor = app.GUI.GUI_tools.get_default_cursor();
 		if (mainWrapper.style.cursor != defaultCursor) {
 			mainWrapper.style.cursor = defaultCursor;
 		}

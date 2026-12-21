@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+	<!-- finger with trace: smudge tool -->
+	<path d="M190,40a44,44 0 0 1 44,44v150l150,30c40,8 66,44 60,84l-18,134H210L90,330c-16,-20 -12,-46 6,-58c18,-12 38,-8 50,6V84a44,44 0 0 1 44,-44z"/>
+	<path fill="none" stroke="#000" stroke-width="26" stroke-linecap="round" d="M290,70c40,-30 70,30 110,0s50,-10 70,0M290,140c40,-30 70,30 110,0s50,-10 70,0"/>
+</svg>

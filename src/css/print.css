@@ -1,34 +1,30 @@
+#print_canvas{
+	display: none;
+}
 @media print{
+	@page{
+		margin: 10mm;
+	}
+	html,
 	body{
-		background:none !important;
-		background: #fff;
-		background-color: #fff;
-		font-family: Arial,Helvetica,Verdana;
-		width:auto !important;
-		padding:5px !important;
-		font-size: 12px;
+		background: #fff !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		width: auto !important;
+		height: auto !important;
+		overflow: visible !important;
 	}
-	progress,
-	.menu,
-	.sidebar_left,
-	.sidebar_right,
-	.submenu,
-	.main_menu{
-		display: none;
-		height: 0;
-		width: 0;
+	/* print only rendered document, no editor GUI (guides, grid, rulers, selection, panels...) */
+	body.print_mode > *{
+		display: none !important;
 	}
-	.main_wrapper{
-		margin:0px;
-		padding:0px;
-	}
-	canvas{
-		border:0px;
-		position: absolute;
-		top:0px;
-		left:0px;
-	}
-	.canvas_wrapper canvas{
-		border:0;
+	body.print_mode > #print_canvas{
+		display: block !important;
+		max-width: 100%;
+		max-height: 100vh;
+		width: auto;
+		height: auto;
+		margin: 0 auto;
+		break-inside: avoid;
 	}
 }

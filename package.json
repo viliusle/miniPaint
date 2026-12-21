@@ -1,6 +1,6 @@
 {
   "name": "miniPaint",
-  "version": "4.16.0",
+  "version": "5.00.0",
   "author": "Vilius L.",
   "description": "Online graphics editing tool lets create, edit images using HTML5 technologies.",
   "keywords": [
@@ -13,7 +13,13 @@
   "scripts": {
     "server": "webpack serve --mode development --env development --open",
     "dev": "webpack --mode development",
-    "build": "webpack --mode production"
+    "build": "webpack --mode production",
+    "lint": "eslint .",
+    "test": "playwright test",
+    "test:changed": "node tests/changed.js",
+    "bench": "playwright test --config playwright.bench.config.js",
+    "i18n:extract": "node --no-warnings tools/i18n/i18n.mjs extract",
+    "i18n:status": "node --no-warnings tools/i18n/i18n.mjs status"
   },
   "repository": {
     "type": "git",
@@ -25,8 +31,12 @@
     "@babel/core": "^7.14.5",
     "@babel/plugin-transform-runtime": "^7.14.5",
     "@babel/preset-env": "^7.14.5",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "babel-loader": "^8.2.2",
     "css-loader": "^5.2.6",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "source-map-loader": "^3.0.0",
     "style-loader": "^2.0.0",
     "webpack": "^5.106.2",
@@ -36,17 +46,16 @@
   "dependencies": {
     "@babel/runtime": "^7.14.5",
     "@jsquash/avif": "^2.1.1",
+    "ag-psd": "34.2.6",
     "alertifyjs": "^1.13.1",
-    "blueimp-canvas-to-blob": "^3.28.0",
     "exif-js": "^2.3.0",
     "file-saver": "^2.0.5",
     "fuzzysort": "^1.1.4",
     "gif.js.optimized": "^1.0.1",
-    "hermite-resize": "git+https://github.com/viliusle/Hermite-resize.git",
     "jquery": "^3.5.1",
+    "onnxruntime-web": "1.31.1",
     "pica": "^7.0.0",
     "semver-compare": "^1.0.0",
-    "uuid": "^14.0.3",
     "webfontloader": "^1.6.28"
   }
 }

@@ -11,13 +11,14 @@
 	overflow: hidden;
 
 	-ms-grid-rows: auto 1fr;
-	grid-template-rows: auto 1fr;
+	grid-template-rows: auto 1fr auto;
 	-ms-grid-columns: auto 1fr auto;
 	grid-template-columns: auto 1fr auto;
 
 	grid-template-areas:
 		"submenu submenu submenu"
-		"sidebar_left main sidebar_right";
+		"sidebar_left main sidebar_right"
+		"sidebar_left status_bar sidebar_right";
 }
 .trn{}
 .toggle{
@@ -68,7 +69,8 @@
 	user-select: none;
 	border-radius: 4px;
 }
-.sidebar_right .block{
+.sidebar_right .block,
+.floating_panels .block{
 	background-color: #68727b;
 	background-color: var(--block-background-color);
 	border-bottom: none;
@@ -162,12 +164,15 @@ body .sp-preview{
 	height: 30px;
 	background: url('images/logo.svg?v=2') no-repeat center center;
 	background-size: auto 28px;
+	filter: var(--logo-filter, none);
 }
 .logo:hover:after{
 	left: 2px;
 }
 .about-logo{
-	margin-left:22%;
+	margin-left: calc(50% - 100px);
+	margin-bottom: 10px;
+	margin-top: 10px;
 }
 .about-name{
 	font-size:15px;
@@ -227,7 +232,7 @@ body .sp-preview{
 .attributes .item{
 	display: inline-flex;
 	align-items: center;
-	margin-right: 20px;
+	margin-right: 15px;
 }
 .attributes .item > label {
 	margin: 0 .5rem 0 0;
@@ -241,10 +246,82 @@ body .sp-preview{
 	padding: 0;
 	border: .2rem solid var(--input-background-color);
 	width: 3rem;
+	height: 2.4rem; /* same as icon buttons, so the bar has the same height for every tool */
 }
 .attributes .item > button:not(.ui_icon_button){
 	display: inline-block;
 	padding: 3px 10px;
+}
+/* keep ratio, bold...: without text two states must be clearly different */
+.attributes .ui_icon_button[aria-pressed="true"],
+.attributes .ui_icon_button[aria-pressed="true"]:hover{
+	background: var(--background-color-active);
+}
+.attributes .ui_icon_button[aria-pressed="true"] img{
+	filter: var(--menu-icons-filter-active);
+}
+.attributes .ui_icon_button[aria-pressed="false"]:not(:hover) img{
+	opacity: 0.6;
+}
+.attributes > *{
+	flex: none;
+}
+.attributes .item.joined{
+	margin-left: -8px;
+}
+.attributes .object_label{
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	margin-right: 15px;
+	padding-right: 15px;
+	border-right: 1px solid var(--border-color);
+}
+.attributes .object_label b{
+	max-width: 130px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.attributes .new_object{
+	padding: 1px 6px;
+	border-radius: var(--button-border-radius);
+	background-color: var(--background-color-active);
+	color: var(--text-color-active);
+}
+.attributes .more{
+	display: inline-flex;
+	align-items: center;
+	margin-left: auto;
+}
+.attributes .more_button{
+	padding: 3px 10px;
+}
+.attributes .more_button:after{
+	content: " \25BE";
+}
+.attributes .more_popup{
+	display: none;
+	position: fixed;
+	z-index: 10;
+	max-width: 320px;
+	max-height: 70vh;
+	overflow-y: auto;
+	padding: 10px;
+	background-color: var(--area-background-color);
+	border: 1px solid var(--border-color);
+	border-radius: var(--button-border-radius);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.attributes .more_popup.open{
+	display: block;
+}
+.attributes .more_popup .item{
+	display: flex;
+	justify-content: space-between;
+	margin: 0 0 8px 0;
+}
+.attributes .more_popup .item:last-child{
+	margin-bottom: 0;
 }
 
 /* ========== left sidebar ================================================== */
@@ -259,13 +336,16 @@ body .sp-preview{
 	background-color: var(--section-background-color);
 	padding: 0 5px 5px 0;
 	margin-right: 5px;
-	overflow: hidden;
 	align-self: start;
-	width: 40px;
-	overflow-y: auto;
 	max-height: 100%;
+	box-sizing: border-box;
+	/* vertical inline direction: items flow down and wrap into new columns, width follows content */
+	writing-mode: vertical-lr;
+	overflow: hidden auto;
 }
 .sidebar_left .item{
+	writing-mode: horizontal-tb;
+	flex: none;
 	position: relative;
 	display:block;
 	background-color: var(--area-background-color);
@@ -298,11 +378,10 @@ body .sp-preview{
 	filter: var(--menu-icons-filter-active);
 }
 
-/*
-IMPORTANT: any new icon should also must be added on /service-worker.js + its version should be updated - FEATURE DISABLED
- */
 .sidebar_left .select:after{ background-image: url('images/icons/select.svg'); }
 .sidebar_left .selection:after{ background-image: url('images/icons/selection.svg'); }
+.sidebar_left .lasso:after{ background-image: url('images/icons/lasso.svg'); }
+.sidebar_left .magic_wand:after{ background-image: url('images/icons/magic_wand.svg'); }
 .sidebar_left .brush:after{ background-image: url('images/icons/brush.svg'); }
 .sidebar_left .pencil:after{ background-image: url('images/icons/pencil.svg'); }
 .sidebar_left .pick_color:after{ background-image: url('images/icons/pick_color.svg'); }
@@ -310,17 +389,81 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 .sidebar_left .magic_erase:after{ background-image: url('images/icons/magic_erase.svg'); }
 .sidebar_left .fill:after{ background-image: url('images/icons/fill.svg'); }
 .sidebar_left .media:after{ background-image: url('images/icons/media.svg'); }
-.sidebar_left .shape:after{ background-image: url('images/icons/shape.svg'); }
+.sidebar_left .shape:after{ background-image: var(--shape-icon, url('images/icons/shape.svg')); }
+/* has menu */
+.sidebar_left .shape:before{
+	position: absolute;
+	content: '';
+	right: 2px;
+	bottom: 2px;
+	border: 3px solid;
+	border-color: transparent currentColor currentColor transparent;
+	opacity: 0.7;
+}
 .sidebar_left .text:after{ background-image: url('images/icons/text.svg'); background-size: 16px auto; }
 .sidebar_left .gradient:after{ background-image: url('images/icons/gradient.png'); background-size: 18px 12px; filter: none; }
 .sidebar_left .clone:after{ background-image: url('images/icons/clone.svg'); }
 .sidebar_left .remove:after{ background-image: url('images/icons/remove.svg'); }
+.sidebar_left .heal:after{ background-image: url('images/icons/heal.svg'); }
+.sidebar_left .transform:after{ background-image: url('images/icons/transform.svg'); }
 .sidebar_left .crop:after{ background-image: url('images/icons/crop.svg'); }
 .sidebar_left .blur:after{ background-image: url('images/icons/blur.svg'); }
 .sidebar_left .sharpen:after{ background-image: url('images/icons/sharpen.svg'); }
+.sidebar_left .smudge:after{ background-image: url('images/icons/smudge.svg'); }
+.sidebar_left .dodge_burn:after{ background-image: url('images/icons/dodge_burn.svg'); }
 .sidebar_left .desaturate:after{ background-image: url('images/icons/desaturate.svg'); }
 .sidebar_left .bulge_pinch:after{ background-image: url('images/icons/bulge_pinch.svg'); }
 .sidebar_left .animation:after{ background-image: url('images/icons/animation.svg'); }
+
+#shapes_menu{
+	position: fixed;
+	z-index: 10;
+	display: grid;
+	gap: 2px;
+	padding: 5px;
+	background-color: var(--area-background-color);
+	border: 1px solid var(--border-color);
+	border-radius: var(--button-border-radius);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+#shapes_menu button{
+	display: block;
+	padding: 2px;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: var(--button-border-radius);
+	cursor: pointer;
+}
+#shapes_menu button:hover,
+#shapes_menu button:focus-visible{
+	background-color: var(--background-color-hover);
+}
+#shapes_menu button:focus-visible{
+	outline: 1px solid currentColor;
+}
+#shapes_menu canvas{
+	display: block;
+	filter: var(--menu-icons-filter);
+}
+#shapes_menu button[aria-checked="true"],
+#shapes_menu button[aria-checked="true"]:hover,
+#shapes_menu button[aria-checked="true"]:focus-visible{
+	background-color: var(--background-color-active);
+}
+#shapes_menu [aria-checked="true"] canvas{
+	filter: var(--menu-icons-filter-active);
+}
+
+/* large tool icons (accessibility setting) */
+.large_tool_icons .sidebar_left .item{
+	height: 36px;
+	width: 44px;
+}
+.large_tool_icons .sidebar_left .item:after{
+	background-size: 28px 28px;
+}
+.large_tool_icons .sidebar_left .text:after{ background-size: 22px auto; }
+.large_tool_icons .sidebar_left .gradient:after{ background-size: 26px 17px; }
 
 @media screen and (max-width:550px){
 	#sidebar_left{
@@ -337,39 +480,99 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	z-index: 2;
 	display: flex;
 	flex-direction: column;
-	transition: 0.2s;
+	transition: right 0.2s; /* small screens */
 	overflow-x: hidden;
-	overflow-y: scroll;
+	overflow-y: auto; /* only if panels do not fit even with short layers list */
 	margin: 0 5px;
 	width: 200px;
 }
 .sidebar_right.active{
 	right: 0 !important;
 }
-.sidebar_right .block.layers{
-	flex: 1;
+/* layers list scrolls inside of its panel, other panels stay visible */
+.sidebar_right .block.layers:not(.hidden){
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 150px;
 }
 .sidebar_right .block.layers .content{
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
 	padding-bottom: 25px;
 }
 
 /* preview */
 .canvas_preview_wrapper{
-	position:relative;
-	height:100px;
-	margin: 5px 5px 10px 5px;
+	position: relative;
+	width: 176px; /* size is set in gui-preview.js */
+	height: 100px;
+	margin: 6px auto;
+	overflow: hidden;
+	border-radius: 2px;
+}
+.canvas_preview_wrapper canvas{
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.canvas_preview_wrapper.can_move canvas{
+	cursor: grab;
+	touch-action: none;
+}
+.canvas_preview_wrapper.dragging canvas{
+	cursor: grabbing;
+}
+/* visible area: everything else is darker */
+.canvas_preview_view{
+	display: none;
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 3;
+	box-sizing: border-box;
+	border: 1px solid #fff;
+	outline: 1px solid rgba(0, 0, 0, 0.6);
+	box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.45);
+	pointer-events: none;
+}
+.can_move .canvas_preview_view{
+	display: block;
 }
 .canvas_preview_details{
-	padding: 0 5px;
+	padding: 0 6px 8px 6px;
+}
+.canvas_preview_details .zoom_row{
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	direction: ltr;
+}
+.canvas_preview_details .zoom_row + .zoom_row{
+	margin-top: 6px;
 }
 .canvas_preview_details button{
+	flex: 1 1 0;
+	min-width: 0;
+	height: 22px;
 	margin: 0;
+	padding: 0 4px;
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-.preview canvas{
-	cursor: pointer;
+#zoom_less,
+#zoom_more{
+	flex: none;
+	width: 24px;
 }
-.details input{
-	padding: 5px 10px;
+.canvas_preview_details input[type="range"]{
+	flex: 1;
+	min-width: 0;
+	margin: 0;
 }
 
 /* color */
@@ -382,201 +585,411 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 }
 
 /* layers */
+.layers_head{
+	position: sticky;
+	top: -7.5px; /* sticky offset is inside of padding of .content: same as margin, else it covers first layer */
+	z-index: 2;
+	margin: -7.5px -5px 0 -5px;
+	padding: 7.5px 5px 5px 5px;
+	background-color: var(--block-background-color);
+	border-bottom: 1px solid var(--border-color);
+}
+.layers_toolbar{
+	display: flex;
+	align-items: center;
+	gap: 1px;
+}
+.layers_toolbar .separator{
+	flex: none;
+	width: 1px;
+	height: 14px;
+	margin: 0 2px;
+	background-color: var(--border-color);
+}
+.layers_toolbar button{
+	flex: 1 1 0;
+	min-width: 0;
+	max-width: 34px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+}
+.layers_toolbar button:hover{
+	background-color: var(--background-color-hover);
+}
+/* icons have color of text */
+.layers_toolbar button:before,
+.layers_list .visibility:before,
+.layers_list .toggle_arrow:before,
+.layers_list .layer_effects:after,
+.layers_list .layer_clip:before,
+.layers_list .layer_thumbnail.icon:before,
+.layers_list .delete:before,
+.layers_list .lock:before{
+	content: '';
+	display: block;
+	width: 16px;
+	height: 16px;
+	margin: 0 auto;
+	background-color: currentColor;
+	-webkit-mask: var(--icon) no-repeat center / contain;
+	mask: var(--icon) no-repeat center / contain;
+}
+.layers_toolbar .layer_add{ --icon: url(images/icons/layer-new.svg); }
+.layers_toolbar .layer_group_add{ --icon: url(images/icons/folder-new.svg); }
+.layers_toolbar .layer_duplicate{ --icon: url(images/icons/layer-duplicate.svg); }
+.layers_toolbar .layer_mask_add{ --icon: url(images/icons/layer-mask.svg); }
+.layers_toolbar .layer_raster{ --icon: url(images/icons/layer-raster.svg); }
+.layers_toolbar .layer_up{ --icon: url(images/icons/layer-up.svg); }
+.layers_toolbar .layer_down{ --icon: url(images/icons/layer-down.svg); }
+.layers_toolbar .layer_delete{ --icon: url(images/icons/trash.svg); }
+.layers_toolbar .layer_delete:hover{
+	color: var(--text-color-red);
+}
+
 .layers_list{
-	margin-top: 10px;
+	margin: 4px -3px 0 -3px;
 }
-.layers_arrow{
-	display:inline-block;
-	float:right;
-	margin-left:5px;
-	padding:1px 8px;
-	border:1px solid #444;
-	border-color: var(--border-color);
-	text-decoration:none;
-	color:var(--text-color);
-	font-size:12px;
+.layers_list button{
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+	color: inherit;
 }
-.layer_add{
-	display:inline-block;
-	padding:1px 8px;
-	margin-right: 10px;
-	background-color: #419147;
-	background-color: var(--background-color-active);
-	border:1px solid #444;
-	border-color: var(--border-color);
-	color: var(--text-color-active);
-	cursor:pointer;
-	text-decoration:none;
+.layers_list button:focus-visible{
+	outline: 2px solid var(--input-border-color-active);
+	outline-offset: -2px;
 }
 .layers_list .item{
-	margin-bottom:2px;
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 28px;
+	margin-bottom: 1px;
+	padding-right: 3px;
+	border-radius: 4px;
+	cursor: pointer;
+	--indent: calc(var(--level) * 12px);
 }
-.layers_list .layer_name{
-	display:block;
-	padding:1px 5px 3px 5px;
-	height:19px;
-	width: calc(100% - 44px);
-	text-align: left;
-	overflow:hidden;
-	background-color:#989898;
+.layers_list .item:hover{
 	background-color: var(--area-background-color);
-	border:1px solid #393939;
-	border-color: var(--border-color);
-	border-radius:3px;
-	cursor:pointer;
-	overflow:hidden;
-	font-size: 12px;
-	color:var(--text-color);
-	white-space: nowrap;
 }
-.layers_list .item.shorter .layer_name{
-	width: calc(100% - 63px);
-}
-.layers_list .item.active .layer_name{
+.layers_list .item.active{
 	background-color: var(--background-color-active);
 	color: var(--text-color-active);
 }
-.layers_list .arrow_down{
-	position: relative;
-	float:left;
-	margin-right: 5px;
-	width:10px;
-	height:19px;
-	opacity: 0.4;
-}
-.layers_list .arrow_down:after{
-	position: absolute;
+/* other selected layers: weaker color of active one */
+.layers_list .item.selected:before{
 	content: '';
-	left:0;
-	top:0;
-	bottom:0;
-	right:0;
-	filter: var(--menu-icons-filter);
-	background: url('images/icons/arrow-down.svg') no-repeat center center;
-	background-size: 12px auto;
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background-color: var(--background-color-active);
+	opacity: 0.35;
+	pointer-events: none;
 }
+.layers_list .item > *{
+	position: relative;
+	flex: none;
+}
+/* always in first column, also in groups */
 .layers_list .visibility{
-	position: relative;
-	float:left;
-	cursor:pointer;
-	padding:0px 3px 0px 3px;
-	margin-right: 5px;
-	width:20px;
-	height:19px;
-	opacity:0.1;
-	border: none;
-	background: transparent;
-	box-shadow: none;
+	width: 22px;
+	height: 100%;
+	margin-right: var(--indent);
+	opacity: 0.35;
+	--icon: url(images/icons/view-off.svg);
 }
-.layers_list .visibility:after{
-	position: absolute;
-	content: '';
-	left:0;
-	top:0;
-	bottom:0;
-	right:0;
+.layers_list .visibility.visible{
+	opacity: 0.8;
+	--icon: url(images/icons/view.svg);
+}
+.layers_list .visibility:hover{
+	opacity: 1;
+}
+.layers_list .hidden_layer > :not(.visibility),
+.layers_list .hidden_by_group > *{
+	opacity: 0.5;
+}
+.layers_list .toggle_arrow{
+	width: 14px;
+	height: 100%;
+	margin: 0 -3px;
+	--icon: url(images/icons/chevron.svg);
+}
+.layers_list .toggle_arrow:before,
+.layers_list .layer_effects:after{
+	width: 10px;
+	height: 10px;
+}
+.layers_list [aria-expanded="false"].toggle_arrow:before,
+.layers_list [aria-expanded="false"].layer_effects:after{
+	transform: rotate(-90deg);
+}
+.layers_list .layer_clip{
+	width: 11px;
+	--icon: url(images/icons/layer-clip.svg);
+}
+.layers_list .layer_clip:before{
+	width: 11px;
+	height: 11px;
+}
+.layers_list .layer_thumbnail,
+.layers_list .layer_mask{
+	width: 22px;
+	height: 22px;
+	border-radius: 2px;
+}
+.layers_list canvas.layer_thumbnail:not(.shape){
+	/* transparent pixels */
+	background: repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.layers_list .layer_thumbnail.shape{
 	filter: var(--menu-icons-filter);
-	background: url('images/icons/view.svg') no-repeat center center;
-	background-size: 18px auto;
 }
-.layers_list .visible{ opacity:0.4; }
+.layers_list .layer_thumbnail.icon{
+	display: flex;
+	align-items: center;
+}
+.layers_list .layer_thumbnail.folder{
+	width: 18px;
+	--icon: url(images/icons/folder.svg);
+}
+.layers_list .layer_adjustment{
+	--icon: url(images/icons/adjustment.svg);
+}
+.layers_list .layer_adjustment:hover{
+	background-color: rgba(127, 127, 127, 0.4);
+}
+.layers_list .layer_mask{
+	margin: 0 2px;
+	background-color: #000;
+	box-shadow: 0 0 0 1px rgba(127, 127, 127, 0.6);
+}
+.layers_list .layer_mask.editing{
+	outline: 2px solid var(--background-color-active);
+	outline-offset: 1px;
+}
+.layers_list .active .layer_mask.editing{
+	outline-color: var(--text-color-active);
+}
+.layers_list .layer_mask.disabled{
+	opacity: 0.4;
+	outline: 2px dashed #c00;
+}
+.layers_list .item .layer_name{
+	flex: 1 1 0;
+	height: 100%;
+	overflow: hidden;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+}
+.layers_list .is_group .layer_name{
+	font-weight: bold;
+}
+.layers_list .item .layer_rename{
+	flex: 1 1 0;
+	min-width: 0;
+	height: 22px;
+	padding: 0 3px;
+	font-size: 12px;
+	z-index: 2;
+}
+/* delete and lock: over right end of name, shown on hover. Lock is always visible on locked layer. */
+.layers_list .item .layer_actions{
+	position: absolute;
+	top: 0;
+	right: 3px;
+	display: flex;
+	height: 100%;
+}
+.layers_list .has_effects .layer_actions{
+	right: 31px;
+}
+.layers_list .layer_actions button{
+	width: 18px;
+	opacity: 0;
+}
+.layers_list .layer_actions button:before{
+	width: 12px;
+	height: 12px;
+}
+.layers_list .lock{
+	--icon: url(images/icons/lock.svg);
+}
 .layers_list .delete{
-	float:right;
-	cursor:pointer;
-	padding:0px 3px 0px 3px;
-	width:12px;
-	height:19px;
-	margin-left: 5px;
-	background: transparent url(images/icons/delete.svg) no-repeat center center;
-	background-size: 10px 10px;
-	border: none;
-	box-shadow: none;
+	--icon: url(images/icons/trash.svg);
 }
-/* filters */
+.layers_list .item:hover .layer_actions button,
+.layers_list .layer_actions button:focus-visible,
+.layers_list .locked_by_group .lock{
+	opacity: 0.5;
+}
+.layers_list .layer_actions .lock.locked,
+.layers_list .item .layer_actions button:hover{
+	opacity: 1;
+}
+.layers_list .item:hover .layer_name,
+.layers_list .item:focus-within .layer_name{
+	margin-inline-end: 36px;
+}
+.layers_list .locked .layer_name,
+.layers_list .locked_by_group .layer_name{
+	margin-inline-end: 18px;
+}
+/* styles and filters */
+.layers_list .layer_effects{
+	display: flex;
+	align-items: center;
+	width: 26px;
+	height: 100%;
+	opacity: 0.8;
+	--icon: url(images/icons/chevron.svg);
+}
+.layers_list .layer_effects:before{
+	content: 'fx';
+	font-size: 12px;
+	font-style: italic;
+}
+.layers_list .layer_effects:hover{
+	opacity: 1;
+}
 .layers_list .filters{
-	margin-bottom: 5px;
+	margin-bottom: 4px;
+	margin-inline-start: calc(var(--level) * 12px + 37px);
+	border-inline-start: 1px solid var(--border-color);
 }
 .layers_list .filter{
-	margin-bottom: 2px;
-	margin-left: 30px;
-	opacity: 0.7;
+	display: flex;
+	align-items: center;
+	height: 20px;
+	padding-right: 3px;
+	border-radius: 0 4px 4px 0;
+	color: var(--text-color-muted);
 }
-.layers_list .filter .layer_name{
-	position: relative;
+.layers_list .filter:hover{
+	background-color: var(--area-background-color);
+	color: var(--text-color);
 }
-.layers_list .filter .layer_name:after{
-	position:absolute;
-	content:"fx";
-	right: -4px;
-	top:1px;
-	bottom:0;
-	width: 20px;
+.layers_list .effect_name{
+	flex: 1 1 0;
+	height: 100%;
+	padding: 0 8px !important;
+	overflow: hidden;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
 }
-.sidebar_right .label{
+.layers_list .filter .delete{
+	flex: none;
+	width: 18px;
+	height: 100%;
+	opacity: 0;
+}
+.layers_list .filter .delete:before{
+	width: 12px;
+	height: 12px;
+}
+.layers_list .filter:hover .delete,
+.layers_list .filter .delete:focus-visible{
+	opacity: 0.8;
+}
+.layers_list .delete:hover{
+	color: var(--text-color-red);
+}
+.layers_list .active .delete:hover{
+	color: inherit;
+}
+@media (hover: none){
+	/* touch: invisible button must not delete layer, there is a button above the list */
+	.layers_list .item .delete{
+		display: none;
+	}
+	.layers_list .item.active .lock{
+		opacity: 0.5;
+	}
+	.layers_list .filter .delete{
+		opacity: 0.8;
+	}
+}
+/* drag and drop */
+.layers_list.dragging *{
+	cursor: grabbing;
+}
+.layers_list .drop_above:after,
+.layers_list .drop_below:after{
+	content: '';
+	position: absolute;
+	left: calc(22px + var(--indent));
+	right: 0;
+	top: -2px;
+	height: 2px;
+	z-index: 1;
+	background-color: var(--input-border-color-active);
+	pointer-events: none;
+}
+.layers_list .drop_below:after{
+	top: auto;
+	bottom: -2px;
+}
+.layers_list .item.drop_inside{
+	outline: 2px solid var(--input-border-color-active);
+	outline-offset: -2px;
+}
+.sidebar_right .label,
+.floating_panels .label{
 	display: inline-block;
 }
 .info .toggle.toggled{
 	margin-bottom: -3px;
 }
-.block.details .row{
-	clear:both;
-	margin-bottom: 4px;
-	min-height: 23px;
+.layer_blending{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 5px;
+	margin-bottom: 6px;
 }
-.block.details input[type="number"]{
-	width: 70px;
-	padding: 3px 5px;
-	float: right;
+.layer_blending .item{
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
 }
-.block.details .ui_color_input{
-	width: 70px;
-	float: right;
+.layer_blending .layer_composition{
+	flex: 1 0 66px;
 }
-.block.details .ui_color_input input{
-	width: 100%;
-	height: 23px;
-}
-.block.details button.ui_toggle_button{
-	width: 90px;
-	float: right;
-}
-.block.details select{
-	width: calc(100% - 70px);
-	height: 23px;
-	float: right;
-}
-.block.details button{
-	width: calc(100% - 70px);
-	height: 23px;
-	border: 1px solid #444;
-}
-.block.details button.reset{
-	position: relative;
-	width: 25px;
-	float: right;
-	margin-right: 3px;
+.layer_blending label{
+	min-width: 0;
+	font-size: 11px;
+	margin: 0;
 	overflow: hidden;
-	opacity: 0.5;
-	color: transparent;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-.block.details button.reset:after{
-	position: absolute;
-	content: '';
-	left:0;
-	top:0;
-	bottom:0;
-	right:0;
-	background: url(images/icons/refresh.svg) no-repeat center center;
-	background-size: auto 14px;
-	filter: var(--menu-icons-filter);
+.layer_blending .ui_number_input{
+	flex: none;
 }
-.block.details button.active{
-	background-color: var(--background-color-active);
-	color: var(--text-color-active);
+.layer_blending select{
+	width: 100%;
+	padding: 2px 0;
+	font-size: 12px;
+	height: 23px;
 }
-.details-content{
-	height: 206px;
-	overflow-y: auto;
+.layer_blending input[type="number"]{
+	width: 50px;
+	padding-left: 4px;
+	padding-top: 3px;
+	padding-bottom: 3px;
 }
 
 @media screen and (max-width:700px){
@@ -588,12 +1001,15 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	}
 	.sidebar_left{
 		position: absolute;
-		left: -90px;
+		left: 0;
+		transform: translateX(-100%);
+		visibility: hidden;
 		background: var(--background);
 	}
 	.sidebar_left.active{
 		box-shadow: -5px 0px 10px 0px rgba(0,0,0,0.75);
-		left: 0;
+		transform: none;
+		visibility: visible;
 		z-index: 3;
 	}
 	.sidebar_right{
@@ -611,19 +1027,54 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 
 /* ========== content ======================================================= */
 
-.ruler_left{
-	display: none;
-	position: absolute;
-	left:0;
-	top: 20px;
-	background-color: #ccc;
-}
+/* rulers: size must be same as offset of .main_wrapper */
+.ruler_left,
 .ruler_top{
 	display: none;
 	position: absolute;
+	background-color: var(--ruler-background-color, #ccc);
+	color: var(--ruler-color, #111);
+	touch-action: none; /* drag guides out of rulers */
+}
+.ruler_left{
+	left: 0;
+	top: 20px;
+	width: 20px;
+	height: calc(100% - 20px);
+	cursor: ew-resize;
+}
+.ruler_top{
 	left: 20px;
-	top:0;
-	background-color: #ccc;
+	top: 0;
+	width: calc(100% - 20px);
+	height: 20px;
+	cursor: ns-resize;
+}
+.middle_area.has-ruler .ruler_left,
+.middle_area.has-ruler .ruler_top{
+	display: block;
+}
+/* corner between rulers */
+.middle_area.has-ruler::before{
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 20px;
+	height: 20px;
+	background-color: var(--ruler-background-color, #ccc);
+}
+body.guide_cursor_v,
+body.guide_cursor_v *{
+	cursor: ew-resize !important;
+}
+body.guide_cursor_h,
+body.guide_cursor_h *{
+	cursor: ns-resize !important;
+}
+body.guide_cursor_v #mouse,
+body.guide_cursor_h #mouse{
+	display: none;
 }
 .middle_area{
 	position: relative;
@@ -641,6 +1092,7 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 	display: flex;
 	justify-content: center;
 	align-items: center;
+	touch-action: none;
 }
 .middle_area.has-ruler .main_wrapper{
 	top: 20px;
@@ -668,6 +1120,32 @@ IMPORTANT: any new icon should also must be added on /service-worker.js + its ve
 /* compare preview (e.g. save dialog): split line can be dragged */
 .main_wrapper.compare_preview #canvas_minipaint{
 	cursor: ew-resize !important;
+}
+/* save dialog: preview is not calculated or is being encoded */
+.save_preview_notice{
+	position: absolute;
+	left: 50%;
+	top: 12px;
+	transform: translateX(-50%);
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	max-width: calc(100% - 40px);
+	padding: 12px 16px;
+	background-color: rgba(0, 0, 0, 0.85);
+	border: 2px solid var(--background-color-active);
+	color: #ffffff;
+	font-size: 14px;
+	border-radius: 6px;
+	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+.save_preview_notice button{
+	flex-shrink: 0;
+	padding: 6px 14px;
+	font-size: 14px;
+	font-weight: bold;
+	cursor: pointer;
 }
 .main_wrapper.space_pan,
 .main_wrapper.space_pan *{
@@ -753,6 +1231,22 @@ canvas{
 	/* plain alertify.message() has no background by default, typed ones (success, error, warning) override it */
 	background: rgba(255, 255, 255, 0.95);
 }
+.ai_progress{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	text-align: left;
+}
+.ai_progress button{
+	flex: none;
+	padding: 3px 10px;
+	color: black;
+	background: #e0e0e0;
+	border: 1px solid #a0a0a0;
+	border-radius: 3px;
+	cursor: pointer;
+}
 .effectsPreview{
 	cursor: pointer;
 	background-color: #ddd;
@@ -763,15 +1257,132 @@ canvas{
 		margin-left: 0px;
 	}
 }
-@media screen and (max-height: 690px){
-	.sidebar_left{
-		width: 75px;
+
+/* ========== status bar ==================================================== */
+
+.status_bar{
+	grid-area: status_bar;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-color);
+	user-select: none;
+}
+.status_bar.hidden{
+	display: none;
+}
+.status_bar > *{
+	flex: none;
+	padding: 2px 8px;
+}
+.status_bar button{
+	border: none;
+	border-radius: 3px;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.status_bar button:hover{
+	background-color: var(--background-color-hover);
+}
+.status_bar button:focus-visible{
+	outline: 2px solid var(--background-color-active);
+	outline-offset: -2px;
+}
+.status_position{
+	/* selection size does not move together with the mouse */
+	min-width: 130px;
+	white-space: pre;
+}
+@media screen and (max-width:700px){
+	.status_position,
+	.status_selection{
+		display: none;
 	}
 }
-@media screen and (max-height:450px){
-	.sidebar_left{
-		width: 88px;
-	}
+
+/* ========== colors ======================================================== */
+
+.color_panel{
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.color_panel [hidden]{
+	display: none;
+}
+.color_panel .ui_input_grid{
+	margin: 0;
+}
+.color_panel_top{
+	display: flex;
+	gap: 5px;
+}
+.color_panel_top .ui_color_sample{
+	cursor: pointer;
+	flex-shrink: 0;
+}
+.color_panel_top .color_hex{
+	flex: 1;
+	min-width: 0;
+	width: 0;
+}
+.color_panel_top .ui_icon_button{
+	padding: 0 4px;
+}
+.color_hex:invalid{
+	border-color: var(--text-color-red);
+}
+/* fixed height, because panel can be wide */
+.color_panel .ui_color_picker_gradient{
+	height: 120px;
+	padding: 0;
+}
+.color_channels_mode{
+	margin-bottom: 4px;
+}
+.color_channels_mode button{
+	flex: 1;
+	padding: 2px 0;
+	font-size: 11px;
+}
+.color_recent{
+	margin-top: 5px;
+}
+.color_recent > .text_muted{
+	margin-bottom: 2px;
+	font-size: 11px;
+}
+#swatch_menu{
+	position: fixed;
+	z-index: 10;
+	padding: 4px;
+	background-color: var(--area-background-color);
+	border: 1px solid var(--border-color);
+	border-radius: var(--button-border-radius);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+#swatch_menu button{
+	display: block;
+	width: 100%;
+	padding: 5px 10px;
+	background: none;
+	border: 0;
+	box-shadow: none;
+	text-align: start;
+}
+#swatch_menu button:hover,
+#swatch_menu button:focus-visible{
+	background-color: var(--background-color-hover);
+	outline: 0;
 }
 
 /* ========== dialogs ======================================================= */
@@ -796,4 +1407,194 @@ canvas{
 		margin-left: 0;
 		margin-top: 1rem;
 	}
+}
+#popups .adjustment_histogram,
+#popups .adjustment_curve{
+	display: block;
+	margin: 0 auto;
+	background: #fff;
+	border: 1px solid var(--border-color);
+}
+#popups .adjustment_curve{
+	cursor: crosshair;
+	touch-action: none;
+}
+#popups .adjustment_hue_bar{
+	display: block;
+	margin: 0 auto;
+	border: 1px solid var(--border-color);
+}
+#popups .adjustment_pick.active{
+	outline: 2px solid #419147;
+	outline-color: var(--background-color-active);
+}
+body.picking_color #canvas_minipaint{
+	cursor: crosshair !important;
+}
+#popups .adjustment_info{
+	text-align: center;
+	min-height: 1.5em;
+}
+
+/* files are dragged over the window */
+body.drop_active::after{
+	content: "";
+	position: fixed;
+	inset: 8px;
+	border: 3px dashed #2d9bf0;
+	border-radius: 8px;
+	background-color: rgba(45, 155, 240, 0.15);
+	pointer-events: none;
+	z-index: 300;
+}
+
+/* ========== panels ======================================================== */
+
+.block[data-panel] h2{
+	touch-action: pan-y;
+}
+.block[data-panel].collapsed{
+	flex: none !important;
+	min-height: 0 !important;
+	box-shadow: none;
+}
+.sidebar_right.empty{
+	width: 0 !important;
+	margin: 0;
+	overflow: hidden;
+}
+.sidebar_resizer{
+	grid-area: sidebar_right;
+	justify-self: start;
+	z-index: 3;
+	width: 5px;
+	cursor: col-resize;
+	touch-action: none;
+}
+.sidebar_resizer:hover{
+	background-color: var(--background-color-active);
+}
+.sidebar_right.empty + .sidebar_resizer{
+	display: none;
+}
+.floating_panels .block{
+	position: fixed;
+	z-index: 0;
+	margin: 0;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.floating_panels{
+	/* above canvas, below menu and dialogs */
+	position: relative;
+	z-index: 50;
+}
+.floating_panels .block > :last-child{
+	max-height: calc(100vh - 120px);
+	overflow-y: auto;
+}
+.panel_outline{
+	position: fixed;
+	z-index: 60;
+	border: 2px solid var(--background-color-active);
+	background-color: rgba(127, 127, 127, 0.2);
+	border-radius: 4px;
+	pointer-events: none;
+}
+.panel_outline.docked{
+	opacity: 0.5;
+}
+.panel_dragging,
+.panel_dragging *{
+	user-select: none;
+}
+.block.drop_before:before,
+.block.drop_after:after{
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 4px;
+	z-index: 1;
+	background-color: var(--background-color-active);
+}
+.block.drop_before:before{
+	top: 0;
+}
+.block.drop_after:after{
+	bottom: 0;
+}
+.panels_hidden .submenu,
+.panels_hidden .status_bar,
+.panels_hidden .sidebar_left,
+.panels_hidden #shapes_menu,
+.panels_hidden .sidebar_right,
+.panels_hidden .sidebar_resizer,
+.panels_hidden .floating_panels{
+	display: none;
+}
+@media screen and (max-width:700px){
+	.sidebar_resizer{
+		display: none;
+	}
+}
+
+/* history */
+.history_list{
+	position: relative;
+	height: 110px;
+	min-height: 40px;
+	overflow-y: auto;
+	resize: vertical;
+}
+.history_list .item{
+	display: block;
+	width: 100%;
+	padding: 2px 5px;
+	border: none;
+	border-radius: 3px;
+	background: none;
+	box-shadow: none;
+	text-align: left;
+	font-size: 12px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.history_list .item:hover{
+	background-color: var(--background-color-hover);
+}
+.history_list .item.active{
+	background-color: var(--background-color-active);
+	color: var(--text-color-active);
+}
+.history_list .item.undone{
+	opacity: 0.5;
+}
+
+/* RTL (html[dir=rtl], set by tools/translate.js): text flows right-to-left,
+   spatial layout (toolbar, canvas, panel positions, sliders) stays left-to-right. */
+html[dir="rtl"] .wrapper,
+html[dir="rtl"] .floating_panels{
+	direction: ltr;
+}
+html[dir="rtl"] .submenu .attributes,
+html[dir="rtl"] .sidebar_right .block,
+html[dir="rtl"] .floating_panels .block{
+	direction: rtl;
+}
+html[dir="rtl"] .middle_area,
+html[dir="rtl"] canvas,
+html[dir="rtl"] input[type="number"],
+html[dir="rtl"] input[type="range"],
+html[dir="rtl"] input[type="color"]{
+	direction: ltr;
+}
+html[dir="rtl"] .status_bar .value{
+	/* "1024 × 768" must not be reordered by surrounding Arabic text */
+	unicode-bidi: isolate;
+	direction: ltr;
+}
+html[dir="rtl"] .block h2.toggle:before{
+	right: auto;
+	left: 10px;
 }

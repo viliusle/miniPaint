@@ -1,128 +1,107 @@
-<html>
-<body style="margin:0;">
-	
-<iframe id="myFrame" style="width:100%;height:70vh;border:0;" src="../" allow="camera"></iframe>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<title>miniPaint - open, edit and save image</title>
+	<style>
+		body { margin: 0; font: 14px sans-serif; }
+		iframe { display: block; width: 100%; height: 70vh; border: 0; }
+		.page { padding: 10px; }
+		.page img { max-height: 100px; border: 1px solid #ccc; cursor: pointer; }
+	</style>
+</head>
+<body>
 
-<div style="height:20vh;margin:10px;">
-	Click on image to edit.
-	<br /><br />
-	<button onclick="open_image()">Open image</button>
-	<button onclick="update_image()">Update image</button>
-	<button onclick="save_image()">Save image</button>
-	OR
-	<button onclick="open_json()">Open JSON</button>
-	<button onclick="save_json()">Save JSON</button>
-	<br /><br />
-	
-	<img style="max-height:100%" id="testImage" alt="" src="../images/logo.png" onclick="open_image(this)"  />
+<!-- miniPaint must be on the same domain as this page, and opened from web server (not file://) -->
+<iframe id="editor" src="../" allow="camera; clipboard-read; clipboard-write"></iframe>
 
-	<textarea rows="8" style="width:500px;" id="testJson"></textarea>
-
+<div class="page">
+	<p>
+		Click on image to edit it, then press Ctrl+S in editor (or File &gt; Save): edited image comes back to this page.
+	</p>
+	<p>
+		<img id="image" alt="Image to edit" src="../images/logo.avif" />
+	</p>
+	<p>
+		<button type="button" id="save">Save image</button>
+		<button type="button" id="export_jpg">Get as JPG</button>
+		<button type="button" id="save_layers">Remember layers</button>
+		<button type="button" id="open_layers" disabled>Open remembered layers</button>
+	</p>
+	<p id="status"></p>
 </div>
 
 <script>
-/**
- * will open image on minipaint
- * 
- * @param {string|image} image image or image id
- */
-function open_image(image){
-	if(image == undefined)
-		image = document.getElementById('testImage');
-	if(typeof image == 'string'){
-		image = document.getElementById(image);
-	}
-	var Layers = document.getElementById('myFrame').contentWindow.Layers;
-	var name = image.src.replace(/^.*[\\\/]/, '');
-	var new_layer = {
-		name: name,
-		type: 'image',
-		data: image,
-		width: image.naturalWidth || image.width,
-		height: image.naturalHeight || image.height,
-		width_original: image.naturalWidth || image.width,
-		height_original: image.naturalHeight || image.height,
-	};
-	Layers.insert(new_layer);
+var image = document.getElementById('image');
+var saved_layers = null;
+var editor = null;
+
+function show_status(text) {
+	document.getElementById('status').textContent = text;
 }
 
-function open_json(){
-	var miniPaint = document.getElementById('myFrame').contentWindow;
-	var miniPaint_FileOpen = miniPaint.FileOpen;
-
-	window.fetch("../images/test-collection.json").then(function(response) {
-		return response.json();
-	}).then(function(json) {
-		miniPaint_FileOpen.load_json(json, false);
-	}).catch(function(ex) {
-		alert('Sorry, image could not be loaded.');
+function on_click(id, callback) {
+	document.getElementById(id).addEventListener('click', function () {
+		callback().catch(function (error) {
+			console.error(error);
+			show_status(error.message);
+		});
 	});
 }
 
-function save_image(){
-	var Layers = document.getElementById('myFrame').contentWindow.Layers;
-	var tempCanvas = document.createElement("canvas");
-	var tempCtx = tempCanvas.getContext("2d");
-	var dim = Layers.get_dimensions();
-	tempCanvas.width = dim.width;
-	tempCanvas.height = dim.height;
-	Layers.convert_layers_to_canvas(tempCtx);
-	
-	if(is_edge_or_ie() == false){
-		//update image using blob (faster)
-		tempCanvas.toBlob(function (blob) {
-			alert('Data length: ' + blob.size);
-			console.log(blob);
-		}, 'image/png');
-	}
-	else{
-		//slow way for IE, Edge
-		var data = tempCanvas.toDataURL();
-		alert('Data length: ' + data.length);
-		console.log(data);
-	}
-}
+//"load" of this page waits for iframe. If you create iframe later, use its own "load" event.
+window.addEventListener('load', function () {
+	editor = document.getElementById('editor').contentWindow.miniPaint;
 
-function save_json(){
-	var miniPaint = document.getElementById('myFrame').contentWindow;
-	var miniPaint_FileSave = miniPaint.FileSave;
+	//user saved image in editor. If this function fails, user sees error and document stays unsaved.
+	editor.on_save = async function (file) {
+		/*
+		//send to your server
+		var data = new FormData();
+		data.append('image', file.blob, file.name);
+		var response = await fetch('/upload', { method: 'POST', body: data });
+		if (!response.ok) {
+			throw new Error('Upload failed: ' + response.status);
+		}
+		*/
+		var old_url = image.src;
+		image.src = URL.createObjectURL(file.blob);
+		if (old_url.startsWith('blob:')) {
+			URL.revokeObjectURL(old_url);
+		}
+		show_status('Saved ' + file.name + ', ' + file.blob.size + ' bytes');
+	};
 
-	var data_json = miniPaint_FileSave.export_as_json();
+	//replaces document. Also can be: address, File or Blob (image, JSON, PSD), canvas.
+	on_click('image', async function () {
+		await editor.open(image, { name: 'logo.avif' });
+		//Ctrl+S goes to editor, not to this page
+		document.getElementById('editor').contentWindow.focus();
+		show_status('Opened');
+	});
 
-	document.getElementById('testJson').value = data_json;
-}
+	//same as File > Save in editor
+	on_click('save', async function () {
+		await editor.save();
+	});
 
-function update_image(){
-	var target = document.getElementById('testImage');
-	
-	var Layers = document.getElementById('myFrame').contentWindow.Layers;
-	var tempCanvas = document.createElement("canvas");
-	var tempCtx = tempCanvas.getContext("2d");
-	var dim = Layers.get_dimensions();
-	tempCanvas.width = dim.width;
-	tempCanvas.height = dim.height;
-	Layers.convert_layers_to_canvas(tempCtx);
-	
-	target.width = dim.width;
-	target.height = dim.height;
-	target.src = tempCanvas.toDataURL();
-}
+	//types: PNG, JPG, WEBP, AVIF, TIFF, JSON, PSD
+	on_click('export_jpg', async function () {
+		var blob = await editor.export({ type: 'JPG', quality: 85 });
+		show_status(blob.type + ', ' + blob.size + ' bytes');
+	});
 
-/**
- * will auto load image on page load. Uncomment line below to make it work
- */
-window.onload = function () {
-	//open_image(document.getElementById('testImage'));  //uncomment me
-};
-
-//if IE 11 or Edge
-function is_edge_or_ie() {
-	//ie11
-	if( !(window.ActiveXObject) && "ActiveXObject" in window )
-		return true;
-	//edge
-	if( navigator.userAgent.indexOf('Edge/') != -1 )
-		return true;
-	return false;
-}
+	//JSON keeps all layers, so user can continue editing later
+	on_click('save_layers', async function () {
+		saved_layers = await editor.export({ type: 'JSON' });
+		document.getElementById('open_layers').disabled = false;
+		show_status('Layers: ' + saved_layers.size + ' bytes');
+	});
+	on_click('open_layers', async function () {
+		await editor.open(saved_layers, { name: 'logo.avif' });
+		show_status('Opened with layers');
+	});
+});
 </script>
+</body>
+</html>

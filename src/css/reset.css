@@ -1,5 +1,5 @@
 :root {
-	/* original - default */
+	/* original, theme "grey" */
 	--background: #666d6f;
 	--text-color: #f4f3f3;
 	--text-color-muted: #c1c1c1;
@@ -38,6 +38,54 @@
 	--scrollbar-track-color: #464d4f;
 	--scrollbar-thumb-color: #2f3739;
 	--mobile-menu-toggle-filter: invert(1);
+}
+body.theme-dark{
+	/* dark - default */
+	color-scheme: dark;
+	--background: #1a1a1a;
+	--text-color: #dedede;
+	--text-color-muted: #9a9a9a;
+	--text-color-red: #f28b82;
+	--text-color-green: #81c995;
+	--text-color-blue: #8ab4f8;
+	--link-color: #8ab4f8;
+	--section-background-color: #2b2b2b;
+	--area-background-color: #383838;
+	--block-background-color: #2b2b2b;
+	--header-background-color: #363636;
+	--button-background-color: #3d3d3d;
+	--button-background-color-hover: #4f4f4f;
+	--button-background-color-active: #242424;
+	--button-shadow-color: rgba(0, 0, 0, 0.4);
+	--button-text-color-active: #79b8ff;
+	--button-toggle-background-color: #555555;
+	--button-toggle-background-color-hover: #555555;
+	--input-background-color: #1e1e1e;
+	--input-background-color-hover: #303030;
+	--input-text-color: #e6e6e6;
+	--input-border-color: #4a4a4a;
+	--input-border-color-active: #4a9eff;
+	--input-group-border-color: #4a4a4a;
+	--menu-background-color: #2b2b2b;
+	--menu-icons-filter: invert(0.87);
+	--menu-icons-filter-active: invert(1);
+	--menu-text-color: #d6d6d6;
+	--menu-dropdown-background-color: #2f2f2f;
+	--menu-dropdown-border-color: #111111;
+	--menu-dropdown-text-color: #dedede;
+	--menu-dropdown-text-muted-color: #8f8f8f;
+	--menu-dropdown-hover-background-color: #2667ad;
+	--menu-dropdown-hover-text-color: #ffffff;
+	--menu-dropdown-divider-color: #454545;
+	--background-color-active: #2667ad;
+	--background-color-hover: #4f4f4f;
+	--text-color-active: #ffffff;
+	--border-color: #4a4a4a;
+	--scrollbar-track-color: #2b2b2b;
+	--scrollbar-thumb-color: #5a5a5a;
+	--mobile-menu-toggle-filter: invert(0.87);
+	--ruler-background-color: #2b2b2b;
+	--ruler-color: #b5b5b5;
 }
 body.theme-light{
 	/* light */
@@ -78,6 +126,7 @@ body.theme-light{
 	--scrollbar-track-color: #f9f9fa;
 	--scrollbar-thumb-color: #919090;
 	--mobile-menu-toggle-filter: none;
+	--logo-filter: invert(0.85);
 }
 body.theme-green{
 	/* green */

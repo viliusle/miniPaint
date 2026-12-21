@@ -33,38 +33,57 @@ class Tools_settings_class {
 		var resolution = this.get_setting('resolution');
 		var thick_guides = this.get_setting('thick_guides');
 		var enable_autoresize = this.get_setting('enable_autoresize');
+		var large_tool_icons = this.get_setting('large_tool_icons');
+
+		var params = [
+			{name: "transparency", title: "Transparent:", value: transparency},
+			{name: "transparency_type", title: "Transparency background:", type: "select",
+				value: config.TRANSPARENCY_TYPE, values: transparency_values,
+				titles: {squares: 'Squares', green: 'Green', grey: 'Grey'}},
+			{name: "theme", title: "Theme:", values: config.themes, value: theme, type: "select",
+				titles: {dark: 'Dark', grey: 'Grey', light: 'Light', green: 'Green'}},
+			{name: "default_units", title: "Units:", values: default_units_all, value: default_units, type: "select",
+				titles: {pixels: 'Pixels', inches: 'Inches', centimeters: 'Centimeters', millimetres: 'Millimeters'}},
+			{name: "resolution", title: "Resolution:", type: "select",
+				value: resolution, values: resolutions_values},
+			{name: "snap", title: "Enable snap:", value: snap},
+			{name: "guides", title: "Enable guides:", value: guides},
+			{name: "safe_search", title: "Safe search:", value: safe_search},
+			{name: "exit_confirm", title: "Exit confirmation:", value: exit_confirm},
+			{name: "thick_guides", title: "Thick guides:", value: thick_guides},
+			{name: "enable_autoresize", title: "Enable autoresize:", value: enable_autoresize},
+			{name: "large_tool_icons", title: "Large tool icons:", value: large_tool_icons},
+		];
+		if (config.safe_search_can_be_disabled === false) {
+			//always on, field would do nothing
+			params = params.filter((param) => param.name != 'safe_search');
+		}
 
 		var settings = {
 			title: 'Settings',
-			params: [
-				{name: "transparency", title: "Transparent:", value: transparency},
-				{name: "transparency_type", title: "Transparency background:", type: "select",
-					value: config.TRANSPARENCY_TYPE, values: transparency_values},
-				{name: "theme", title: "Theme", values: config.themes, value: theme, type: "select"},
-				{name: "default_units", title: "Units", values: default_units_all, value: default_units, type: "select"},
-				{name: "resolution", title: "Resolution:", type: "select",
-					value: resolution, values: resolutions_values},
-				{name: "snap", title: "Enable snap:", value: snap},
-				{name: "guides", title: "Enable guides:", value: guides},
-				{name: "safe_search", title: "Safe search:", value: safe_search},
-				{name: "exit_confirm", title: "Exit confirmation:", value: exit_confirm},
-				{name: "thick_guides", title: "Thick guides:", value: thick_guides},
-				{name: "enable_autoresize", title: "Enable autoresize:", value: enable_autoresize},
-			],
+			params: params,
 			on_change: function (params) {
-				this.Base_gui.change_theme(params.theme);
+				_this.Base_gui.change_theme(params.theme);
+				_this.Base_gui.set_large_tool_icons(params.large_tool_icons);
 			},
 			on_cancel: function (params) {
-				this.Base_gui.change_theme(theme);
+				_this.Base_gui.change_theme(theme);
+				_this.Base_gui.set_large_tool_icons(large_tool_icons);
 			},
 			on_finish: function (params) {
-				_this.save_values(params);
+				_this.save_values(params, transparency);
 			},
 		};
 		this.POP.show(settings);
 	}
 
-	save_values(params) {
+	/**
+	 * @param {object} params values of settings dialog
+	 * @param {boolean} transparency_before saved transparency when dialog was opened
+	 */
+	save_values(params, transparency_before) {
+		//transparency is also property of current document (File > New): change it only if user changed it here
+		var transparency_changed = params.transparency != transparency_before;
 
 		//save
 		this.save_setting('theme', params.theme);
@@ -72,21 +91,27 @@ class Tools_settings_class {
 		this.save_setting('transparency_type', params.transparency_type);
 		this.save_setting('snap', params.snap);
 		this.save_setting('guides', params.guides);
-		this.save_setting('safe_search', params.safe_search);
+		if (params.safe_search !== undefined) {
+			this.save_setting('safe_search', params.safe_search);
+		}
 		this.save_setting('exit_confirm', params.exit_confirm);
 		this.save_setting('default_units', params.default_units);
 		this.save_setting('default_units_short', this.default_units_config[params.default_units]);
-		this.save_setting('resolution', params.resolution);
+		this.save_setting('resolution', parseInt(params.resolution));
 		this.save_setting('thick_guides', params.thick_guides);
 		this.save_setting('enable_autoresize', params.enable_autoresize);
+		this.save_setting('large_tool_icons', params.large_tool_icons);
 
 		//update config
-		config.TRANSPARENCY = this.get_setting('transparency');
+		if (transparency_changed) {
+			config.TRANSPARENCY = this.get_setting('transparency');
+		}
 		config.TRANSPARENCY_TYPE = this.get_setting('transparency_type');
 		config.SNAP = this.get_setting('snap');
 		config.guides_enabled = this.get_setting('guides');
 		this.Base_gui.change_theme(this.get_setting('theme'));
-		this.Base_gui.GUI_information.update_units();
+		this.Base_gui.set_large_tool_icons(this.get_setting('large_tool_icons'));
+		this.Base_gui.GUI_status_bar.update_units();
 		
 		//finish
 		this.Base_gui.prepare_canvas();
@@ -130,6 +155,14 @@ class Tools_settings_class {
 			'resolution': 72,
 			'thick_guides': false,
 			'enable_autoresize': config.enable_autoresize_by_default,
+			'large_tool_icons': false,
+			'status_bar': true,
+			'ruler': false,
+			'grid': false,
+			'grid_size': 50,
+			'grid_subdivisions': 5,
+			'grid_color': '#888888',
+			'grid_snap': true,
 		};
 
 		var value = this.Helper.getCookie(key);

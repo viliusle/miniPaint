@@ -3,6 +3,7 @@
  * author: Vilius L.
  */
 
+import app from './../../app.js';
 import config from './../../config.js';
 import menuDefinition from './../../config-menu.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
@@ -88,20 +89,29 @@ class GUI_menu_class {
 				</li>
 			`.trim();
 		} else {
+			const shortcut = definition.target ? app.Shortcuts.get_label(app.Shortcuts.get_menu_command(definition.target, definition.parameter)) : '';
+			const is_checked = definition.checkable === true && this.is_checked(definition);
 			return `
 				<li>
-					<a id="main_menu_${ level }_${ index }" role="menuitem" tabindex="-1" aria-haspopup="${ (!!definition.children) + '' }"
+					<a id="main_menu_${ level }_${ index }" role="${ definition.checkable ? 'menuitemcheckbox' : 'menuitem' }" ${ definition.checkable ? `aria-checked="${ is_checked }"` : '' } tabindex="-1" aria-haspopup="${ (!!definition.children) + '' }"
 						href="${ definition.href ? definition.href : 'javascript:void(0)' }"
 						target="${ definition.href ? '_blank' : '_self' }"
 						data-level="${ level }" data-index="${ index }">
 						<span class="name"><span class="trn">${ definition.name }</span>${ definition.ellipsis ? ' ...' : '' }</span>
-						${ !!definition.shortcut ? `
-							<span class="shortcut"><span class="sr_only">Shortcut Key:</span> ${ definition.shortcut }</span>
+						${ shortcut != '' ? `
+							<span class="shortcut"><span class="sr_only">Shortcut Key:</span> ${ shortcut }</span>
 						` : `` }
 					</a>
 				</li>
 			`.trim();
 		}
+	}
+
+	/**
+	 * module of checkable item must have method is_checked(parameter)
+	 */
+	is_checked(definition) {
+		return app.GUI.modules[definition.target.split('.')[0]].is_checked(definition.parameter);
 	}
 
 	on_mouse_down_body(event) {
@@ -134,13 +144,21 @@ class GUI_menu_class {
 	on_key_down_menu(event) {
 		const key = event.key;
 		const activeElement = document.activeElement;
+		const isEscape = ['Esc', 'Escape'].includes(key) && this.dropdownStack.length > 0;
 
+		if (isEscape) {
+			// Only closes menu, tools do not get this key.
+			event.stopPropagation();
+		}
 		if (activeElement && activeElement.tagName === 'A') {
 			const linkLevel = parseInt(activeElement.getAttribute('data-level'), 10) || 0;
 			const linkIndex = parseInt(activeElement.getAttribute('data-index'), 10) || 0;
 			const menuParent = activeElement.closest('ul');
 			if (linkLevel === 0) {
-				if (['Right', 'ArrowRight'].includes(event.key)) {
+				if (isEscape) {
+					this.close_child_dropdowns(0);
+				}
+				else if (['Right', 'ArrowRight'].includes(event.key)) {
 					let nextLink = menuParent.querySelector(`[data-index="${ linkIndex + 1 }"]`);
 					if (!nextLink) {
 						nextLink = menuParent.querySelector(`[data-index="0"]`);

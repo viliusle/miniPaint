@@ -7,10 +7,19 @@ import app from "./../app.js";
 import config from "./../config.js";
 import Base_gui_class from "./base-gui.js";
 import Base_selection_class from "./base-selection.js";
+import Base_selection_mask_class from "./base-selection-mask.js";
 import Image_trim_class from "./../modules/image/trim.js";
 import View_ruler_class from "./../modules/view/ruler.js";
 import zoomView from "./../libs/zoomView.js";
 import Helper_class from "./../libs/helpers.js";
+import Layer_masks_class from "./layers/layer-masks.js";
+import Layers_renderer_class from "./layers/layer-renderer.js";
+import Layer_filter_renderer_class from "./layers/layer-filter-renderer.js";
+import Layer_style_renderer_class from "./layers/layer-style-renderer.js";
+import { PASS_THROUGH, is_group, get_parent, get_ancestors, get_descendants, sort_layers, get_children, get_siblings,
+	is_layer_visible, is_locked, get_insert_parent_id, get_position_beside, get_position_above, get_position_inside,
+	get_layers_below } from "./../libs/layer-groups.js";
+import { render_compare_preview } from "./../libs/compare-preview.js";
 import alertify from "./../../../node_modules/alertifyjs/build/alertify.min.js";
 
 var instance = null;
@@ -18,8 +27,9 @@ var instance = null;
 /**
  * Layers class - manages layers. Each layer is object with various types. Keys:
  * - id (int)
- * - link (image)
- * - parent_id (int)
+ * - link (canvas, or image until first edit) - pixels of image layer. Read only: never draw on it, change
+ *   pixels with Update_layer_image_action, which assigns a new canvas. See libs/layer-image.js
+ * - parent_id (int) - id of group that layer is in, 0 if not in group
  * - name (string)
  * - type (string)
  * - x (int)
@@ -29,10 +39,11 @@ var instance = null;
  * - width_original (int)
  * - height_original (int)
  * - visible (bool)
+ * - locked (bool) - layer can not be changed, moved or deleted, see is_locked()
  * - is_vector (bool)
  * - hide_selection_if_active (bool)
  * - opacity (0-100)
- * - order (int)
+ * - order (number) - position among layers of same group, higher is above
  * - composition (string)
  * - rotate (int) 0-359
  * - data (various data here)
@@ -41,6 +52,22 @@ var instance = null;
  * - status (string)
  * - filters (array)
  * - render_function (function)
+ * - effects_collapsed (bool) - styles and filters are hidden in layers panel
+ * - styles (object) - drop shadow, stroke, glow, bevel, overlays..., immutable, see libs/layer-styles.js
+ * - _transform_preview (object) - {canvas, x, y, width, height} shown on screen instead of layer (mask of adjustment layer)
+ *   while it is transformed, see tools/transform.js
+ * - mask (canvas), mask_enabled (bool) - layer mask, see libs/layer-mask.js. Any layer type can have it.
+ * - mask_x, mask_y (number) - position of mask of layer other than image or adjustment layer (text, vector, group):
+ *   its mask has document pixel size, top left corner at layer.x + mask_x, layer.y + mask_y (group: mask_x, mask_y),
+ *   so mask moves with layer. Outside of it layer is hidden. See get_mask_frame(), get_pixel_layer().
+ *
+ * Layer of type "adjustment" has no pixels, it changes colors of layers below it, see libs/adjustments.js.
+ * Its x, y, width, height are only position of its mask, null without mask (then it affects whole document).
+ *
+ * Layer of type "group" contains layers whose parent_id is its id (see libs/layer-groups.js), also other groups. It has
+ * no pixels and position. Composition "pass-through" (default): layers are blended with everything below group. Any
+ * other composition: layers are blended only with each other, then result is drawn with composition of group.
+ * params.collapsed - layers of group are hidden in layers panel.
  */
 class Base_layers_class {
 	constructor() {
@@ -64,10 +91,30 @@ class Base_layers_class {
 		this.last_zoom = 1;
 		this.auto_increment = 1;
 		this.stable_dimensions = [];
-		this.debug_rendering = false;
 		this.render_success = null;
 		this.disabled_filter_id = null;
 		this.compare_preview = null;
+		this.Selection = new Base_selection_mask_class();
+
+		this.masks = new Layer_masks_class(this);
+		this.renderer = new Layers_renderer_class(this);
+		this.filter_renderer = new Layer_filter_renderer_class(this);
+		this.style_renderer = new Layer_style_renderer_class(this);
+		//other selected layers, see get_selected_layers()
+		this.extra_selection = null;
+		//draft layer of painting tool rendered into layer mask, see Layer_masks_class.get_screen_mask()
+		this.rendering_mask_draft = null;
+
+		//preview canvas is updated less often while dragging, see render_preview()
+		this.preview_pending = false;
+		this.last_preview_time = 0;
+		this.PREVIEW_DRAG_INTERVAL = 250;
+		this.render_paused = 0; //see pause_render()
+
+		//loaded fonts change how text layers look, without changing layers
+		if (document.fonts && document.fonts.addEventListener) {
+			document.fonts.addEventListener('loadingdone', () => this.invalidate_render_cache());
+		}
 	}
 
 	/**
@@ -84,6 +131,9 @@ class Base_layers_class {
 			enable_controls: false,
 			enable_rotation: false,
 			enable_move: false,
+			//only shows active layer, e.g. while painting
+			faint: true,
+			outline_layers: true,
 			data_function: function () {
 				return config.layer;
 			},
@@ -121,6 +171,21 @@ class Base_layers_class {
 		);
 	}
 
+	/**
+	 * Stops rendering of main canvas and preview until resume_render(), e.g. while several images are added: each
+	 * render would draw (and browser decode again) all large images added so far. Calls can be nested.
+	 */
+	pause_render() {
+		this.render_paused++;
+	}
+
+	resume_render() {
+		this.render_paused = Math.max(0, this.render_paused - 1);
+		if (this.render_paused == 0) {
+			config.need_render = true;
+		}
+	}
+
 	after_render() {
 		config.need_render = false;
 		config.need_render_changed_params = false;
@@ -141,6 +206,14 @@ class Base_layers_class {
 			return;
 		}
 
+		if (this.render_paused > 0) {
+			//see pause_render(): requested render is done after resume
+			requestAnimationFrame(function () {
+				_this.render(force);
+			});
+			return;
+		}
+
 		if (
 			this.stable_dimensions[0] != config.WIDTH ||
 			this.stable_dimensions[1] != config.HEIGHT
@@ -149,12 +222,15 @@ class Base_layers_class {
 			this.init_zoom_lib();
 		}
 
+		if (this.filter_renderer.filter_cache_moved && !this.renderer.is_dragging()) {
+			//dragging ended: render layers with filters at exact position
+			this.filter_renderer.filter_cache_moved = false;
+			this.renderer.render_cache = null;
+			config.need_render = true;
+		}
+
 		if (config.need_render == true) {
 			this.render_success = null;
-
-			if (this.debug_rendering === true) {
-				console.log("Rendering...");
-			}
 
 			if (this.last_zoom != config.ZOOM) {
 				//change zoom
@@ -187,21 +263,17 @@ class Base_layers_class {
 				zoomView.matrix[3], zoomView.matrix[4], zoomView.matrix[5]
 			);
 
-			const newCanvas = this.create_new_canvas(
-				null,
-				config.WIDTH,
-				config.HEIGHT
-			);
-
-			this.render_objects(this.ctx, newCanvas, layers_sorted, ()=>{
-				this.ctx.save();
-			});
+			this.render_main(this.ctx, layers_sorted);
 
 			if (this.compare_preview != null) {
 				//compare with result, e.g. encoded image before saving
-				this.render_compare_preview(this.ctx);
+				render_compare_preview(this.ctx, this.compare_preview);
+				this.Selection.render(null);
 			}
 			else {
+				//pixel selection outline (marching ants), on own canvas
+				this.Selection.render(this.ctx_overlay.getTransform());
+
 				//grid
 				this.Base_gui.draw_grid(this.ctx);
 
@@ -209,26 +281,44 @@ class Base_layers_class {
 				this.Base_gui.draw_guides(this.ctx);
 
 				//render selected object controls
-				this.Base_selection.draw_selection();
+				this.Base_selection.draw_selection(this.ctx_overlay);
 
 				//active tool overlay
 				this.render_overlay();
 			}
 
-			//render preview
-			this.render_preview(layers_sorted);
+			//render preview, throttled while dragging
+			if (this.renderer.is_dragging() && performance.now() - this.last_preview_time < this.PREVIEW_DRAG_INTERVAL) {
+				this.preview_pending = true;
+			}
+			else {
+				this.render_preview(layers_sorted);
+			}
+			this.Base_gui.GUI_preview.update_view();
 
 			//reset
 			this.after_render();
 
 			this.last_zoom = config.ZOOM;
 
-			this.Base_gui.GUI_details.render_details();
+			this.Base_gui.GUI_object.update();
+			this.Base_gui.GUI_status_bar.update();
+			this.Base_gui.GUI_status_bar.frame_rendered();
 			this.View_ruler.render_ruler();
+			if (this.Base_gui.GUI_layers) {
+				//pixels and masks can change without layers list update
+				this.Base_gui.GUI_layers.update_thumbnails();
+			}
 
 			if (this.render_success === false) {
 				alertify.error("Rendered with errors.");
 			}
+		}
+		else if (this.preview_pending && !this.renderer.is_dragging()) {
+			this.render_preview(this.get_sorted_layers());
+		}
+		else {
+			this.Selection.animate();
 		}
 
 		requestAnimationFrame(function () {
@@ -260,94 +350,6 @@ class Base_layers_class {
 		this.render();
 	}
 
-	render_compare_preview(ctx) {
-		var data = this.compare_preview;
-		var width = config.WIDTH;
-		var height = config.HEIGHT;
-		var split = Math.min(1, Math.max(0, data.split));
-		var split_x = Math.round(width * split);
-		var px = 1 / config.ZOOM; //one screen pixel in image coordinates
-
-		//visible part of image, in image coordinates
-		var view_top = Math.max(0, zoomView.toWorld(0, 0).y);
-		var view_bottom = Math.min(height, zoomView.toWorld(0, ctx.canvas.height).y);
-
-		ctx.save();
-		ctx.globalAlpha = 1;
-		ctx.globalCompositeOperation = 'source-over';
-		ctx.filter = 'none';
-		ctx.font = (12 * px) + 'px Arial';
-		ctx.textBaseline = 'middle';
-
-		if (data.show_original == true) {
-			//only original, without split line
-			var view_left = Math.max(0, zoomView.toWorld(0, 0).x);
-			this.render_compare_label(ctx, data.label_left, view_left + 8 * px, view_top, false);
-			ctx.restore();
-			return;
-		}
-
-		//result on right side
-		if (data.image != null) {
-			ctx.save();
-			ctx.beginPath();
-			ctx.rect(split_x, 0, width - split_x, height);
-			ctx.clip();
-			ctx.clearRect(split_x, 0, width - split_x, height);
-			//show real pixels when zoomed in
-			ctx.imageSmoothingEnabled = config.ZOOM < 1;
-			ctx.drawImage(data.image, data.x || 0, data.y || 0);
-			ctx.restore();
-		}
-
-		//split line
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-		ctx.fillRect(split_x - 2 * px, 0, 4 * px, height);
-		ctx.fillStyle = '#ffffff';
-		ctx.fillRect(split_x - 1 * px, 0, 2 * px, height);
-
-		//handle in the middle of visible part
-		var handle_y = (view_top + view_bottom) / 2;
-		ctx.beginPath();
-		ctx.arc(split_x, handle_y, 14 * px, 0, Math.PI * 2);
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-		ctx.fill();
-		ctx.lineWidth = 2 * px;
-		ctx.strokeStyle = '#ffffff';
-		ctx.stroke();
-		//arrows
-		ctx.fillStyle = '#ffffff';
-		for (var direction of [-1, 1]) {
-			ctx.beginPath();
-			ctx.moveTo(split_x + direction * 9 * px, handle_y);
-			ctx.lineTo(split_x + direction * 3 * px, handle_y - 5 * px);
-			ctx.lineTo(split_x + direction * 3 * px, handle_y + 5 * px);
-			ctx.closePath();
-			ctx.fill();
-		}
-
-		//labels
-		this.render_compare_label(ctx, data.label_left, split_x - 8 * px, view_top, true);
-		this.render_compare_label(ctx, data.label_right, split_x + 8 * px, view_top, false);
-
-		ctx.restore();
-	}
-
-	render_compare_label(ctx, text, x, view_top, right_align) {
-		if (text == undefined || text == '')
-			return;
-		var px = 1 / config.ZOOM;
-		var box_width = ctx.measureText(text).width + 12 * px;
-		var box_height = 20 * px;
-		var box_x = right_align ? x - box_width : x;
-		var box_y = view_top + 8 * px;
-
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-		ctx.fillRect(box_x, box_y, box_width, box_height);
-		ctx.fillStyle = '#ffffff';
-		ctx.fillText(text, box_x + 6 * px, box_y + box_height / 2);
-	}
-
 	render_overlay() {
 		var render_class = config.TOOL.name;
 		var render_function = "render_overlay";
@@ -364,10 +366,11 @@ class Base_layers_class {
 	}
 
 	/**
-	 * LEGACY: use create_new_canvas();
+	 * @deprecated use create_new_canvas(ctx, width, height)
 	 */
 	createNewCanvas(ctx, h, w) {
-		this.create_new_canvas(ctx, w, h);
+		console.warn('Layers.createNewCanvas() is deprecated, use Layers.create_new_canvas(ctx, width, height).');
+		return this.create_new_canvas(ctx, w, h);
 	}
 
 	/**
@@ -396,222 +399,306 @@ class Base_layers_class {
 	}
 
 	/**
-	 * LEGACY: use render_objects()
+	 * @deprecated use render_objects()
 	 */
 	renderObjects(ctx, tempCanvas, layers, prepare, shouldSkip) {
+		console.warn('Layers.renderObjects() is deprecated, use Layers.render_objects().');
 		this.render_objects(ctx, tempCanvas, layers, prepare, shouldSkip);
 	}
 
+	//layer groups
+
+	is_group(layer) {
+		return is_group(layer);
+	}
+
 	/**
-	 * Renders objects based on the provided layers
-	 * @param {canvas.context} ctx - Main canvas context where it needs to be rendered
-	 * @param {canvas} tempCanvas - A temporary canvas which is a copy of the original canvas, but will be used if there will be needed to isolate an effect from others
-	 * @param {Object[]} layers - Array of layers
-	 * @param {Function} prepare - An optional function to prepare temporary and main canvases before the render if needed
-	 * @param {Function} shouldSkip - An optional boolean function for skipping those layers which are not needed to be rendered
+	 * true if layer is group whose layers are blended with everything below it, not only with each other
 	 */
-	render_objects(ctx, tempCanvas, layers, prepare, shouldSkip) {
-		const tempCtx = tempCanvas.getContext("2d");
-		// Prepare the temporary canvas if needed
-		prepare && prepare();
-		
-		for (var i = layers.length - 1; i >= 0; i--) {
-			var layer = layers[i];
-			const nextLayer = layers[i - 1];
+	is_pass_through(layer) {
+		//layer filters and styles need result of whole group
+		return is_group(layer) && (layer.composition == null || layer.composition === PASS_THROUGH)
+			&& layer.filters.length == 0 && !this.has_styles(layer);
+	}
 
-			// If the previous layer has clip masking effect and the current one is not the other end of the pair,
-			// then render the temporary canvas for clip masking on top of the current.
-			
-			// Skip the layer if not needed to be rendered
-			if (shouldSkip && shouldSkip(layer)) {
-				continue;
-			}
+	/**
+	 * returns value for globalCompositeOperation, when layer is drawn as one object
+	 */
+	get_composition(layer) {
+		return is_group(layer) && (layer.composition == null || layer.composition === PASS_THROUGH)
+			? "source-over" : layer.composition;
+	}
 
-			// If the layer or next layer has clip masking effect (source-atop).
-			// If there are such layers, this will make sure that layers will be rendered
-			// in an isolated temporary canvas
-			if (
-				layer.composition === "source-atop" ||
-				(nextLayer && nextLayer.composition === "source-atop")
-			) {
-				// Apply the effect in a isolated temporary canvas
-				tempCtx.globalAlpha = layer.opacity / 100;
-				tempCtx.globalCompositeOperation = layer.composition;
+	/**
+	 * returns group that layer is in, or null
+	 */
+	get_parent(layer) {
+		return get_parent(config.layers, layer);
+	}
 
-				// If the next layer has the clip masking effect then
-				// isolated the shadow filter from temporary canvas and keep that in the original canvas
-				if (nextLayer?.composition === "source-atop") {
-					// Render the layer
-					this.render_object(ctx, layer);
-					// Then remove the shadow (if it exists) from the render process in the temporary canvas
-					const filters = layer.filters.filter((filter) => {
-						return filter.name !== "shadow";
-					});
-					this.render_object(tempCtx, {
-						...layer,
-						filters,
-					});
-				} else {
-					// If we are in this condition, then it means this is the last layer of clipped layers pair.
-					// Render clipped layers on the temporary canvas
-					this.render_object(tempCtx, layer);
-					
-					// Render the clipped layers on top of the current canvas
-					ctx.restore();
-					ctx.drawImage(tempCanvas, 0, 0);
+	/**
+	 * returns all layers inside of group (also in inner groups), top first
+	 */
+	get_group_layers(group) {
+		return sort_layers(get_descendants(config.layers, group));
+	}
 
-					
-					// Prepare canvas to since we called restore
-					prepare && prepare();
-					// Clear temporary canvas 
-					tempCtx.globalCompositeOperation = null;
-					tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
-				}
-			} else {
-				ctx.globalAlpha = layer.opacity / 100;
-				ctx.globalCompositeOperation = layer.composition;
-				this.render_object(ctx, layer);
-			}
+	/**
+	 * Layer lock (layer.locked): locked layer, and layers of locked group, can not be changed, moved or deleted. Name,
+	 * visibility and order in the list can be changed. State.do_action() checks it (actions tell what they change, see
+	 * get_changed_layer_ids()), tools check it earlier so nothing is drawn. Changes of whole document (image size,
+	 * crop, flatten) ignore it.
+	 *
+	 * @param {object} layer
+	 * @returns {boolean}
+	 */
+	is_locked(layer) {
+		return is_locked(config.layers, layer);
+	}
+
+	/**
+	 * shows error if one of layers is locked
+	 *
+	 * @param {object|int|Array} layers layers or ids, default active layer
+	 * @returns {boolean} true if locked
+	 */
+	warn_if_locked(layers = config.layer) {
+		var list = Array.isArray(layers) ? layers : [layers];
+		var locked = list.some((item) => this.is_locked(typeof item == 'object' ? item
+			: config.layers.find((layer) => layer.id == item)));
+		if (locked) {
+			alertify.error('Layer is locked.');
 		}
+		return locked;
+	}
 
+	//see libs/layer-groups.js
+
+	get_siblings(layer) {
+		return get_siblings(config.layers, layer);
+	}
+
+	/**
+	 * @param {object|null} group null for layers that are not in group
+	 */
+	get_children(group) {
+		return get_children(config.layers, group);
+	}
+
+	is_layer_visible(layer) {
+		return is_layer_visible(config.layers, layer);
+	}
+
+	/**
+	 * Returns id of group for new layer: active group (if it is not collapsed), or group of active layer.
+	 *
+	 * @returns {int} 0 if not in group
+	 */
+	get_insert_parent_id() {
+		return get_insert_parent_id(config.layers, config.layer);
+	}
+
+	/**
+	 * @returns {{parent_id: int, order: number}}
+	 */
+	get_position_beside(layer, above, siblings) {
+		return get_position_beside(config.layers, layer, above, siblings);
+	}
+
+	/**
+	 * @returns {{parent_id: int, order: number}}
+	 */
+	get_position_above(layer) {
+		return get_position_above(config.layers, layer);
+	}
+
+	/**
+	 * @returns {{parent_id: int, order: number}}
+	 */
+	get_position_inside(group, top) {
+		return get_position_inside(config.layers, group, top);
+	}
+
+	/**
+	 * returns layers that adjustment layer at this place changes: in pass through group also layers below the group
+	 *
+	 * @returns {object[]} top first, groups with their layers
+	 */
+	get_layers_below(layer) {
+		return get_layers_below(config.layers, layer, (group) => this.is_pass_through(group));
 	}
 
 	render_preview(layers) {
-		var w = this.Base_gui.GUI_preview.PREVIEW_SIZE.w;
-		var h = this.Base_gui.GUI_preview.PREVIEW_SIZE.h;
+		this.preview_pending = false;
+		if (!this.Base_gui.GUI_preview.is_visible()) {
+			//rendered when panel is opened
+			return;
+		}
+		this.last_preview_time = performance.now();
+		this.Base_gui.GUI_preview.update_size();
+		var w = this.ctx_preview.canvas.width;
+		var h = this.ctx_preview.canvas.height;
 
 		this.ctx_preview.save();
 		this.ctx_preview.clearRect(0, 0, w, h);
 
 		const newCanvas = this.create_new_canvas(this.ctx_preview);
 		newCanvas.getContext("2d").scale(w / config.WIDTH, h / config.HEIGHT);
-		this.render_objects(this.ctx_preview, newCanvas, layers, () => {
-			this.ctx_preview.save();
-			//prepare scale
-			this.ctx_preview.scale(w / config.WIDTH, h / config.HEIGHT);
-		});
+		for (const ctx of [this.ctx_preview, newCanvas.getContext("2d")]) {
+			//small images are enlarged, show their real pixels
+			ctx.imageSmoothingEnabled = w < config.WIDTH;
+			ctx.imageSmoothingQuality = "medium";
+		}
+		this.renderer.is_screen_render = true;
+		this.filter_renderer.filter_cache_view = "preview";
+		try {
+			this.render_objects(this.ctx_preview, newCanvas, layers, () => {
+				this.ctx_preview.save();
+				//prepare scale
+				this.ctx_preview.scale(w / config.WIDTH, h / config.HEIGHT);
+			});
+		}
+		finally {
+			this.renderer.is_screen_render = false;
+			this.filter_renderer.filter_cache_view = "main";
+		}
 
 		this.ctx_preview.restore();
-		this.Base_gui.GUI_preview.render_preview_active_zone();
 	}
 
+	//adjustment layers
+
 	/**
-	 * export current layers to given canvas
+	 * true if layer changes colors of layers below it, instead of drawing something
 	 *
-	 * @param {canvas.context} ctx
-	 * @param {object} object
-	 * @param {boolean} is_preview
+	 * @param {object} layer
+	 * @returns {boolean}
 	 */
+	is_adjustment(layer) {
+		return layer != null && layer.type == 'adjustment';
+	}
+
+	//drawing of layers, see core/layers/layer-renderer.js, layer-filter-renderer.js, layer-style-renderer.js
+
+	render_objects(ctx, tempCanvas, layers, prepare, shouldSkip) {
+		return this.renderer.render_objects(ctx, tempCanvas, layers, prepare, shouldSkip);
+	}
+
+	render_main(ctx, layers_sorted) {
+		return this.renderer.render_main(ctx, layers_sorted);
+	}
+
 	render_object(ctx, object, is_preview) {
-		if (object.visible == false || object.type == null) return;
+		return this.renderer.render_object(ctx, object, is_preview);
+	}
 
-		this.pre_render_object(ctx, object);
+	invalidate_render_cache() {
+		this.renderer.invalidate_render_cache();
+	}
 
-		//example with canvas object - other types should overwrite this method
-		if (object.type == "image") {
-			//image - default behavior
-			ctx.save();
+	draw_object_content(ctx, object, is_preview) {
+		return this.renderer.draw_object_content(ctx, object, is_preview);
+	}
 
-			ctx.translate(object.x + object.width / 2, object.y + object.height / 2);
-			ctx.rotate((object.rotate * Math.PI) / 180);
-			// TODO - Not sure why the check should be with null,
-			// if nothing will break, then better to check if it's just truthy
-			ctx.drawImage(
-				object.link_canvas != null ? object.link_canvas : object.link,
-				-object.width / 2,
-				-object.height / 2,
-				object.width,
-				object.height
-			);
+	can_have_styles(layer) {
+		return this.style_renderer.can_have_styles(layer);
+	}
 
-			ctx.restore();
-		} else {
-			//call render function from other module
-			var render_class = object.render_function[0];
-			var render_function = object.render_function[1];
-			if (
-				typeof this.Base_gui.GUI_tools.tools_modules[render_class] !=
-				"undefined"
-			) {
-				this.Base_gui.GUI_tools.tools_modules[render_class].object[
-					render_function
-				](ctx, object, is_preview);
-			} else {
-				this.render_success = false;
-				console.log("Error: unknown layer type: " + object.type);
-			}
-		}
+	has_styles(layer) {
+		return this.style_renderer.has_styles(layer);
+	}
 
-		this.after_render_object(ctx, object);
+	without_styles(callback) {
+		return this.style_renderer.without_styles(callback);
+	}
+
+	get_styles_bounds(layer) {
+		return this.style_renderer.get_styles_bounds(layer);
+	}
+
+	//layer masks, see core/layers/layer-masks.js
+
+	can_have_mask(layer) {
+		return this.masks.can_have_mask(layer);
+	}
+
+	has_mask_frame(layer) {
+		return this.masks.has_mask_frame(layer);
+	}
+
+	get_mask_frame(layer, mask) {
+		return this.masks.get_mask_frame(layer, mask);
+	}
+
+	get_mask_frame_origin(layer) {
+		return this.masks.get_mask_frame_origin(layer);
+	}
+
+	get_mask_frame_to_pixels_settings(layer, rect) {
+		return this.masks.get_mask_frame_to_pixels_settings(layer, rect);
+	}
+
+	get_mask_frame_transform_action(layer, matrix, changes) {
+		return this.masks.get_mask_frame_transform_action(layer, matrix, changes);
+	}
+
+	get_group_mask_move_action(layer, dx, dy) {
+		return this.masks.get_group_mask_move_action(layer, dx, dy);
 	}
 
 	/**
-	 * Gets called before render_object starts it's job
-	 * @param {canvas.context} ctx
-	 * @param {object} object
+	 * Returns layer as tools and effects see its pixels. Layer with own mask position (text, vector, group) whose
+	 * pixels are only its mask: x, y, width, height... describe mask pixels.
+	 *
+	 * @param {object} [layer] active layer by default
+	 * @returns {object}
 	 */
-	pre_render_object(ctx, object) {
-		//apply pre-filters
-		for (var i in object.filters) {
-			var filter = object.filters[i];
-			if (filter.id == this.disabled_filter_id) {
-				continue;
-			}
-
-			filter.name = filter.name.replace("drop-shadow", "shadow");
-
-			//find filter
-			var found = false;
-			for (var i in this.Base_gui.modules) {
-				if (i.indexOf("effects") == -1 || i.indexOf("abstract") > -1) continue;
-
-				var filter_class = this.Base_gui.modules[i];
-				var module_name = i.split("/").pop();
-				if (module_name == filter.name) {
-					//found it
-					found = true;
-					filter_class.render_pre(ctx, filter, object);
-				}
-			}
-			if (found == false) {
-				this.render_success = false;
-				console.log("Error: can not find filter: " + filter.name);
-			}
-		}
+	get_pixel_layer(layer) {
+		return this.masks.get_pixel_layer(layer);
 	}
 
 	/**
-	 * Gets called after when render_object finishes it's job
-	 * @param {canvas.context} ctx
-	 * @param {object} object
+	 * true if tools and effects can edit pixels of layer: image layer, or mask of adjustment layer
+	 *
+	 * @param {object} [layer] active layer by default
 	 */
-	after_render_object(ctx, object) {
-		//apply post-filters
-		for (var i in object.filters) {
-			var filter = object.filters[i];
-			if (filter.id == this.disabled_filter_id) {
-				continue;
-			}
-			filter.name = filter.name.replace("drop-shadow", "shadow");
+	has_pixels(layer) {
+		return this.masks.has_pixels(layer);
+	}
 
-			//find filter
-			var found = false;
-			for (var i in this.Base_gui.modules) {
-				if (i.indexOf("effects") == -1 || i.indexOf("abstract") > -1) continue;
+	draw_layer_source(ctx, layer, source) {
+		this.masks.draw_layer_source(ctx, layer, source);
+	}
 
-				var filter_class = this.Base_gui.modules[i];
-				var module_name = i.split("/").pop();
-				if (module_name == filter.name) {
-					//found it
-					found = true;
-					filter_class.render_post(ctx, filter, object);
-				}
-			}
-			if (found == false) {
-				this.render_success = false;
-				console.log("Error: can not find filter: " + filter.name);
-			}
-		}
+	has_active_mask(layer) {
+		return this.masks.has_active_mask(layer);
+	}
+
+	/**
+	 * true if layer mask is edited instead of layer pixels
+	 *
+	 * @param {object} [layer] active layer by default
+	 */
+	is_mask_edit(layer) {
+		return this.masks.is_mask_edit(layer);
+	}
+
+	set_mask_edit(layer_id, enabled) {
+		this.masks.set_mask_edit(layer_id, enabled);
+	}
+
+	/**
+	 * returns image that tools and effects edit: layer pixels, or gray view of mask. Read only.
+	 *
+	 * @param {object} [layer] active layer by default
+	 * @returns {CanvasImageSource}
+	 */
+	get_pixel_source(layer) {
+		return this.masks.get_pixel_source(layer);
+	}
+
+	get_mask_transform_action(layer, width, height, draw) {
+		return this.masks.get_mask_transform_action(layer, width, height, draw);
 	}
 
 	/**
@@ -711,6 +798,83 @@ class Base_layers_class {
 	}
 
 	/**
+	 * Returns selected layers: active layer first, then other layers that are selected in layers panel together with it
+	 * (Ctrl or Shift + click). Only some tools use other layers (free transform).
+	 *
+	 * @returns {object[]}
+	 */
+	get_selected_layers() {
+		if (config.layer == null) {
+			return [];
+		}
+		var result = [config.layer];
+		var extra = this.extra_selection;
+		if (extra != null && extra.active_id !== config.layer.id) {
+			//other layer became active
+			this.extra_selection = extra = null;
+		}
+		if (extra != null) {
+			for (var id of extra.ids) {
+				var layer = this.get_layer(id);
+				if (layer != null && !result.includes(layer)) {
+					result.push(layer);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Returns selected layers (see get_selected_layers()) without layers that are inside of other selected groups, in
+	 * order they are shown: top first. Use it for actions on all selected layers.
+	 *
+	 * @returns {object[]}
+	 */
+	get_selected_top_layers() {
+		var selected = this.get_selected_layers();
+		return this.get_sorted_layers().filter((layer) => selected.includes(layer)
+			&& !get_ancestors(config.layers, layer).some((group) => selected.includes(group)));
+	}
+
+	/**
+	 * Returns positions for layers that are moved together to one place: between same neighbours as position, same
+	 * sequence.
+	 *
+	 * @param {object[]} layers top first
+	 * @param {{parent_id: int, order: number}} position e.g. from get_position_beside()
+	 * @returns {{parent_id: int, order: number}[]}
+	 */
+	get_positions_for(layers, position) {
+		var parent_id = position.parent_id || 0;
+		var others = config.layers.filter((layer) => (layer.parent_id || 0) == parent_id && !layers.includes(layer));
+		var upper = Math.min(...others.filter((layer) => layer.order > position.order).map((layer) => layer.order));
+		var lower = Math.max(...others.filter((layer) => layer.order < position.order).map((layer) => layer.order));
+		if (!Number.isFinite(upper)) {
+			upper = Math.max(position.order, lower) + 1;
+		}
+		if (!Number.isFinite(lower)) {
+			lower = Math.min(position.order, upper) - 1;
+		}
+		return layers.map((layer, index) => ({
+			parent_id: parent_id,
+			order: upper - (upper - lower) * (index + 1) / (layers.length + 1),
+		}));
+	}
+
+	/**
+	 * sets other layers that are selected together with active layer. Not part of history; selection of other active
+	 * layer clears them.
+	 *
+	 * @param {int[]} ids
+	 */
+	set_extra_selection(ids) {
+		ids = ids.map((id) => parseInt(id)).filter((id) => config.layer != null && id !== config.layer.id);
+		this.extra_selection = ids.length > 0 ? { active_id: config.layer.id, ids: ids } : null;
+		this.Base_gui.GUI_layers.render_layers();
+		config.need_render = true;
+	}
+
+	/**
 	 * change layer opacity
 	 *
 	 * @param {int} id
@@ -723,9 +887,11 @@ class Base_layers_class {
 			value = 100;
 		}
 		return app.State.do_action(
-			new app.Actions.Update_layer_action(id, {
-				opacity: value,
-			})
+			new app.Actions.Bundle_action('change_opacity', 'Change Opacity', [
+				new app.Actions.Update_layer_action(id, {
+					opacity: value,
+				})
+			])
 		);
 	}
 
@@ -751,13 +917,10 @@ class Base_layers_class {
 	}
 
 	/**
-	 * clone and sort.
+	 * clone and sort: top layer first, group is directly before its layers
 	 */
 	get_sorted_layers() {
-		return config.layers.concat().sort(
-			//sort function
-			(a, b) => b.order - a.order
-		);
+		return sort_layers(config.layers);
 	}
 
 	/**
@@ -770,6 +933,7 @@ class Base_layers_class {
 		var link = this.get_layer(id);
 
 		if (
+			!is_group(link) &&
 			(link.width == 0 || link.width === null) &&
 			(link.height == 0 || link.height === null) &&
 			link.data == null
@@ -805,7 +969,7 @@ class Base_layers_class {
 	}
 
 	/**
-	 * find previous layer
+	 * find previous layer, for group it is layer below it, not inside of it
 	 *
 	 * @param {int} id layer id
 	 * @returns {layer|null}
@@ -814,6 +978,11 @@ class Base_layers_class {
 		id = parseInt(id);
 		var link = this.get_layer(id);
 		var layers_sorted = this.get_sorted_layers();
+
+		if (is_group(link)) {
+			var inside = this.get_group_layers(link);
+			layers_sorted = layers_sorted.filter((layer) => !inside.includes(layer));
+		}
 
 		var last = null;
 		for (var i in layers_sorted) {
@@ -874,14 +1043,25 @@ class Base_layers_class {
 	 */
 	convert_layers_to_canvas(ctx, layer_id = null, is_preview = true) {
 		const newCanvas = this.create_new_canvas(ctx);
-		const layers_sorted = this.get_sorted_layers();
+		let layers_sorted = this.get_sorted_layers();
+		let selected = null;
+		if (layer_id != null) {
+			//one layer, for group with all its layers
+			const layer = this.get_layer(layer_id);
+			if (layer == null) {
+				return;
+			}
+			selected = [layer, ...this.get_group_layers(layer)];
+			const siblings = this.get_siblings(layer);
+			layers_sorted = layers_sorted.filter((item) => siblings.includes(item) || selected.includes(item));
+		}
 		this.render_objects(ctx, newCanvas, layers_sorted, ()=>{
 			ctx.save();
 		}, (value) => {
 			if (value.visible == false || value.type == null) {
 				return true;
 			}
-			if (layer_id != null && value.id != layer_id) {
+			if (selected != null && !selected.includes(value)) {
 				return true;
 			}
 		});
@@ -890,7 +1070,8 @@ class Base_layers_class {
 	 * exports (active) layer to canvas for saving
 	 *
 	 * @param {int} layer_id or current layer by default
-	 * @param {boolean} actual_area used for resized image. Default is false.
+	 * @param {boolean} actual_area used for resized image. Default is false. If true, returns pixels to edit, not
+	 *     rendered layer: for image layer whose mask is edited (is_mask_edit()), gray view of mask.
 	 * @param {boolean} can_trim default is true
 	 * @returns {canvas}
 	 */
@@ -900,10 +1081,11 @@ class Base_layers_class {
 		var link = this.get_layer(layer_id);
 		var offset_x = 0;
 		var offset_y = 0;
+		var pixels_only = actual_area === true && this.has_pixels(link);
 
 		//create tmp canvas
 		var canvas = document.createElement("canvas");
-		if (actual_area === true && link.type == "image") {
+		if (pixels_only) {
 			canvas.width = link.width_original;
 			canvas.height = link.height_original;
 			can_trim = false;
@@ -913,8 +1095,9 @@ class Base_layers_class {
 		}
 
 		//add data
-		if (actual_area === true && link.type == "image") {
-			canvas.getContext("2d").drawImage(link.link, 0, 0);
+		if (pixels_only) {
+			//pixels to edit: layer pixels, or gray view of mask if mask is edited
+			canvas.getContext("2d").drawImage(this.get_pixel_source(link), 0, 0);
 		} else {
 			this.render_object(canvas.getContext("2d"), link);
 		}

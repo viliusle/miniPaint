@@ -83,8 +83,8 @@ class Crop_class extends Base_tools_class {
 		var width = mouse.x - mouse.click_x;
 		var height = mouse.y - mouse.click_y;
 		
-		if(e.ctrlKey == true || e.metaKey){
-			//ctrl is pressed - crop will be calculated based on global width and height ratio
+		if (e.shiftKey == true) {
+			//Shift is pressed - crop will be calculated based on global width and height ratio
 			var ratio = config.WIDTH / config.HEIGHT;
 			var width_new = Math.round(height * ratio);
 			var height_new = Math.round(width / ratio);
@@ -183,29 +183,12 @@ class Crop_class extends Base_tools_class {
 			alertify.error('Empty selection');
 			return;
 		}
-		
-		//check for rotation
-		var rotated_name = false;
-		for (var i in config.layers) {
-			var link = config.layers[i];
-			if (link.type == null)
-				continue;
-			
-			if(link.rotate > 0){
-				rotated_name = link.name;
-				break;
-			}
-		}
-		if (rotated_name !== false) {
-			alertify.error('Crop on rotated layer is not supported. Convert it to raster to continue.' + '('+ rotated_name + ')');
-			return;
-		}
 
 		//controll boundaries
 		selection.x = Math.max(selection.x, 0);
 		selection.y = Math.max(selection.y, 0);
-		selection.width = Math.min(selection.width, config.WIDTH);
-		selection.height = Math.min(selection.height, config.HEIGHT);
+		selection.width = Math.min(selection.width, config.WIDTH - selection.x);
+		selection.height = Math.min(selection.height, config.HEIGHT - selection.y);
 
 		let actions = [];
 
@@ -225,7 +208,22 @@ class Crop_class extends Base_tools_class {
 			x -= parseInt(selection.x);
 			y -= parseInt(selection.y);
 
-			if (link.type == 'image') {
+			if (this.Base_layers.is_adjustment(link) && link.mask == null) {
+				//affects whole document
+				continue;
+			}
+			if (this.Base_layers.is_group(link)) {
+				//its layers are cropped, mask stays at same place
+				let group_mask_action = this.Base_layers.get_group_mask_move_action(link,
+					-parseInt(selection.x), -parseInt(selection.y));
+				if (group_mask_action) {
+					actions.push(group_mask_action);
+				}
+				continue;
+			}
+
+			//rotated layer rotates around its center, so it is only moved (with its mask)
+			if ((link.type == 'image' || this.Base_layers.is_adjustment(link)) && !link.rotate) {
 				//also remove unvisible data
 				let left = 0;
 				if (x < 0)
@@ -252,13 +250,21 @@ class Crop_class extends Base_tools_class {
 				canvas.width = crop_width / width_ratio;
 				canvas.height = crop_height / height_ratio;
 
-				//cut required part
-				ctx.translate(-left / width_ratio, -top / height_ratio);
-				canvas.getContext("2d").drawImage(link.link, 0, 0);
-				ctx.translate(0, 0);
-				actions.push(
-					new app.Actions.Update_layer_image_action(canvas, link.id)
-				);
+				//cut required part (of pixels and mask)
+				let draw = function (draw_ctx, source) {
+					draw_ctx.translate(-left / width_ratio, -top / height_ratio);
+					draw_ctx.drawImage(source, 0, 0);
+				};
+				if (link.type == 'image') {
+					draw(ctx, link.link);
+					actions.push(
+						new app.Actions.Update_layer_image_action(canvas, link.id, null, { selection: false, target: 'link' })
+					);
+				}
+				let mask_action = this.Base_layers.get_mask_transform_action(link, canvas.width, canvas.height, draw);
+				if (mask_action) {
+					actions.push(mask_action);
+				}
 
 				//update attributes
 				width = Math.ceil(canvas.width * width_ratio);
@@ -285,13 +291,22 @@ class Crop_class extends Base_tools_class {
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
 				WIDTH: parseInt(selection.width),
-				HEIGHT: parseInt(selection.height)
+				HEIGHT: parseInt(selection.height),
+				SIZE_LOCKED: true,
 			}),
 			new app.Actions.Prepare_canvas_action('do'),
 			new app.Actions.Reset_selection_action(this.selection)
 		);
+		//pixel selection stays on same pixels
+		var selection_action = app.Selection.get_transform_action(
+			new DOMMatrix().translateSelf(-parseInt(selection.x), -parseInt(selection.y)),
+			parseInt(selection.width), parseInt(selection.height));
+		if (selection_action) {
+			actions.push(selection_action);
+		}
 		await app.State.do_action(
-			new app.Actions.Bundle_action('crop_tool', 'Crop Tool', actions)
+			new app.Actions.Bundle_action('crop_tool', 'Crop Tool', actions),
+			{ ignore_locks: true }
 		);
 	}
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+	<!-- brush with plus: healing brush tool -->
+	<path d="M120,30h60v70h70v60h-70v70h-60v-70H50v-60h70z"/>
+	<path d="M420,120l50,50L290,350l-50,-50z"/>
+	<path d="M220,320l50,50c0,60 -60,100 -150,100c35,-25 30,-60 35,-90c5,-35 30,-60 65,-60z"/>
+</svg>

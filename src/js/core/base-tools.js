@@ -8,6 +8,7 @@ import Base_layers_class from './base-layers.js';
 import Base_gui_class from './base-gui.js';
 import app from "../app";
 import Helper_class from "../libs/helpers";
+import { mask_to_gray } from "../libs/layer-mask.js";
 
 /**
  * Base tools class, can be used for extending on tools like brush, provides various helping methods.
@@ -26,8 +27,6 @@ class Base_tools_class {
 		this.mouse_click_valid = false;
 		this.speed_average = 0;
 		this.save_mouse = save_mouse;
-		this.is_touch = false;
-		this.shape_mouse_click = {x: null, y: null};
 
 		this.prepare();
 
@@ -70,40 +69,31 @@ class Base_tools_class {
 	events() {
 		var _this = this;
 		
-		//collect mouse info
-		document.addEventListener('mousedown', function (event) {
-			if(_this.is_touch == true)
-				return;
-
-			_this.dragStart(event);
+		//Pointer Events: mouse, pen and touch. They come before mouse and touch events, so position is always saved before
+		//tools use it. Other fingers are ignored.
+		document.addEventListener('pointerdown', function (event) {
+			if (event.isPrimary)
+				_this.dragStart(event);
 		});
-		document.addEventListener('mousemove', function (event) {
-			if(_this.is_touch == true)
-				return;
-
-			_this.dragMove(event);
+		document.addEventListener('pointermove', function (event) {
+			if (event.isPrimary)
+				_this.dragMove(event);
 		});
-		document.addEventListener('mouseup', function (event) {
-			if(_this.is_touch == true)
-				return;
-
-			_this.dragEnd(event);
+		document.addEventListener('pointerup', function (event) {
+			if (event.isPrimary)
+				_this.dragEnd(event);
+		});
+		document.addEventListener('pointercancel', function (event) {
+			if (event.isPrimary)
+				_this.dragEnd(event);
 		});
 
-		// collect touch info
-		document.addEventListener('touchstart', function (event) {
-			_this.is_touch = true;
-			_this.dragStart(event);
-		});
+		//no page scroll while painting with finger, for browsers without touch-action
 		document.addEventListener('touchmove', function (event) {
-			_this.dragMove(event);
 			if (event.target.id === "canvas_minipaint" && !$('.scroll').has($(event.target)).length)
 				event.preventDefault();
 		}, {passive: false});
-		document.addEventListener('touchend', function (event) {
-			_this.dragEnd(event);
-		});
-		
+
 		//on resize
 		window.addEventListener('resize', function (event) {
 			_this.prepare();
@@ -133,8 +123,8 @@ class Base_tools_class {
 			this.mouse_valid = true;
 		}
 
-		if (eventType === 'mousedown' || eventType === 'touchstart') {
-			if ((event.target.id != 'canvas_minipaint' && event.target.id != 'main_wrapper') || (event.which != 1 && eventType !== 'touchstart')) {
+		if (eventType === 'pointerdown') {
+			if ((event.target.id != 'canvas_minipaint' && event.target.id != 'main_wrapper') || event.button !== 0) {
 				this.mouse_click_valid = false;
 			}
 			else {
@@ -143,9 +133,9 @@ class Base_tools_class {
 			this.mouse_valid = true;
 		}
 
-		if (event.changedTouches) {
-			//using touch events
-			event = event.changedTouches[0];
+		if (event.pointerType == 'mouse') {
+			//whole pixels, same as in mouse events
+			event = { pageX: Math.floor(event.pageX), pageY: Math.floor(event.pageY) };
 		}
 
 		var mouse_coords = this.get_mouse_coordinates_from_event(event);
@@ -174,7 +164,7 @@ class Base_tools_class {
 			speed_average: this.speed_average,
 		};
 
-		if (eventType === 'mousemove' || eventType === 'touchmove') {
+		if (eventType === 'pointermove') {
 			//save last pos
 			this.mouse_move_last[0] = mouse_x;
 			this.mouse_move_last[1] = mouse_y;
@@ -197,8 +187,8 @@ class Base_tools_class {
 	}
 
 	get_mouse_info(event) {
-		if(typeof event != "undefined" && typeof mouse.x == "undefined"){
-			//mouse not set yet - set it now...
+		if(typeof event != "undefined"){
+			//update position from this event (only main instance does it): touch has no move event before click
 			this.set_mouse_info(event);
 		}
 		return config.mouse;
@@ -313,39 +303,6 @@ class Base_tools_class {
 		return response;
 	}
 
-	draw_shape(ctx, x, y, width, height, coords, is_demo) {
-		if(is_demo !== false) {
-			ctx.fillStyle = '#aaa';
-			ctx.strokeStyle = '#555';
-			ctx.lineWidth = 2;
-		}
-		ctx.lineJoin = "round";
-
-		ctx.beginPath();
-		for(var i in coords){
-			if(coords[i] === null){
-				ctx.closePath();
-				ctx.fill();
-				ctx.stroke();
-				ctx.beginPath();
-				continue;
-			}
-
-			//coords in 100x100 box
-			var pos_x = x + coords[i][0] * width / 100;
-			var pos_y = y + coords[i][1] * height / 100;
-
-			if(i == '0')
-				ctx.moveTo(pos_x, pos_y);
-			else
-				ctx.lineTo(pos_x, pos_y);
-		}
-		ctx.closePath();
-
-		ctx.fill();
-		ctx.stroke();
-	}
-
 	default_events(){
 		var _this = this;
 
@@ -388,166 +345,6 @@ class Base_tools_class {
 		if (config.TOOL.name != this.name)
 			return;
 		this.mouseup(event);
-	}
-
-	shape_mousedown(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false)
-			return;
-
-		var mouse_x = mouse.x;
-		var mouse_y = mouse.y;
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
-		}
-
-		this.shape_mouse_click.x = mouse_x;
-		this.shape_mouse_click.y = mouse_y;
-
-		//register new object - current layer is not ours or params changed
-		this.layer = {
-			type: this.name,
-			params: this.clone(this.getParams()),
-			status: 'draft',
-			render_function: [this.name, 'render'],
-			x: Math.round(mouse_x),
-			y: Math.round(mouse_y),
-			color: null,
-			is_vector: true
-		};
-		app.State.do_action(
-			new app.Actions.Bundle_action('new_'+this.name+'_layer', 'New '+this.Helper.ucfirst(this.name)+' Layer', [
-				new app.Actions.Insert_layer_action(this.layer)
-			])
-		);
-	}
-
-	shape_mousemove(e) {
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-
-		if (mouse.is_drag == false)
-			return;
-		if (mouse.click_valid == false) {
-			return;
-		}
-
-		var mouse_x = Math.round(mouse.x);
-		var mouse_y = Math.round(mouse.y);
-		var click_x = Math.round(this.shape_mouse_click.x);
-		var click_y = Math.round(this.shape_mouse_click.y);
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y, config.layer.id);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
-		}
-
-		var x = Math.min(mouse_x, click_x);
-		var y = Math.min(mouse_y, click_y);
-		var width = Math.abs(mouse_x - click_x);
-		var height = Math.abs(mouse_y - click_y);
-
-		if (e.ctrlKey == true || e.metaKey) {
-			if (width  < height * this.best_ratio) {
-				width = height * this.best_ratio;
-			}
-			else {
-				height = width / this.best_ratio;
-			}
-			if (mouse_x < click_x) {
-				x = click_x - width;
-			}
-			if (mouse_y < click_y) {
-				y = click_y - height;
-			}
-		}
-
-		//more data
-		config.layer.x = x;
-		config.layer.y = y;
-		config.layer.width = width;
-		config.layer.height = height;
-
-		this.Base_layers.render();
-	}
-
-	shape_mouseup(e) {
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-
-		if (mouse.click_valid == false) {
-			config.layer.status = null;
-			return;
-		}
-
-		var mouse_x = Math.round(mouse.x);
-		var mouse_y = Math.round(mouse.y);
-		var click_x = Math.round(this.shape_mouse_click.x);
-		var click_y = Math.round(this.shape_mouse_click.y);
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y, config.layer.id);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
-		}
-		this.snap_line_info = {x: null, y: null};
-
-		var x = Math.min(mouse_x, click_x);
-		var y = Math.min(mouse_y, click_y);
-		var width = Math.abs(mouse_x - click_x);
-		var height = Math.abs(mouse_y - click_y);
-
-		if (e.ctrlKey == true || e.metaKey) {
-			if (width  < height * this.best_ratio) {
-				width = height * this.best_ratio;
-			}
-			else {
-				height = width / this.best_ratio;
-			}
-			if (mouse_x < click_x) {
-				x = click_x - width;
-			}
-			if (mouse_y < click_y) {
-				y = click_y - height;
-			}
-		}
-
-		if (width == 0 && height == 0) {
-			//same coordinates - cancel
-			app.State.scrap_last_action();
-			return;
-		}
-
-		//more data
-		app.State.do_action(
-			new app.Actions.Update_layer_action(config.layer.id, {
-				x,
-				y,
-				width,
-				height,
-				status: null
-			}),
-			{ merge_with_history: 'new_'+this.name+'_layer' }
-		);
 	}
 
 	render_overlay_parent(ctx){
@@ -690,6 +487,14 @@ class Base_tools_class {
 				min_value.y = snap_positions.y[i];
 			}
 		}
+		//grid, own snap distance
+		for (var axis of ['x', 'y']) {
+			var grid = this.Base_gui.get_grid_snap(axis == 'x' ? pos_x : pos_y, axis == 'x');
+			if (grid != null && (min_distance[axis] === null || grid.distance < min_distance[axis])) {
+				min_distance[axis] = grid.distance;
+				min_value[axis] = grid.position;
+			}
+		}
 
 		//apply snap
 		var success = false;
@@ -728,6 +533,197 @@ class Base_tools_class {
 		}
 
 		return null;
+	}
+
+	//painting with pixel selection or on layer mask
+
+	/**
+	 * true if painting tool that creates its own layer (brush, pencil) must start new draft layer for each stroke:
+	 * pixels are selected, or layer mask is edited
+	 *
+	 * @returns {boolean}
+	 */
+	needs_new_draft() {
+		return app.Selection.has_selection() || app.Layers.is_mask_edit(config.layer);
+	}
+
+	/**
+	 * Called by painting tool that creates its own layer (brush, pencil, gradient) right after draft layer is added.
+	 * If mask of previous layer is edited, draft is painted on mask (see start_draft_on_mask()), if pixels are
+	 * selected, draft is clipped to selection (see start_draft_in_selection()).
+	 *
+	 * @param {object} layer the new draft layer
+	 * @param {object|null} previous_layer layer that was active before draft layer was added
+	 */
+	start_draft(layer, previous_layer) {
+		if (app.Selection.has_selection()) {
+			this.start_draft_in_selection(layer, previous_layer);
+		}
+		if (previous_layer && app.Layers.is_mask_edit(previous_layer)) {
+			this.start_draft_on_mask(layer, previous_layer);
+		}
+	}
+
+	/**
+	 * Called at mouse up by tools that use start_draft(): draft layer becomes mask values or pixels.
+	 *
+	 * @param {object} layer draft layer
+	 * @param {string[]} merge_ids history action ids of drawing, merged into same history step
+	 * @returns {Promise|null} null if draft stays as layer
+	 */
+	apply_draft(layer, merge_ids) {
+		var result = this.apply_draft_to_mask(layer, merge_ids);
+		if (result != null) {
+			return result;
+		}
+		return this.apply_draft_through_selection(layer, merge_ids);
+	}
+
+	/**
+	 * Draft layer of painting tool paints on mask of target layer: it is not rendered itself, target layer is
+	 * rendered with mask changed by draft (Layer_masks_class.render_mask_preview()). Gray value of draft colors is mask
+	 * value: black hides, white shows.
+	 *
+	 * @param {object} layer draft layer
+	 * @param {object} target image layer whose mask is edited
+	 */
+	start_draft_on_mask(layer, target) {
+		layer._mask_target_id = target.id;
+		target._mask_draft = layer;
+		config.need_render = true;
+	}
+
+	/**
+	 * Paints draft layer into mask of target layer, deletes draft, in same history step as drawing.
+	 *
+	 * @param {object} layer draft layer, see start_draft_on_mask()
+	 * @param {string[]} merge_ids
+	 * @returns {Promise|null} null if draft is not painted on mask
+	 */
+	apply_draft_to_mask(layer, merge_ids) {
+		if (!layer || layer._mask_target_id == null) {
+			return null;
+		}
+		var target = config.layers.find((item) => item.id == layer._mask_target_id);
+		if (target && target._mask_draft === layer) {
+			delete target._mask_draft;
+		}
+		if (app.Layers.get_layer(layer.id) == null || target == null || target.mask == null) {
+			delete layer._mask_target_id;
+			return null;
+		}
+
+		//gray view of mask, draft painted over it in layer pixel space
+		var canvas = document.createElement('canvas');
+		canvas.width = target.mask.width;
+		canvas.height = target.mask.height;
+		//CPU backed: action reads it to find changed area
+		var ctx = canvas.getContext('2d', { willReadFrequently: true });
+		ctx.drawImage(mask_to_gray(target.mask), 0, 0);
+		ctx.setTransform(app.Selection.get_layer_matrix(target).invertSelf());
+		ctx.globalAlpha = layer.opacity == null ? 1 : layer.opacity / 100;
+		ctx.globalCompositeOperation = layer.composition || 'source-over';
+		app.Layers.rendering_mask_draft = layer;
+		try {
+			app.Layers.render_object(ctx, layer); //clipped to selection by draft itself
+		}
+		finally {
+			app.Layers.rendering_mask_draft = null;
+		}
+
+		return app.State.do_action(
+			new app.Actions.Bundle_action('paint_mask', 'Paint Layer Mask', [
+				new app.Actions.Update_layer_image_action(canvas, target.id, null, { selection: false, target: 'gray' }),
+				new app.Actions.Select_layer_action(target.id),
+				new app.Actions.Delete_layer_action(layer.id),
+			]),
+			{ merge_with_history: merge_ids }
+		);
+	}
+
+	/**
+	 * Called when painting tool that creates its own layer (brush, pencil, gradient) starts with pixels selected:
+	 * new layer is shown clipped to selection while drawn, then apply_draft_through_selection() turns it to pixels.
+	 *
+	 * @param {object} layer the new draft layer
+	 * @param {object|null} previous_layer layer that was active before draft layer was added
+	 */
+	start_draft_in_selection(layer, previous_layer) {
+		layer._clip_selection = true;
+		this.selection_target_id = previous_layer && previous_layer.type == 'image' ? previous_layer.id : null;
+	}
+
+	/**
+	 * Replaces draft layer with its pixels inside selection, like painting on raster layer: drawn into layer that
+	 * was active before (if it is image layer), otherwise into new image layer. One history step together with
+	 * drawing: merged with history actions merge_ids.
+	 *
+	 * @param {object} layer draft layer, see start_draft_in_selection()
+	 * @param {string[]} merge_ids
+	 * @returns {Promise|null} null if draft layer is not clipped or nothing is selected
+	 */
+	apply_draft_through_selection(layer, merge_ids) {
+		if (!layer || layer._clip_selection !== true || app.Layers.get_layer(layer.id) == null) {
+			return null;
+		}
+		var bounds = app.Selection.get_bounds();
+		if (bounds == null) {
+			delete layer._clip_selection;
+			return null;
+		}
+
+		//draft pixels inside selection, document coordinates
+		var canvas = document.createElement('canvas');
+		canvas.width = bounds.width;
+		canvas.height = bounds.height;
+		var ctx = canvas.getContext('2d');
+		ctx.translate(-bounds.x, -bounds.y);
+		layer._clip_selection = false;
+		app.Layers.render_object(ctx, layer);
+		layer._clip_selection = true;
+		app.Selection.clip_canvas(canvas, { x: bounds.x, y: bounds.y });
+
+		var opacity = layer.opacity == null ? 100 : layer.opacity;
+		var composition = layer.composition || 'source-over';
+		var actions = [];
+		var target = this.selection_target_id != null ? app.Layers.get_layer(this.selection_target_id) : null;
+		if (target && target.type == 'image' && target.link && target.link.complete !== false) {
+			var result = document.createElement('canvas');
+			result.width = target.width_original || target.width;
+			result.height = target.height_original || target.height;
+			var result_ctx = result.getContext('2d');
+			result_ctx.drawImage(target.link, 0, 0);
+			result_ctx.setTransform(app.Selection.get_layer_matrix(target).invertSelf());
+			result_ctx.globalAlpha = opacity / 100;
+			result_ctx.globalCompositeOperation = composition;
+			result_ctx.drawImage(canvas, bounds.x, bounds.y);
+			actions.push(
+				//pixels are already clipped: alpha multiplied by selection, painted over
+				new app.Actions.Update_layer_image_action(result, target.id, null, { selection: false }),
+				new app.Actions.Select_layer_action(target.id),
+				new app.Actions.Delete_layer_action(layer.id),
+			);
+		}
+		else {
+			actions.push(
+				new app.Actions.Insert_layer_action({
+					type: 'image',
+					name: layer.name,
+					data: canvas,
+					x: bounds.x,
+					y: bounds.y,
+					width: bounds.width,
+					height: bounds.height,
+					opacity: opacity,
+					composition: composition,
+				}, false),
+				new app.Actions.Delete_layer_action(layer.id),
+			);
+		}
+		return app.State.do_action(
+			new app.Actions.Bundle_action('paint_selection', 'Paint in Selection', actions),
+			{ merge_with_history: merge_ids }
+		);
 	}
 
 }

@@ -2,6 +2,29 @@ import app from './../app.js';
 import config from './../config.js';
 import { Base_action } from './base.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import { copy_to_layer_canvas, is_canvas_source, is_image_element, decode_image } from './../libs/layer-image.js';
+import { mask_from_alpha } from './../libs/layer-mask.js';
+import { normalize_composition } from './../modules/layer/composition.js';
+
+/**
+ * loads layer mask from data URL (PNG, alpha = mask)
+ *
+ * @param {string} url
+ * @returns {Promise<HTMLCanvasElement|null>}
+ */
+function load_mask(url) {
+	return new Promise((resolve) => {
+		var image = new Image();
+		image.onload = () => {
+			resolve(mask_from_alpha(image, image.width, image.height));
+		};
+		image.onerror = () => {
+			alertify.error('Sorry, layer mask could not be loaded.');
+			resolve(null);
+		};
+		image.src = url;
+	});
+}
 
 export class Insert_layer_action extends Base_action {
 	/**
@@ -12,6 +35,14 @@ export class Insert_layer_action extends Base_action {
 	 */
 	constructor(settings, can_automate = true) {
 		super('insert_layer', 'Insert Layer');
+		if (settings != null && settings.type == 'image' && is_canvas_source(settings.data)) {
+			// Canvas or ImageBitmap: copy pixels now, so caller can change or free it right after
+			settings = Object.assign({}, settings, { data: copy_to_layer_canvas(settings.data) });
+		}
+		if (settings != null && is_canvas_source(settings.mask)) {
+			// Layer mask canvas: private copy, like data
+			settings = Object.assign({}, settings, { mask: copy_to_layer_canvas(settings.mask) });
+		}
 		this.settings = settings;
 		this.can_automate = can_automate;
 		this.previous_auto_increment = null;
@@ -43,6 +74,7 @@ export class Insert_layer_action extends Base_action {
 			height: null,
 			height_original: null,
 			visible: true,
+			locked: false,
 			is_vector: false,
 			hide_selection_if_active: false,
 			opacity: 100,
@@ -54,7 +86,13 @@ export class Insert_layer_action extends Base_action {
 			status: null,
 			color: config.COLOR,
 			filters: [],
+			styles: null,
+			effects_collapsed: false,
 			render_function: null,
+			mask: null,
+			mask_enabled: true,
+			mask_x: null,
+			mask_y: null,
 		};
 
 		// Build data
@@ -64,6 +102,28 @@ export class Insert_layer_action extends Base_action {
 				continue;
 			}
 			layer[i] = this.settings[i];
+		}
+		// Files of older versions
+		layer.composition = normalize_composition(layer.composition);
+		if (typeof layer.mask == 'string') {
+			// Layer mask as data URL (JSON file), loaded before layer is added
+			layer.mask = await load_mask(layer.mask);
+		}
+		else if (layer.mask != null && !is_canvas_source(layer.mask)) {
+			layer.mask = null;
+		}
+
+		// Group of active layer by default
+		if (this.settings == null || this.settings.parent_id === undefined) {
+			layer.parent_id = app.Layers.get_insert_parent_id();
+		}
+		if (this.settings == null || this.settings.order === undefined) {
+			// On top of layers in the same group
+			for (const item of config.layers) {
+				if ((item.parent_id || 0) == layer.parent_id) {
+					layer.order = Math.max(layer.order, Math.floor(item.order) + 1);
+				}
+			}
 		}
 
 		// Prepare image
@@ -75,16 +135,24 @@ export class Insert_layer_action extends Base_action {
 				layer.is_vector = true;
 			}
 
-			if (config.layers.length == 1 && (config.layer.width == 0 || config.layer.width === null)
-					&& (config.layer.height == 0 || config.layer.height === null) && config.layer.data == null) {
-				// Remove first empty layer
-
-				this.delete_layer_action = new app.Actions.Delete_layer_action(config.layer.id, true);
-				await this.delete_layer_action.do();
-			}
-
 			if (layer.link == null) {
-				if (typeof layer.data == 'object') {
+				if (is_canvas_source(layer.data)) {
+					// Canvas (private copy made in constructor), no encoding needed.
+					// Layer canvas is never changed, so it is used directly.
+					layer.link = layer.data;
+					if (layer.width == 0 || layer.width === null)
+						layer.width = layer.link.width;
+					if (layer.height == 0 || layer.height === null)
+						layer.height = layer.link.height;
+					if (layer.width_original == null)
+						layer.width_original = layer.link.width;
+					if (layer.height_original == null)
+						layer.height_original = layer.link.height;
+					layer.data = null;
+					autoresize_as = [layer.width, layer.height, layer.id, this.can_automate, true];
+					config.need_render = true;
+				}
+				else if (typeof layer.data == 'object') {
 					// Load actual image
 					if (layer.width == 0 || layer.width === null)
 						layer.width = layer.data.width;
@@ -130,9 +198,29 @@ export class Insert_layer_action extends Base_action {
 					alertify.error('Error: can not load image.');
 				}
 			}
+
+			// Wait for decoded pixels before layer is added: rendering of loading image (and render cache of layers
+			// below it) would be wasted
+			if (image_load_promise) {
+				await image_load_promise;
+				image_load_promise = null;
+			}
+			if (is_image_element(layer.link)) {
+				// Only <img> needs it: canvas layer is added without waiting, so callers that do not await
+				// (e.g. raster() in clone tool) get the new layer at once
+				await decode_image(layer.link);
+			}
+
+			if (config.layers.length == 1 && config.layer.type != 'group' && (config.layer.width == 0 || config.layer.width === null)
+					&& (config.layer.height == 0 || config.layer.height === null) && config.layer.data == null) {
+				// Remove first empty layer
+
+				this.delete_layer_action = new app.Actions.Delete_layer_action(config.layer.id, true);
+				await this.delete_layer_action.do();
+			}
 		}
 
-		if (this.settings != undefined && config.layers.length > 0
+		if (this.settings != undefined && config.layers.length > 0 && config.layer.type != 'group'
 			&& (config.layer.width == 0 || config.layer.width === null) && (config.layer.height == 0 || config.layer.height === null)
 			&& config.layer.data == null && layer.type != 'image' && this.can_automate !== false) {
 			// Update existing layer, because it's empty
@@ -158,7 +246,6 @@ export class Insert_layer_action extends Base_action {
 		if (image_load_promise) {
 			await image_load_promise;
 		}
-
 		if (autoresize_as) {
 			this.autoresize_canvas_action = new app.Actions.Autoresize_canvas_action(...autoresize_as);
 			try {

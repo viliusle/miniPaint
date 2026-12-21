@@ -1,192 +1,151 @@
-import app from './../../app.js';
 import config from './../../config.js';
-import Base_tools_class from './../../core/base-tools.js';
-import Base_layers_class from './../../core/base-layers.js';
+import Base_shape_class from './../../core/base-shape.js';
+import { set_line_style, fit_line } from './../../libs/line-style.js';
 
-class Line_class extends Base_tools_class {
+/**
+ * exact enough for angle of 0.1 degree
+ */
+function round(value) {
+	return Math.round(value * 1000) / 1000;
+}
 
-	constructor(ctx) {
-		super();
-		this.Base_layers = new Base_layers_class();
-		this.ctx = ctx;
-		this.name = 'line';
-		this.layer = {};
-		this.best_ratio = 1;
-		this.snap_line_info = {x: null, y: null};
-		this.mouse_click = {x: null, y: null};
+/**
+ * Line from start point: x, y of layer is start, width and height can be negative. Angle and length are
+ * not saved, they are calculated from width and height.
+ */
+class Line_class extends Base_shape_class {
+
+	constructor(ctx, name = 'line') {
+		super(ctx, name);
+		this.is_line = true;
 	}
 
-	load() {
-		this.default_events();
+	get_layer_settings() {
+		return { rotate: null, color: config.COLOR };
 	}
 
-	mousedown(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false)
-			return;
-
-		var mouse_x = mouse.x;
-		var mouse_y = mouse.y;
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
+	get_shape_box(e, mouse) {
+		var { x, y } = this.layer;
+		var position = { x: Math.round(mouse.x), y: Math.round(mouse.y) };
+		if (e.shiftKey) {
+			position = this.keep_direction(position, this.layer);
 		}
+		position = this.get_snapped_position(e, position.x, position.y, config.layer.id);
+		var width = position.x - x;
+		var height = position.y - y;
+		if (e.altKey) {
+			//from center
+			return { x: x - width, y: y - height, width: width * 2, height: height * 2 };
+		}
+		return { x, y, width, height };
+	}
 
-		this.mouse_click.x = mouse_x;
-		this.mouse_click.y = mouse_y;
+	/**
+	 * @returns {number} degrees, 0 is to the right, clockwise like rotation of other layers
+	 */
+	get_angle(layer) {
+		return Math.round(Math.atan2(layer.height, layer.width) * 1800 / Math.PI) / 10;
+	}
 
-		//register new object - current layer is not ours or params changed
-		this.layer = {
-			type: this.name,
-			params: this.clone(this.getParams()),
-			status: 'draft',
-			render_function: [this.name, 'render'],
-			x: mouse_x,
-			y: mouse_y,
-			rotate: null,
-			is_vector: true,
-			color: config.COLOR
+	/**
+	 * turns line around its center
+	 *
+	 * @returns {object} new layer properties
+	 */
+	set_angle(layer, angle) {
+		var size = this.get_size(Math.hypot(layer.width, layer.height), angle);
+		return {
+			x: round(layer.x + (layer.width - size.width) / 2),
+			y: round(layer.y + (layer.height - size.height) / 2),
+			...size,
 		};
-		app.State.do_action(
-			new app.Actions.Bundle_action('new_line_layer', 'New Line Layer', [
-				new app.Actions.Insert_layer_action(this.layer)
-			])
-		);
 	}
 
-	mousemove(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.is_drag == false)
-			return;
-		if (mouse.click_valid == false) {
-			return;
-		}
-
-		var mouse_x = Math.round(mouse.x);
-		var mouse_y = Math.round(mouse.y);
-		var click_x = Math.round(this.mouse_click.x);
-		var click_y = Math.round(this.mouse_click.y);
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y, config.layer.id);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
-		}
-
-		var width = mouse_x - this.layer.x;
-		var height = mouse_y - this.layer.y;
-		if (e.ctrlKey == true || e.metaKey) {
-			//one direction only
-			if (Math.abs(width) < Math.abs(height))
-				width = 0;
-			else
-				height = 0;
-		}
-
-		//more data
-		config.layer.width = width;
-		config.layer.height = height;
-
-		this.Base_layers.render();
+	/**
+	 * changes length, start point and angle stay
+	 *
+	 * @returns {object} new layer properties
+	 */
+	set_length(layer, length) {
+		var scale = length / (Math.hypot(layer.width, layer.height) || 1);
+		return { width: round(layer.width * scale), height: round(layer.height * scale) };
 	}
 
-	mouseup(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false) {
-			config.layer.status = null;
-			return;
-		}
-
-		var mouse_x = Math.round(mouse.x);
-		var mouse_y = Math.round(mouse.y);
-		var click_x = Math.round(this.mouse_click.x);
-		var click_y = Math.round(this.mouse_click.y);
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y, config.layer.id);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
-		}
-		this.snap_line_info = {x: null, y: null};
-
-
-		var width = mouse_x - this.layer.x;
-		var height = mouse_y - this.layer.y;
-
-		if (width == 0 && height == 0) {
-			//same coordinates - cancel
-			app.State.scrap_last_action();
-			return;
-		}
-
-		if (e.ctrlKey == true || e.metaKey) {
-			//one direction only
-			if (Math.abs(width) < Math.abs(height))
-				width = 0;
-			else
-				height = 0;
-		}
-
-		//more data
-		app.State.do_action(
-			new app.Actions.Update_layer_action(config.layer.id, {
-				width,
-				height,
-				status: null
-			}),
-			{ merge_with_history: 'new_line_layer' }
-		);
+	get_size(length, angle) {
+		return {
+			width: round(length * Math.cos(angle * Math.PI / 180)),
+			height: round(length * Math.sin(angle * Math.PI / 180)),
+		};
 	}
 
-	render_overlay(ctx){
-		var ctx = this.Base_layers.ctx;
-		this.render_overlay_parent(ctx);
+	get_size_text(layer) {
+		return Math.round(Math.hypot(layer.width, layer.height)) + ', ' + Math.round(this.get_angle(layer)) + '°';
+	}
+
+	get_size_params() {
+		var size = this.last_size || { length: 100, angle: 0 };
+		return [
+			{ name: 'length', title: 'Length:', value: size.length },
+			{ name: 'angle', title: 'Angle:', value: size.angle },
+		];
+	}
+
+	get_box_from_params(params) {
+		return this.get_size(params.length, params.angle);
+	}
+
+	get_points(layer) {
+		return {
+			start: { x: layer.x, y: layer.y },
+			end: { x: layer.x + layer.width, y: layer.y + layer.height },
+		};
+	}
+
+	move_point(start, key, position, e) {
+		var other = this.get_points(start)[key == 'start' ? 'end' : 'start'];
+		if (e.shiftKey) {
+			position = this.keep_direction(position, other);
+		}
+		var [from, to] = key == 'start' ? [position, other] : [other, position];
+		if (from.x == to.x && from.y == to.y) {
+			return {};
+		}
+		return { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y };
+	}
+
+	is_inside(layer, position) {
+		var length = Math.hypot(layer.width, layer.height);
+		var dx = position.x - layer.x;
+		var dy = position.y - layer.y;
+		//closest point of line
+		var part = Math.max(0, Math.min(1, (dx * layer.width + dy * layer.height) / (length * length || 1)));
+		return Math.hypot(dx - part * layer.width, dy - part * layer.height) <= Math.max(layer.params.size / 2, 6 / config.ZOOM);
 	}
 
 	demo(ctx, x, y, width, height) {
-		var coords = [
-			[0, 0],
-			[100, 100],
-		];
-		this.draw_shape(ctx, x, y, width, height, coords);
+		this.set_demo_styles(ctx);
+		this.draw_line(ctx, x, y, x + width, y + height, 2);
 	}
 
 	render(ctx, layer) {
-		if (layer.width == 0 && layer.height == 0)
+		if (layer.width == 0 && layer.height == 0) {
 			return;
-
-		var params = layer.params;
-
-		//set styles
+		}
+		ctx.save();
 		ctx.fillStyle = layer.color;
 		ctx.strokeStyle = layer.color;
-		ctx.lineWidth = params.size;
+		ctx.lineWidth = layer.params.size;
 		ctx.lineCap = 'round';
+		set_line_style(ctx, layer.params.line_style, layer.params.size);
+		this.draw_line(ctx, layer.x, layer.y, layer.x + layer.width, layer.y + layer.height, layer.params.size);
+		ctx.restore();
+	}
 
-		var width = layer.x + layer.width;
-		var height = layer.y + layer.height;
-
-		//draw line
+	draw_line(ctx, from_x, from_y, to_x, to_y, size) {
 		ctx.beginPath();
-		ctx.moveTo(layer.x, layer.y);
-		ctx.lineTo(width, height);
+		ctx.moveTo(from_x, from_y);
+		ctx.lineTo(to_x, to_y);
+		fit_line(ctx, Math.hypot(to_x - from_x, to_y - from_y));
 		ctx.stroke();
 	}
 

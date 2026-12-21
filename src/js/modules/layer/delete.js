@@ -8,9 +8,19 @@ class Layer_delete_class {
 		this.Base_layers = new Base_layers_class();
 	}
 
+	/**
+	 * deletes active layer, or all selected layers
+	 */
 	delete() {
-		app.State.do_action(
-			new app.Actions.Delete_layer_action(config.layer.id)
+		var layers = this.Base_layers.get_selected_top_layers();
+		if (layers.length <= 1) {
+			return app.State.do_action(
+				new app.Actions.Delete_layer_action(config.layer.id)
+			);
+		}
+		return app.State.do_action(
+			new app.Actions.Bundle_action('delete_layers', 'Delete Layers',
+				layers.map((layer) => new app.Actions.Delete_layer_action(layer.id)))
 		);
 	}
 

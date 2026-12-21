@@ -1,35 +1,18 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
+import Base_selection_mask_class from './../../core/base-selection-mask.js';
 import GUI_tools_class from './../../core/gui/gui-tools.js';
-import Base_selection_class from './../../core/base-selection.js';
-import Selection_class from './../../tools/selection.js';
-import Helper_class from './../../libs/helpers.js';
+import * as Mask from './../../libs/selection-mask.js';
+import { apply_mask } from './../../libs/layer-mask.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 class Layer_new_class {
 
 	constructor() {
 		this.Base_layers = new Base_layers_class();
-		this.Selection = new Selection_class();
-		this.Base_selection = new Base_selection_class(this.Base_layers.ctx);
+		this.Selection = new Base_selection_mask_class();
 		this.GUI_tools = new GUI_tools_class();
-		this.Helper = new Helper_class();
-
-		this.set_events();
-	}
-
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			var code = event.keyCode;
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == 78 && event.ctrlKey != true && event.metaKey != true) {
-				//N
-				this.new();
-			}
-		}, false);
 	}
 
 	new() {
@@ -38,55 +21,53 @@ class Layer_new_class {
 		);
 	}
 
-	new_selection() {
-		var selection = this.Base_selection.get_selection();
+	/**
+	 * copies selected pixels of active image layer to new layer
+	 *
+	 * @param {boolean} cut true to also remove them from active layer
+	 */
+	new_selection(cut) {
+		var mask = this.Selection.get_mask();
 		var layer = config.layer;
 
-		if (selection.width === null || config.layer.type != 'image') {
-			alertify.error('Empty selection or type not image.');
-			return;
-		}
-		if (config.TOOL.name != 'selection') {
+		if (mask == null || layer.type != 'image') {
 			alertify.error('Empty selection or type not image.');
 			return;
 		}
 
-		//if image was stretched
-		var width_ratio = (layer.width / layer.width_original);
-		var height_ratio = (layer.height / layer.height_original);
-		
-		var left = selection.x - layer.x;
-		var top = selection.y - layer.y;
-		
-		//adapt to origin size
-		selection.width = selection.width / width_ratio;
-		selection.height = selection.height / height_ratio;
-		
-		//create new layer
+		//selected area in document, as it is shown: pixels hidden by layer mask are not copied. Pixels (not mask)
+		//are copied and cut also while mask is edited.
+		var source = app.Layers.has_active_mask(layer) ? apply_mask(layer.link, layer.mask) : layer.link;
+		var x = mask.x;
+		var y = mask.y;
 		var canvas = document.createElement('canvas');
-		var ctx = canvas.getContext("2d");
-		canvas.width = Math.round(selection.width);
-		canvas.height = Math.round(selection.height);
-		
-		ctx.translate(-left / width_ratio, -top / height_ratio);
-		ctx.drawImage(config.layer.link, 0, 0);
-		ctx.translate(0, 0);
+		canvas.width = mask.width;
+		canvas.height = mask.height;
+		var ctx = canvas.getContext('2d');
+		var matrix = new DOMMatrix().translateSelf(-x, -y).multiplySelf(this.Selection.get_layer_matrix(layer));
+		ctx.imageSmoothingEnabled = !this.Selection.is_integer_translation(matrix);
+		ctx.setTransform(matrix);
+		ctx.drawImage(source, 0, 0);
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.globalCompositeOperation = 'destination-in';
+		ctx.drawImage(Mask.to_canvas(mask), 0, 0);
 
 		//register it
 		var params = {
-			x: Math.round(selection.x),
-			y: Math.round(selection.y),
-			width: Math.round(selection.width * width_ratio),
-			height: Math.round(selection.height * height_ratio),
-			width_original: Math.round(selection.width),
-			height_original: Math.round(selection.height),
+			x: x,
+			y: y,
+			width: canvas.width,
+			height: canvas.height,
+			width_original: canvas.width,
+			height_original: canvas.height,
 			type: 'image',
-			data: canvas.toDataURL("image/png"),
+			data: canvas,
 		};
 		app.State.do_action(
-			new app.Actions.Bundle_action('new_layer', 'New Layer', [
+			new app.Actions.Bundle_action('new_layer', cut === true ? 'Layer via Cut' : 'New Layer', [
+				...(cut === true ? [this.Selection.get_clear_action(layer, 'link')] : []),
 				new app.Actions.Insert_layer_action(params, false),
-				...this.Selection.on_leave(),
+				new app.Actions.Set_selection_mask_action(null),
 				new app.Actions.Activate_tool_action('select')
 			])
 		);

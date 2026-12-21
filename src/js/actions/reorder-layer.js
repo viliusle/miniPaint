@@ -1,10 +1,10 @@
 import app from '../app.js';
-import config from '../config.js';
 import { Base_action } from './base.js';
 
 export class Reorder_layer_action extends Base_action {
 	/**
-	 * Reorder layer up or down in the layer stack
+	 * Reorder layer up or down in the layer stack: to other side of next layer, into next group (if it is not
+	 * collapsed), or out of its group
 	 *
 	 * @param {int} layer_id
 	 * @param {int} direction
@@ -13,31 +13,35 @@ export class Reorder_layer_action extends Base_action {
 		super('reorder_layer', 'Reorder Layer');
 		this.layer_id = parseInt(layer_id);
 		this.direction = direction;
-		this.reference_layer = null;
-		this.reference_target = null;
-		this.old_layer_order = null;
-		this.old_target_order = null;
+		this.old_positions = null; // {layer, parent_id, order}
 	}
 
 	async do() {
 		super.do();
-		this.reference_layer = app.Layers.get_layer(this.layer_id);
-		if (!this.reference_layer) {
+		const layer = app.Layers.get_layer(this.layer_id);
+		if (!layer) {
 			throw new Error('Aborted - layer with specified id doesn\'t exist');
 		}
-		if (this.direction < 0) {
-			this.reference_target = app.Layers.find_previous(this.layer_id);
+		const up = !(this.direction < 0);
+		const siblings = app.Layers.get_siblings(layer);
+		const target = siblings[siblings.indexOf(layer) + (up ? -1 : 1)];
+		const parent = app.Layers.get_parent(layer);
+		const old_positions = [layer, target].filter(Boolean)
+			.map((item) => ({ layer: item, parent_id: item.parent_id, order: item.order }));
+
+		if (target && app.Layers.is_group(target) && !target.params.collapsed) {
+			Object.assign(layer, app.Layers.get_position_inside(target, !up));
+		}
+		else if (target) {
+			[layer.order, target.order] = [target.order, layer.order];
+		}
+		else if (parent) {
+			Object.assign(layer, app.Layers.get_position_beside(parent, up));
 		}
 		else {
-			this.reference_target = app.Layers.find_next(this.layer_id);
-		}
-		if (!this.reference_target) {
 			throw new Error('Aborted - layer has nowhere to move');
 		}
-		this.old_layer_order = this.reference_layer.order;
-		this.old_target_order = this.reference_target.order;
-		this.reference_layer.order = this.old_target_order;
-		this.reference_target.order = this.old_layer_order;
+		this.old_positions = old_positions;
 
 		app.Layers.render();
 		app.GUI.GUI_layers.render_layers();
@@ -45,20 +49,15 @@ export class Reorder_layer_action extends Base_action {
 
 	async undo() {
 		super.undo();
-		if (this.reference_layer) {
-			this.reference_layer.order = this.old_layer_order;
-			this.reference_layer = null;
+		for (let { layer, parent_id, order } of this.old_positions || []) {
+			Object.assign(layer, { parent_id, order });
 		}
-		if (this.reference_target) {
-			this.reference_target.order = this.old_target_order;
-			this.reference_target = null;
-		}
+		this.old_positions = null;
 		app.Layers.render();
 		app.GUI.GUI_layers.render_layers();
 	}
 
 	free() {
-		this.reference_layer = null;
-		this.reference_target = null;
+		this.old_positions = null;
 	}
 }

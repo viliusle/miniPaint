@@ -6,15 +6,15 @@ import Base_layers_class from './../core/base-layers.js';
 import GUI_tools_class from './../core/gui/gui-tools.js';
 import Helper_class from './../libs/helpers.js';
 import Dialog_class from './../libs/popup.js';
+import { split_letters, get_glyphs, get_levels, get_visual_order, has_rtl, is_arabic } from './../libs/text-direction.js';
 import WebFont from 'webfontloader';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
  * TODO
  * - Add leading, superscript, subscript
- * - Implement text direction (right to left, top to bottom, etc.); currently partial implementation
+ * - Implement vertical text direction; currently partial implementation
  * - Allow search & add google fonts
- * - Undo history
  */
 
 // Default text styling
@@ -47,6 +47,22 @@ fontLoadMap.set('Monospace', true);
 fontLoadMap.set('Tahoma', true);
 fontLoadMap.set('Times New Roman', true);
 fontLoadMap.set('Verdana', true);
+
+//names that are keywords in css, they work only without quotes
+const GENERIC_FONTS = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui'];
+
+/**
+ * @param {string} family
+ * @param {number} size
+ * @param {object} style bold, italic
+ * @returns {string} css font. Name is quoted: without it names with digits, like "Press Start 2P", are not valid.
+ */
+function get_css_font(family, size, style = {}) {
+	if (!GENERIC_FONTS.includes(family.toLowerCase()) && !/[",]/.test(family)) {
+		family = '"' + family + '"';
+	}
+	return (style.italic ? 'italic ' : '') + (style.bold ? 'bold ' : '') + size + 'px ' + family;
+}
 
 function load_font_family({ family, variants }, successCallback) {
 	if (fontLoadMap.get(family) == null) {
@@ -83,6 +99,30 @@ function load_font_family({ family, variants }, successCallback) {
 }
 
 /**
+ * loads font, if it is not loaded yet
+ *
+ * @param {string} family
+ * @param {int} timeout ms
+ * @returns {Promise<boolean>} true if font can be used
+ */
+export function wait_font(family, timeout) {
+	if (fontLoadMap.get(family) === true) {
+		return Promise.resolve(true);
+	}
+	const variants = config.user_fonts[family] ? config.user_fonts[family].variants : undefined;
+	load_font_family({ family, variants });
+	const loadPromise = fontLoadPromiseMap.get(family);
+	if (!loadPromise) {
+		// Failed before
+		return Promise.resolve(false);
+	}
+	return Promise.race([
+		loadPromise.then(() => true, () => false),
+		new Promise((resolve) => setTimeout(() => resolve(false), timeout)),
+	]);
+}
+
+/**
  * The canvas's native font metrics implementation doesn't really give us enough information...
  */
 const kerningTestCanvas = document.createElement('canvas');
@@ -101,7 +141,7 @@ class Font_metrics_class {
 		const body = document.body;
 		line.style.position = 'absolute';
 		line.style.whiteSpace = 'nowrap';
-		line.style.font = size + 'px ' + family;
+		line.style.font = get_css_font(family, size);
 		body.appendChild(line);
 
 		// Now we can measure width and height of the letter
@@ -135,9 +175,7 @@ class Font_metrics_class {
 		kerningTestCanvas.width = this.width;
 		kerningTestCanvas.height = this.height;
 		kerningTestCtx.clearRect(0, 0, this.width, this.height);
-		kerningTestCtx.font =
-		' ' + (this.size) + 'px' +
-		' ' + this.family;
+		kerningTestCtx.font = get_css_font(this.family, this.size);
 		kerningTestCtx.textAlign = 'left';
 		kerningTestCtx.textBaseline = baseline;
 		kerningTestCtx.fillStyle = '#000000';
@@ -169,19 +207,19 @@ class Font_metrics_class {
 
 	/**
 	 * Calculate the kerning offset between two letters.
-	 * @param {string} letters - a two character string of the two letters to determine font kerning from. Returns the kerning offset that should be used to draw the 2nd letter. 
-	 * @param {object} flags - font style, such as bold or italic
+	 * @param {string} letter1
+	 * @param {string} letter2
+	 * @param {object} style - bold, italic
+	 * @returns {number} offset that should be used to draw the 2nd letter
 	 */
-	get_kerning_offset(letters, flags = {}) {
-		let offset = this.kerningMap.get(letters);
+	get_kerning_offset(letter1, letter2, style = {}) {
+		const font = get_css_font(this.family, this.size, style);
+		const key = font + '|' + letter1 + '|' + letter2;
+		let offset = this.kerningMap.get(key);
 		if (offset == null) {
-			kerningTestCtx.font =
-			' ' + (flags.italic ? 'italic' : '') +
-			' ' + (flags.bold ? 'bold' : '') +
-			' ' + (this.size) + 'px' +
-			' ' + this.family;
-			offset = kerningTestCtx.measureText(letters).width - (kerningTestCtx.measureText(letters[0]).width + kerningTestCtx.measureText(letters[1]).width);
-			this.kerningMap.set(letters, offset);
+			kerningTestCtx.font = font;
+			offset = kerningTestCtx.measureText(letter1 + letter2).width - (kerningTestCtx.measureText(letter1).width + kerningTestCtx.measureText(letter2).width);
+			this.kerningMap.set(key, offset);
 		}
 		return offset;
 	}
@@ -226,6 +264,27 @@ class Text_document_class {
 		return lineText;
 	}
 	
+	/**
+	 * Returns position of the nearest letter edge, position can not be inside of emoji.
+	 * @param {number} line
+	 * @param {number} character
+	 * @param {number} direction - -1 previous letter, 1 next letter, 0 only fixes position that is inside of letter
+	 */
+	get_letter_edge(line, character, direction) {
+		let start = 0;
+		for (const letter of split_letters(this.get_line_text(line))) {
+			const end = start + letter.length;
+			if (direction === 0 && character === start) {
+				return start;
+			}
+			if (direction > 0 ? end > character : end >= character) {
+				return direction < 0 ? start : end;
+			}
+			start = end;
+		}
+		return start;
+	}
+
 	/**
 	 * Returns the position of the end of the the word at the line/character provided
 	 * @param {number} line - The reference line number (0 indexed) 
@@ -400,8 +459,12 @@ class Text_document_class {
 			const span = insertLine[i];
 			const spanLength = span.text.length;
 			if (!modifyingSpan && (character > characterCount || character === 0) && character <= characterCount + spanLength) {
-				if (insertLine[i + 1] && insertLine[i + 1].text === '') {
-					modifyingSpan = insertLine[i + 1];
+				if (character === characterCount + spanLength && insertLine[i + 1] && insertLine[i + 1].text === '') {
+					// Empty span has style for this text, current one stays before it
+					previousSpans.push(span);
+					characterCount += spanLength;
+					i++;
+					modifyingSpan = insertLine[i];
 				} else {
 					modifyingSpan = span;
 				}
@@ -418,7 +481,7 @@ class Text_document_class {
 					previousSpans.push(span);
 				}
 			}
-			characterCount += spanLength;
+			characterCount += insertLine[i].text.length;
 		}
 
 		// Create new lines if newline character was used
@@ -604,7 +667,7 @@ class Text_document_class {
 		if (forward) {
 			// If there are characters after cursor on this line we remove one
 			if (startCharacter < this.get_line_character_count(startLine)) {
-				++endCharacter;
+				endCharacter = this.get_letter_edge(startLine, startCharacter, 1);
 			}
 			// if there are Lines after this one we append it
 			else if (startLine < this.lines.length - 1) {
@@ -616,7 +679,7 @@ class Text_document_class {
 		else {
 			// If there are characters before the cursor on this line we remove one
 			if (startCharacter > 0) {
-				--startCharacter;
+				startCharacter = this.get_letter_edge(startLine, startCharacter, -1);
 			}
 			// if there are rows before we append current to previous one
 			else if (startLine > 0) {
@@ -657,6 +720,10 @@ class Text_document_class {
 			let spanStartCharacter = 0;
 			let startSpan = null;
 			let endSpan = null;
+			if (lineIndex > startLine) {
+				// Range can start at the end of line, there are no letters
+				isInsideRange = true;
+			}
 			for (let spanIndex = 0; spanIndex < line.length; spanIndex++) {
 				const span = line[spanIndex];
 				if (lineIndex === startLine) {
@@ -720,53 +787,26 @@ class Text_document_class {
 			endCharacter = endLineCharacterCount
 		);
 
-		// Set meta of spans in selection
-		let isInsideRange = false;
+		// Set meta of spans in selection, span that is only partly selected is split
 		for (let lineIndex = startLine; lineIndex <= endLine; lineIndex++) {
-			const line = this.lines[lineIndex];
-			let newLine = [];
-			let spanStartCharacter = 0;
-			for (let span of line) {
-				const spanText = span.text;
-				const spanLength = spanText.length;
-				if (lineIndex === startLine) {
-					if (startCharacter <= spanStartCharacter) {
-						isInsideRange = true;
-					}
+			const newLine = [];
+			let spanStart = 0;
+			for (const span of this.lines[lineIndex]) {
+				const length = span.text.length;
+				const from = lineIndex === startLine ? Math.min(length, Math.max(0, startCharacter - spanStart)) : 0;
+				const to = lineIndex === endLine ? Math.min(length, Math.max(0, endCharacter - spanStart)) : length;
+				if (from < to || length === 0) {
+					const parts = [
+						{ text: span.text.slice(0, from), meta: { ...span.meta } },
+						{ text: span.text.slice(from, to), meta: { ...span.meta, ...meta } },
+						{ text: span.text.slice(to), meta: { ...span.meta } }
+					];
+					// Empty line keeps its span, with new style
+					newLine.push(...(length === 0 ? [parts[1]] : parts.filter((part) => part.text !== '')));
+				} else {
+					newLine.push(span);
 				}
-				if (lineIndex === endLine) {
-					if (endCharacter < spanStartCharacter + spanLength) {
-						isInsideRange = false;
-					}
-				}
-				// Selection start splits the span it's inside of
-				let choppedStartCharacters = 0;
-				if (startCharacter > spanStartCharacter && startCharacter < spanStartCharacter + spanLength && lineIndex === startLine) {
-					choppedStartCharacters = startCharacter - spanStartCharacter;
-					newLine.push({
-						text: span.text.slice(0, startCharacter - spanStartCharacter),
-						meta: JSON.parse(JSON.stringify(span.meta))
-					});
-					span.text = span.text.slice(startCharacter - spanStartCharacter);
-					isInsideRange = true;
-				}
-				newLine.push(span);
-				// Selection end splits the span it's inside of
-				if (endCharacter > spanStartCharacter && endCharacter < spanStartCharacter + spanLength && lineIndex === endLine) {
-					newLine.push({
-						text: span.text.slice(endCharacter - spanStartCharacter - choppedStartCharacters),
-						meta: JSON.parse(JSON.stringify(span.meta))
-					});
-					span.text = span.text.slice(0, endCharacter - spanStartCharacter - choppedStartCharacters);
-					isInsideRange = true;
-				}
-				// Add meta to span
-				if (isInsideRange) {
-					for (const metaKey in meta) {
-						span.meta[metaKey] = meta[metaKey];
-					}
-				}
-				spanStartCharacter += spanLength;
+				spanStart += length;
 			}
 			this.lines[lineIndex] = newLine;
 		}
@@ -892,6 +932,7 @@ class Text_selection_class {
 		line < lineCount || (line = lineCount - 1);
 		const lineCharacterCount = this.editor.document.get_line_character_count(line);
 		character <= lineCharacterCount || (character = lineCharacterCount);
+		character = this.editor.document.get_letter_edge(line, character, 0);
 
 		// Add to selection
 		if (keepSelection) {
@@ -1085,7 +1126,7 @@ class Text_selection_class {
 	
 	/**
 	 * Moves the cursor to a character behind in the document, handles line wrapping.
-	 * @param {number} length - The number of characters to move 
+	 * @param {number} length - 1, or 0 to stay at current position
 	 * @param {boolean} keepSelection - Whether to move to an empty selection or extend the current selection 
 	 */
 	move_character_previous(length, keepSelection) {
@@ -1096,13 +1137,14 @@ class Text_selection_class {
 				this.set_position(position.line - 1, this.editor.document.get_line_character_count(position.line - 1), keepSelection);
 			}
 		} else {
-			this.set_position(position.line, position.character - length, keepSelection);
+			const character = length > 0 ? this.editor.document.get_letter_edge(position.line, position.character, -1) : position.character;
+			this.set_position(position.line, character, keepSelection);
 		}
 	}
 	
 	/**
 	 * Moves the cursor to a character ahead in the document, handles line wrapping.
-	 * @param {number} length - The number of characters to move 
+	 * @param {number} length - 1, or 0 to stay at current position
 	 * @param {boolean} keepSelection - Whether to move to an empty selection or extend the current selection 
 	 */
 	move_character_next(length, keepSelection) {
@@ -1114,7 +1156,8 @@ class Text_selection_class {
 				this.set_position(position.line + 1, 0, keepSelection);
 			}
 		} else {
-			this.set_position(position.line, position.character + length, keepSelection);
+			const character = length > 0 ? this.editor.document.get_letter_edge(position.line, position.character, 1) : position.character;
+			this.set_position(position.line, character, keepSelection);
 		}
 	}
 
@@ -1233,48 +1276,23 @@ class Text_editor_class {
 	}
 
 	/**
-	 * Returns the complete text of the document.
+	 * @returns {object} copy of text and cursor position, see set_snapshot()
 	 */
-	get_complete_text() {
-		let completeText = '';
-		for (let line of this.document.lines) {
-			for (let span of line) {
-					completeText += span.text;
-			}
-			if (this.document.lines.indexOf(line) !== this.document.lines.length - 1) {
-					completeText += '\n';
-			}
-		}
-		return completeText;
+	get_snapshot() {
+		return {
+			lines: JSON.stringify(this.document.lines),
+			position: this.selection.get_position(),
+			queuedMetaChanges: this.document.queuedMetaChanges,
+		};
 	}
 
-	replace_entire_IME_text(beforeTempText, newText) {
-		const cursorPosition = this.selection.get_position();
-		let allText = beforeTempText;
-		let lines = allText.split('\n');
-		let currentLineText = lines[cursorPosition.line];
-		let beforeText = currentLineText.substring(0, cursorPosition.character);
-		let afterText = currentLineText.substring(cursorPosition.character);
-		let updatedLineText = beforeText + newText + afterText;
-		lines[cursorPosition.line] = updatedLineText;
-
-		const newLines = lines.map(lineText => {
-				return [{ text: lineText, meta: {} }];
-		});
-		this.set_lines(newLines);
+	set_snapshot({ lines, position, queuedMetaChanges }) {
+		this.set_lines(JSON.parse(lines));
+		this.document.queuedMetaChanges = queuedMetaChanges;
+		this.document.on_change();
+		this.selection.set_position(position.line, position.character);
 		this.hasValueChanged = true;
 	}
-
-	set_IME_position(newText) {
-		const cursorPosition = this.selection.get_position();
-		let newTextLines = newText.split('\n');
-		let newCursorLine = cursorPosition.line + newTextLines.length - 1;
-		let newCursorCharacter = newText.length;
-		this.selection.set_position(newCursorLine, newCursorCharacter + cursorPosition.character);
-		this.hasValueChanged = true;
-	}
-
-
 
 	insert_text_at_current_position(text) {
 		if (!this.selection.is_empty()) {
@@ -1384,24 +1402,143 @@ class Text_editor_class {
 			for (let w = 0; w < wrapRelativeIndex; w++) {
 				previousWrapCharacterCount += this.get_wrap_text(wraps[w]).length;
 			}
-			const characterCount = this.get_wrap_text(wraps[wrapRelativeIndex]).length;
-			const characterOffsets = wraps[wrapRelativeIndex].characterOffsets;
-			for (let characterNumber = 0; characterNumber < characterCount; characterNumber++) {
-				const leftPosition = characterOffsets[characterNumber];
-				const rightPosition = characterOffsets[characterNumber + 1];
-				if (characterPosition <= leftPosition + ((rightPosition - leftPosition) * 0.5)) {
-					character = previousWrapCharacterCount + characterNumber;
-					break;
+			const wrap = wraps[wrapRelativeIndex];
+			let start = 0;
+			let closest = Infinity;
+			for (const letter of split_letters(this.get_wrap_text(wrap))) {
+				const { left, right, is_rtl } = this.get_letter_box(wrap, start, letter.length);
+				const distance = Math.max(left - characterPosition, characterPosition - right, 0);
+				if (distance < closest) {
+					closest = distance;
+					const is_left_half = characterPosition <= (left + right) / 2;
+					character = previousWrapCharacterCount + start + (is_left_half === is_rtl ? letter.length : 0);
 				}
-				if (characterNumber === characterCount - 1 && character === -1) {
-					character = previousWrapCharacterCount + characterCount;
-				}
+				start += letter.length;
 			}
 			if (character === -1) {
 				character = this.document.get_line_character_count(line);
 			}
 		}
 		return { line, character };
+	}
+
+	/**
+	 * @param {object} wrap
+	 * @param {number} index first character, from start of wrap
+	 * @param {number} length count of characters
+	 * @returns {{left: number, right: number, is_rtl: boolean}} place along the line
+	 */
+	get_letter_box(wrap, index, length) {
+		if (!wrap.boxes) {
+			return { left: wrap.characterOffsets[index], right: wrap.characterOffsets[index + length], is_rtl: false };
+		}
+		const boxes = wrap.boxes.slice(index, index + length);
+		return {
+			left: Math.min(...boxes.map((box) => box.left)),
+			right: Math.max(...boxes.map((box) => box.right)),
+			is_rtl: boxes[0].is_rtl,
+		};
+	}
+
+	/**
+	 * Finds places of letters in lines that have right to left text: wrap.boxes (place of each character) and
+	 * wrap.visual (letters from left to right). Other lines need only characterOffsets.
+	 *
+	 * @param {object} lineRenderInfo
+	 * @param {boolean} is_rtl direction of layer
+	 */
+	calculate_visual_order(lineRenderInfo, is_rtl) {
+		for (const line of lineRenderInfo.lines) {
+			if (!is_rtl && !has_rtl(line.text)) {
+				continue;
+			}
+			const line_letters = split_letters(line.text);
+			const line_levels = get_levels(line_letters, is_rtl);
+			const levels = []; //of characters
+			line_letters.forEach((letter, i) => levels.push(...new Array(letter.length).fill(line_levels[i])));
+
+			for (const wrap of line.wraps) {
+				const offsets = wrap.characterOffsets;
+				const text = this.get_wrap_text(wrap);
+				let end = 0;
+				const items = split_letters(text).map((letter) => {
+					const start = end;
+					end += letter.length;
+					return { start, end, level: levels[wrap.start + start], letter };
+				});
+				const order = get_visual_order(items.map((item) => item.letter), items.map((item) => item.level), is_rtl);
+				let left = offsets[0];
+				if (is_rtl && text.endsWith(' ')) {
+					//last space does not move aligned text, same as in left to right text
+					left -= offsets[text.length] - offsets[text.length - 1];
+				}
+				wrap.boxes = [];
+				wrap.visual = order.map((index) => {
+					const { start, end, level } = items[index];
+					const right = left + offsets[end] - offsets[start];
+					const box = { left, right, is_rtl: level % 2 === 1 };
+					for (let i = start; i < end; i++) {
+						wrap.boxes[i] = box;
+					}
+					left = right;
+					return { start, end, is_rtl: box.is_rtl };
+				});
+			}
+		}
+	}
+
+	/**
+	 * Arrow keys in line with right to left text: cursor goes to the next place on screen, not in text.
+	 *
+	 * @param {boolean} is_right
+	 * @param {boolean} keepSelection
+	 * @returns {boolean} false if line has only left to right text
+	 */
+	move_cursor_visually(is_right, keepSelection) {
+		if (this.hasValueChanged || !this.lineRenderInfo) {
+			this.calculate_text_placement(this.editingCtx, this.layer);
+		}
+		const { line, character } = this.selection.get_position();
+		const { wraps } = this.lineRenderInfo.lines[line];
+		const wrap = wraps.filter((wrap) => wrap.start <= character).pop();
+		if (!wrap || !wrap.visual) {
+			return false;
+		}
+		const is_last = wrap === wraps[wraps.length - 1];
+		const length = wrap.boxes.length;
+
+		//place 0 is before the most left letter
+		const places = wrap.visual.map(({ start, is_rtl }, i) => ({ character: start, place: is_rtl ? i + 1 : i }));
+		const last = wrap.visual.findIndex(({ end }) => end === length);
+		if (is_last && last !== -1) {
+			places.push({ character: length, place: wrap.visual[last].is_rtl ? last : last + 1 });
+		}
+		const current = places.find((item) => item.character === character - wrap.start);
+		if (current) {
+			const step = is_right ? 1 : -1;
+			for (let place = current.place + step; place >= 0 && place <= wrap.visual.length; place += step) {
+				const found = places.filter((item) => item.place === place)
+					.sort((a, b) => Math.abs(a.character - current.character) - Math.abs(b.character - current.character));
+				if (found.length > 0) {
+					this.selection.set_position(line, wrap.start + found[0].character, keepSelection);
+					return true;
+				}
+			}
+		}
+
+		//end of visible line
+		if (is_right !== (this.layer.params.text_direction === 'rtl')) {
+			if (!is_last) {
+				this.selection.set_position(line, wrap.start + length, keepSelection);
+			} else if (line < this.document.lines.length - 1) {
+				this.selection.set_position(line + 1, 0, keepSelection);
+			}
+		} else if (wrap.start > 0) {
+			this.selection.set_position(line, this.document.get_letter_edge(line, wrap.start, -1), keepSelection);
+		} else if (line > 0) {
+			this.selection.set_position(line - 1, this.document.get_line_character_count(line - 1), keepSelection);
+		}
+		return true;
 	}
 
 	calculate_text_placement(ctx, layer) {
@@ -1413,6 +1550,7 @@ class Text_editor_class {
 		const isHorizontalTextDirection = ['ltr', 'rtl'].includes(textDirection);
 		const isNegativeTextDirection = ['rtl', 'btt'].includes(textDirection);
 
+		const oldDirection = ctx.direction;
 		let totalTextDirectionSize = 0;
 		let totalWrapDirectionSize = 0;
 		let textDirectionMaxSize = isHorizontalTextDirection ? layer.width : layer.height;
@@ -1426,7 +1564,12 @@ class Text_editor_class {
 			let wrapAccumulativeSize = 0;
 			let wrapCharacterOffsets = [0];
 			let lineWraps = [];
-			let currentWrapSpans = [...line];
+			let lineText = '';
+			let currentWrapSpans = line.map((span) => {
+				const start = lineText.length; //letters are joined with letters of other spans too
+				lineText += span.text;
+				return { text: span.text, meta: span.meta, start };
+			});
 			let s = 0;
 			let fontMetrics = null;
 			let character = null;
@@ -1439,25 +1582,41 @@ class Text_editor_class {
 				const size = span.meta.size || metaDefaults.size;
 				fontMetrics = this.get_span_font_metrics(span, !fontLoadMap.get(family));
 				if (isHorizontalTextDirection) {
-					ctx.font =
-						' ' + (span.meta.italic ? 'italic' : '') +
-						' ' + (span.meta.bold ? 'bold' : '') +
-						' ' + size + 'px' +
-						' ' + family;
+					ctx.font = get_css_font(family, size, span.meta);
 				}
-				for (let c = 0; c < span.text.length; c++) {
-					character = span.text[c];
+				const glyphs = get_glyphs(span.text, lineText.slice(0, span.start), lineText.slice(span.start + span.text.length));
+				// Offset for each character: all characters of letter (e.g. emoji) end at the same place, letters with common
+				// shape share its width
+				const add_offset = () => {
+					const start = wrapCharacterOffsets[wrapCharacterOffsets.length - 1];
+					const parts = split_letters(character);
+					parts.forEach((part, i) => {
+						const offset = i === parts.length - 1 ? wrapAccumulativeSize : start + (wrapAccumulativeSize - start) * (i + 1) / parts.length;
+						for (let j = 0; j < part.length; j++) {
+							wrapCharacterOffsets.push(offset);
+						}
+					});
+				};
+				let c = 0;
+				for (let letterIndex = 0; letterIndex < glyphs.length; letterIndex++) {
+					character = glyphs[letterIndex].text;
 					if (layer.params.kerning === 'metrics') {
-						nextCharacter = span.text[c + 1];
-						if (!nextCharacter && c === span.text.length - 1 && currentWrapSpans[s + 1]) {
+						nextCharacter = glyphs[letterIndex + 1]?.text;
+						if (!nextCharacter && currentWrapSpans[s + 1]) {
 							const nextSpan = currentWrapSpans[s + 1];
 							if (family === (nextSpan.meta.family || metaDefaults.family) && size === (nextSpan.meta.size || metaDefaults.size)) {
-								nextCharacter = nextSpan.text[0];
+								nextCharacter = split_letters(nextSpan.text)[0];
 							}
 						}
-						fontKerning = isHorizontalTextDirection && nextCharacter ? fontMetrics.get_kerning_offset(character + nextCharacter) : 0;
+						if (is_arabic(character) || is_arabic(nextCharacter)) {
+							//pair of letters has other shapes
+							nextCharacter = null;
+						}
+						fontKerning = isHorizontalTextDirection && nextCharacter ? fontMetrics.get_kerning_offset(character, nextCharacter, span.meta) : 0;
 					}
-					const characterSize = isHorizontalTextDirection ? ctx.measureText(character).width : fontMetrics.height;
+					//arabic letters have joined shapes only with this direction
+					ctx.direction = is_arabic(character) ? 'rtl' : 'ltr';
+					const characterSize = isHorizontalTextDirection ? ctx.measureText(glyphs[letterIndex].shape).width : fontMetrics.height;
 					wrapAccumulativeSize += characterSize + fontKerning + kerning;
 					if (boundary !== 'dynamic' && wrapAccumulativeSize > textDirectionMaxSize && ![' ', '-'].includes(character)) {
 						// Find last span with space
@@ -1486,26 +1645,29 @@ class Text_editor_class {
 							if (beforeText.length > 0) {
 								beforeSpans.push({
 									text: beforeText,
-									meta: currentWrapSpans[bs].meta
+									meta: currentWrapSpans[bs].meta,
+									start: currentWrapSpans[bs].start
 								});
 							}
 							if (afterText.length > 0) {
 								afterSpans.unshift({
 									text: afterText,
-									meta: currentWrapSpans[bs].meta
+									meta: currentWrapSpans[bs].meta,
+									start: currentWrapSpans[bs].start + beforeText.length
 								});
 							}
 						}
-						// For word split only, break out.
+						// For word split only, long word continues outside of the box.
 						else if (layer.params.wrap === 'word') {
-							wrapCharacterOffsets.push(wrapAccumulativeSize);
-							break;
+							add_offset();
+							c += character.length;
+							continue;
 						}
 						// Otherwise, split the word
 						else {
 							if (s === 0 && c === 0) {
-								c++;
-								wrapCharacterOffsets.push(wrapAccumulativeSize);
+								c += character.length;
+								add_offset();
 							}
 							beforeSpans = currentWrapSpans.slice(0, s);
 							afterSpans = currentWrapSpans.slice(s + 1);
@@ -1514,13 +1676,15 @@ class Text_editor_class {
 							if (beforeText.length > 0) {
 								beforeSpans.push({
 									text: beforeText,
-									meta: currentWrapSpans[s].meta
+									meta: currentWrapSpans[s].meta,
+									start: currentWrapSpans[s].start
 								});
 							}
 							if (afterText.length > 0) {
 								afterSpans.unshift({
 									text: afterText,
-									meta: currentWrapSpans[s].meta
+									meta: currentWrapSpans[s].meta,
+									start: currentWrapSpans[s].start + beforeText.length
 								});
 							}
 						}
@@ -1540,7 +1704,8 @@ class Text_editor_class {
 						s = -1;
 						break;
 					} else {
-						wrapCharacterOffsets.push(wrapAccumulativeSize);
+						add_offset();
+						c += character.length;
 					}
 				}
 				if (s === -1) {
@@ -1557,11 +1722,19 @@ class Text_editor_class {
 					spans: currentWrapSpans
 				});
 			}
+			let wrapStart = 0;
+			for (const wrap of lineWraps) {
+				wrap.start = wrapStart;
+				wrapStart += this.get_wrap_text(wrap).length;
+			}
 			lineRenderInfo.lines.push({
 				firstWrapIndex: 0,
+				text: lineText,
 				wraps: lineWraps
 			});
 		}
+
+		ctx.direction = oldDirection;
 
 		// Adjust offsets for alignment along the text direction
 		if ((isHorizontalTextDirection && halign !== 'left') || (!isHorizontalTextDirection && valign !== 'top')) {
@@ -1581,6 +1754,10 @@ class Text_editor_class {
 			}
 		}
 
+		if (isHorizontalTextDirection) {
+			this.calculate_visual_order(lineRenderInfo, textDirection === 'rtl');
+		}
+
 		// Determine the size of each line (e.g. line height if horizontal typing direction)
 		let wrapSizeAccumulator = 0;
 		let wrapCounter = 0;
@@ -1591,19 +1768,19 @@ class Text_editor_class {
 				let descenderSize = 0;
 				for (let span of wrap.spans) {
 					let fontMetrics;
+					let maxCharacterWidth = 0;
 					const family = span.meta.family || metaDefaults.family;
 					const leading = span.meta.leading != null ? span.meta.leading : metaDefaults.leading;
 					if (isHorizontalTextDirection) {
 						fontMetrics = this.get_span_font_metrics(span, !fontLoadMap.get(family));
 					} else {
-						ctx.font =
-							' ' + (span.meta.italic ? 'italic' : '') +
-							' ' + (span.meta.bold ? 'bold' : '') +
-							' ' + (span.meta.size || metaDefaults.size) + 'px' +
-							' ' + family;
+						ctx.font = get_css_font(family, span.meta.size || metaDefaults.size, span.meta);
+						for (let character of split_letters(span.text)) {
+							maxCharacterWidth = Math.max(maxCharacterWidth, ctx.measureText(character).width);
+						}
 					}
-					let spanAscenderSize = isHorizontalTextDirection ? fontMetrics.baseline : ctx.measureText(character).width;
-					let spanDescenderSize = isHorizontalTextDirection ? Math.abs(fontMetrics.baseline - fontMetrics.height) : ctx.measureText(character).width;
+					let spanAscenderSize = isHorizontalTextDirection ? fontMetrics.baseline : maxCharacterWidth;
+					let spanDescenderSize = isHorizontalTextDirection ? Math.abs(fontMetrics.baseline - fontMetrics.height) : maxCharacterWidth;
 					if (leading) {
 						spanAscenderSize += leading;
 						if (spanAscenderSize < 0) {
@@ -1645,11 +1822,11 @@ class Text_editor_class {
 
 		try {
 
-			let options = options || {};
 			let isSelectionEmpty = this.selection.is_empty();
 
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'alphabetic';
+			const oldDirection = ctx.direction;
 
 			const boundary = layer.params.boundary;
 			let drawOffsetTop = layer.y + 1;
@@ -1704,11 +1881,7 @@ class Text_editor_class {
 						}
 
 						// Set styles for drawing
-						ctx.font =
-							' ' + (italic ? 'italic' : '') +
-							' ' + (bold ? 'bold' : '') +
-							' ' + Math.round(span.meta.size || metaDefaults.size) + 'px' +
-							' ' + family;
+						ctx.font = get_css_font(family, Math.round(span.meta.size || metaDefaults.size), { bold, italic });
 						const fill_color = span.meta.fill_color || metaDefaults.fill_color;
 						let fillStyle;
 						if (fill_color.startsWith('#')) {
@@ -1729,14 +1902,22 @@ class Text_editor_class {
 						
 						
 						// Loop through each letter in each span and draw it
-						for (let c = 0; c < span.text.length; c++) {
-							const letter = span.text.charAt(c);
+						const glyphs = get_glyphs(span.text, line.text.slice(0, span.start), line.text.slice(span.start + span.text.length));
+						for (const { text: letter, shape } of glyphs) {
+							const box = this.get_letter_box(wrap, characterIndex, letter.length);
 							const lineStart = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset);
-							const letterWidth = characterOffsets[characterIndex + 1] - characterOffsets[characterIndex];
+							const letterWidth = box.right - box.left;
 							const letterHeight = Math.round(wrapSizes[wrapIndex].size);
-							const textDirectionOffset = drawOffsetLeft + characterOffsets[characterIndex];
+							const textDirectionOffset = drawOffsetLeft + box.left;
 							const wrapDirectionOffset = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset + wrapSizes[wrapIndex].baseline);
-							const letterDrawX = isHorizontalTextDirection ? textDirectionOffset + kerning : wrapDirectionOffset;
+							let letterDrawX = isHorizontalTextDirection ? textDirectionOffset + kerning : wrapDirectionOffset;
+							//also mirrors brackets
+							ctx.direction = box.is_rtl ? 'rtl' : 'ltr';
+							if (box.is_rtl) {
+								//letter starts at the right side, space after it is on the left
+								letterDrawX = textDirectionOffset + letterWidth - kerning - ctx.measureText(shape).width;
+							}
+							const lineDrawX = isHorizontalTextDirection ? textDirectionOffset : letterDrawX - kerning;
 							const letterDrawY = isHorizontalTextDirection ? wrapDirectionOffset : textDirectionOffset + kerning;
 							let isLetterSelected = false;
 							if (this.selection.isVisible) {
@@ -1758,18 +1939,6 @@ class Text_editor_class {
 										)
 									);
 								}
-								if (cursorLine === lineIndex) {
-									if (cursorCharacter === lineLetterCount) {
-										cursorStartX = (isHorizontalTextDirection ? textDirectionOffset : lineStart) - 0.5;
-										cursorStartY = (isHorizontalTextDirection ? lineStart : textDirectionOffset) - 0.5;
-										cursorSize = isHorizontalTextDirection ? letterHeight : letterWidth;
-									}
-									else if (cursorCharacter === lineLetterCount + 1 && localWrapIndex === line.wraps.length - 1 && spanIndex === wrap.spans.length - 1 && c === span.text.length - 1) {
-										cursorStartX = (isHorizontalTextDirection ? textDirectionOffset + letterWidth : lineStart) - 0.5;
-										cursorStartY = (isHorizontalTextDirection ? lineStart : textDirectionOffset + letterHeight) - 0.5;
-										cursorSize = isHorizontalTextDirection ? letterHeight : letterWidth;
-									}
-								}
 							}
 							if (isLetterSelected && this.editingCtx === ctx) {
 								const letterStartX = isHorizontalTextDirection ? textDirectionOffset : lineStart;
@@ -1785,23 +1954,23 @@ class Text_editor_class {
 							}
 							ctx.fillStyle = fillStyle;
 							ctx.strokeStyle = strokeStyle;
-							ctx.fillText(letter, letterDrawX, letterDrawY);
+							ctx.fillText(shape, letterDrawX, letterDrawY);
 							if (stroke_size) {
 								ctx.lineWidth = stroke_size;
-								ctx.strokeText(letter, letterDrawX, letterDrawY);
+								ctx.strokeText(shape, letterDrawX, letterDrawY);
 							}
 							if (strikethrough) {
 								ctx.fillStyle = fillStyle;
 								ctx.lineWidth = Math.max(1, fontMetrics.height / 20);
-								ctx.fillRect(letterDrawX - 0.25 - kerning, letterDrawY - (fontMetrics.height * .28), letterWidth + 0.5, ctx.lineWidth);
+								ctx.fillRect(lineDrawX - 0.25, letterDrawY - (fontMetrics.height * .28), letterWidth + 0.5, ctx.lineWidth);
 							}
 							if (underline) {
 								ctx.fillStyle = fillStyle;
 								ctx.lineWidth = Math.max(1, fontMetrics.height / 20);
-								ctx.fillRect(letterDrawX - 0.25 - kerning, letterDrawY + (ctx.lineWidth), letterWidth + 0.5, ctx.lineWidth);
+								ctx.fillRect(lineDrawX - 0.25, letterDrawY + (ctx.lineWidth), letterWidth + 0.5, ctx.lineWidth);
 							}
-							characterIndex++;
-							lineLetterCount++;
+							characterIndex += letter.length;
+							lineLetterCount += letter.length;
 						}
 
 						
@@ -1817,6 +1986,19 @@ class Text_editor_class {
 								cursorSize = isHorizontalTextDirection ? letterHeight : letterWidth;
 							}
 						}
+					}
+
+					// Cursor is before its letter, or after the last letter of line
+					const cursorIndex = cursorCharacter - wrap.start;
+					const isAtEnd = cursorIndex === characterIndex;
+					if (this.selection.isVisible && cursorLine === lineIndex && characterIndex > 0 && cursorIndex >= 0
+						&& (cursorIndex < characterIndex || (isAtEnd && localWrapIndex === line.wraps.length - 1))) {
+						const box = this.get_letter_box(wrap, isAtEnd ? cursorIndex - 1 : cursorIndex, 1);
+						const position = drawOffsetLeft + (box.is_rtl === isAtEnd ? box.left : box.right) - 0.5;
+						const lineStart = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset) - 0.5;
+						cursorStartX = isHorizontalTextDirection ? position : lineStart;
+						cursorStartY = isHorizontalTextDirection ? lineStart : position;
+						cursorSize = isHorizontalTextDirection ? Math.round(wrapSizes[wrapIndex].size) : box.right - box.left;
 					}
 
 					// Draw cursor
@@ -1851,6 +2033,7 @@ class Text_editor_class {
 				}
 				lineIndex++;
 			}
+			ctx.direction = oldDirection;
 			if(layer.rotate){
 				ctx.restore();
 			}
@@ -2025,7 +2208,14 @@ class Text_class extends Base_tools_class {
 		this.selecting = false;
 		this.resizing = false;
 		this.focused = false;
-		this.focusedValue = null;
+		this.focused_layer = null; //layer that user is typing in
+		this.focusedValue = null; //its text when typing started, or was saved to history
+		this.typing_steps = { undo: [], redo: [], kind: null, time: 0 }; //undo inside of text that is not in history yet
+		this.saving = null; //promise of the last save to history
+		this.new_layer_id = null; //last created layer, it is removed if nothing is typed
+		this.auto_size = 40; //size that was set by update_default_size()
+		this.last_style = { id: null, time: 0 };
+		this.pressed_target = null;
 		this.mousedownX = 0;
 		this.mousedownY = 0;
 		this.mousedownBounds = {};
@@ -2052,6 +2242,7 @@ class Text_class extends Base_tools_class {
 			// Need a textarea in order to listen for keyboard inputs in an accessible, multi-platform independent way
 			this.textarea = document.createElement('textarea');
 			this.textarea.id = 'text_tool_keyboard_input';
+			this.textarea.tabIndex = -1; //only this tool can focus it
 			this.textarea.setAttribute('autocorrect', 'off');
 			this.textarea.setAttribute('autocapitalize', 'off');
 			this.textarea.setAttribute('autocomplete', 'off');
@@ -2061,164 +2252,390 @@ class Text_class extends Base_tools_class {
 
 			this.textarea.addEventListener('focus', () => {
 				this.focused = true;
-				let editor = this.get_editor(this.layer);
-				if (editor) {
-					this.focusedValue = JSON.stringify(editor.document.lines);
-				}
+				this.start_typing(this.layer);
 			}, true);
 
 			this.textarea.addEventListener('blur', () => {
 				this.focused = false;
-				let editor = this.get_editor(this.layer);
-				if (editor) {
-					let value = JSON.stringify(editor.document.lines);
-					if (this.focusedValue !== value) {
-						this.layer.data = JSON.parse(this.focusedValue);
-						app.State.do_action(
-							new app.Actions.Update_layer_action(this.layer.id, { data: JSON.parse(value) })
-						);
-					}
-				}
-				this.focusedValue = null;
+				this.commit_text();
 				this.Base_layers.render();
+				this.remove_empty_layer_after_click();
 			}, true);
 
-			let isComposing = false;
-			let beforeImeText = "";
+			//text before composition (IME), its result replaces the previous one on each change
+			let composition = null;
+			const update_composition = (value) => {
+				const { layer, editor, snapshot } = composition;
+				editor.set_snapshot(snapshot);
+				if (value !== '') {
+					editor.insert_text_at_current_position(value);
+				}
+				this.Base_layers.render();
+				this.extend_fixed_bounds(layer, editor);
+			};
+
 			this.textarea.addEventListener('compositionstart', () => {
-				beforeImeText = "";
-					isComposing = true;
-					if (config.layer) {
-						const editor = this.get_editor(config.layer);
-						beforeImeText = editor.get_complete_text();
-					}
+				const layer = this.get_typing_layer();
+				if (layer == null) {
+					return;
+				}
+				const editor = this.get_editor(layer);
+				this.save_typing_step(editor, 'composition', true);
+				if (!editor.selection.is_empty()) {
+					editor.delete_selection();
+				}
+				composition = { layer, editor, snapshot: editor.get_snapshot() };
 			});
 
 			this.textarea.addEventListener('compositionend', (e) => {
-				const editor = this.get_editor(config.layer);
-				editor.set_IME_position(e.target.value);
-				beforeImeText = "";
-				isComposing = false;
+				if (composition != null) {
+					update_composition(e.target.value);
+					composition = null;
+				}
 				e.target.value = '';
 			});
 
 			this.textarea.addEventListener('input', (e) => {
-				if(isComposing){
-					const editor = this.get_editor(config.layer);
-					editor.replace_entire_IME_text(beforeImeText, e.target.value);
-					this.Base_layers.render();
-					this.extend_fixed_bounds(config.layer, editor);
+				if (composition != null) {
+					update_composition(e.target.value);
+					return;
 				}
-				else if (config.layer) {
-					const editor = this.get_editor(config.layer);
-					editor.insert_text_at_current_position(e.target.value);
-					e.target.value = '';
-					this.Base_layers.render();
-					this.extend_fixed_bounds(config.layer, editor);
+				const value = e.target.value;
+				const layer = this.get_typing_layer();
+				e.target.value = '';
+				if (layer == null || value === '') {
+					return;
 				}
+				const editor = this.get_editor(layer);
+				this.save_typing_step(editor, 'type', /^\s/.test(value));
+				editor.insert_text_at_current_position(value);
+				this.Base_layers.render();
+				this.extend_fixed_bounds(layer, editor);
 			}, true);
 
 			this.textarea.addEventListener('keydown', (e) => {
-				if (config.layer) {
-					let handled = true;
-					const editor = this.get_editor(config.layer);
-					switch (e.key) {
-						case 'Backspace':
-							editor.delete_character_at_current_position(false);
-							break;
-						case 'Delete':
-							editor.delete_character_at_current_position(true);
-							break;
-						case 'Home':
-							editor.selection.move_line_start(e.shiftKey);
-							break;
-						case 'End':
-							editor.selection.move_line_end(e.shiftKey);
-							break;
-						case 'Left': case 'ArrowLeft':
-							if (!e.shiftKey && !editor.selection.is_empty()) {
-								editor.selection.isActiveSideEnd = false;
-								editor.selection.move_character_previous(0, false);
-							} else if (e.ctrlKey) {
-								editor.selection.move_word_previous(e.shiftKey);
-							} else {
-								editor.selection.move_character_previous(1, e.shiftKey);
-							}
-							break;
-						case 'Right': case 'ArrowRight':
-							if (!e.shiftKey && !editor.selection.is_empty()) {
-								editor.selection.isActiveSideEnd = true;
-								editor.selection.move_character_next(0, false);
-							} else if (e.ctrlKey) {
-								editor.selection.move_word_next(e.shiftKey);
-							} else {
-								editor.selection.move_character_next(1, e.shiftKey);
-							}
-							break;
-						case 'Up': case 'ArrowUp':
-							editor.selection.move_line_previous(1, e.shiftKey);
-							break;
-						case 'Down': case 'ArrowDown':
-							editor.selection.move_line_next(1, e.shiftKey);
-							break;
-						case 'a':
-							if (e.ctrlKey) {
-								editor.selection.set_position(0, 0);
-								const lastLine = editor.document.lines.length - 1;
-								editor.selection.set_position(lastLine, editor.document.get_line_character_count(lastLine), true);
-								break;
-							}
-						case 'b':
-							if (e.ctrlKey) {
-								e.preventDefault();
-								document.querySelector('#action_attributes #bold').click();
-								break;
-							}
-						case 'c':
-							if (e.ctrlKey) {
-								e.preventDefault();
-								this.textarea.value = editor.selection.get_text();
-								this.textarea.select();
-								this.textarea.setSelectionRange(0, 99999);
-								document.execCommand('copy');
-								this.textarea.value = '';
-								break;
-							}
-						case 'i':
-							if (e.ctrlKey) {
-								e.preventDefault();
-								document.querySelector('#action_attributes #italic').click();
-								break;
-							}
-						case 'u':
-							if (e.ctrlKey) {
-								e.preventDefault();
-								document.querySelector('#action_attributes #underline').click();
-								break;
-							}
-						case 'x':
-							if (e.ctrlKey) {
-								e.preventDefault();
-								this.textarea.value = editor.selection.get_text();
-								this.textarea.select();
-								this.textarea.setSelectionRange(0, 99999);
-								document.execCommand('copy');
-								this.textarea.value = '';
-								editor.delete_selection();
-								break;
-							}
-						default:
-							handled = false;
-					}
-					if (handled) {
-						this.update_tool_attributes(config.layer, editor);
-						this.Base_layers.render();
-					}
-					this.extend_fixed_bounds(config.layer, editor);
-					return !handled;
+				if (e.isComposing || composition != null) {
+					//keys are for IME
+					return;
+				}
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					this.textarea.blur();
+					this.remove_empty_layer();
+					return;
+				}
+				const layer = this.get_typing_layer();
+				if (layer != null && this.on_key(e, layer, this.get_editor(layer))) {
+					e.preventDefault();
 				}
 			}, true);
 		}
+	}
+
+	/**
+	 * @returns {object|null} text layer that gets typed text
+	 */
+	get_typing_layer() {
+		const layer = config.layer;
+		return layer && layer.type === 'text' && !this.Base_layers.is_locked(layer) ? layer : null;
+	}
+
+	/**
+	 * key was pressed while typing
+	 *
+	 * @returns {boolean} true if key was used
+	 */
+	on_key(e, layer, editor) {
+		const { selection } = editor;
+		const ctrl = e.ctrlKey || e.metaKey; //Cmd on Mac
+		if (ctrl && !e.altKey && e.key.length === 1) {
+			return this.on_ctrl_key(e, layer, editor);
+		}
+
+		switch (e.key) {
+			case 'Backspace':
+			case 'Delete': {
+				const is_forward = e.key === 'Delete';
+				this.save_typing_step(editor, 'delete', ctrl);
+				if (ctrl && selection.is_empty()) {
+					is_forward ? selection.move_word_next(true) : selection.move_word_previous(true);
+				}
+				editor.delete_character_at_current_position(is_forward);
+				break;
+			}
+			case 'Home':
+				selection.move_line_start(e.shiftKey);
+				break;
+			case 'End':
+				selection.move_line_end(e.shiftKey);
+				break;
+			case 'Left': case 'ArrowLeft':
+			case 'Right': case 'ArrowRight':
+				this.move_cursor(e, layer, editor, e.key.endsWith('Right'));
+				break;
+			case 'Up': case 'ArrowUp':
+				selection.move_line_previous(1, e.shiftKey);
+				break;
+			case 'Down': case 'ArrowDown':
+				selection.move_line_next(1, e.shiftKey);
+				break;
+			default:
+				return false;
+		}
+		this.after_key(layer, editor);
+		return true;
+	}
+
+	/**
+	 * Left and right keys
+	 */
+	move_cursor(e, layer, editor, is_right) {
+		const { selection } = editor;
+		const is_forward = is_right !== (layer.params.text_direction === 'rtl');
+		if (e.metaKey) {
+			is_forward ? selection.move_line_end(e.shiftKey) : selection.move_line_start(e.shiftKey);
+		} else if (!e.shiftKey && !selection.is_empty()) {
+			selection.isActiveSideEnd = is_forward;
+			selection.move_character_next(0, false);
+		} else if (e.ctrlKey) {
+			is_forward ? selection.move_word_next(e.shiftKey) : selection.move_word_previous(e.shiftKey);
+		} else if (!editor.move_cursor_visually(is_right, e.shiftKey)) {
+			is_forward ? selection.move_character_next(1, e.shiftKey) : selection.move_character_previous(1, e.shiftKey);
+		}
+	}
+
+	/**
+	 * Ctrl (Cmd on Mac) and letter
+	 */
+	on_ctrl_key(e, layer, editor) {
+		const { selection } = editor;
+		//place of key, if its letter is not latin
+		const key = (e.key > '~' ? e.code.replace(/^Key/, '') : e.key).toLowerCase();
+
+		switch (e.shiftKey ? 'shift+' + key : key) {
+			case 'a': {
+				const lastLine = editor.document.lines.length - 1;
+				selection.set_position(0, 0);
+				selection.set_position(lastLine, editor.document.get_line_character_count(lastLine), true);
+				break;
+			}
+			case 'b':
+			case 'i':
+			case 'u':
+				//button gets new value itself, letters with this style are not typed yet
+				document.getElementById({ b: 'bold', i: 'italic', u: 'underline' }[key]).click();
+				return true;
+			case 'c':
+			case 'x':
+				if (selection.is_empty()) {
+					return true;
+				}
+				this.textarea.value = selection.get_text();
+				this.textarea.select();
+				document.execCommand('copy');
+				this.textarea.value = '';
+				if (key === 'x') {
+					this.save_typing_step(editor, 'delete', true);
+					editor.delete_selection();
+				}
+				break;
+			case 'z':
+				this.undo_typing(layer, editor, false);
+				return true;
+			case 'y':
+			case 'shift+z':
+				this.undo_typing(layer, editor, true);
+				return true;
+			default:
+				return false;
+		}
+		this.after_key(layer, editor);
+		return true;
+	}
+
+	after_key(layer, editor) {
+		this.update_tool_attributes(layer, editor);
+		this.Base_layers.render();
+		this.extend_fixed_bounds(layer, editor);
+	}
+
+	start_typing(layer) {
+		if (this.focused_layer === layer || !layer || layer.type !== 'text') {
+			return;
+		}
+		this.focused_layer = layer;
+		this.focusedValue = JSON.stringify(this.get_editor(layer).document.lines);
+		this.typing_steps = { undo: [], redo: [], kind: null, time: 0 };
+	}
+
+	/**
+	 * Typed text is saved to history as one step, when user stops typing.
+	 *
+	 * @returns {Promise|null} null if nothing was changed
+	 */
+	commit_text() {
+		const layer = this.focused_layer;
+		const old_value = this.focusedValue;
+		this.focused_layer = null;
+		this.focusedValue = null;
+		if (layer == null || layer.type !== 'text' || !config.layers.includes(layer)) {
+			return null;
+		}
+		const value = JSON.stringify(this.get_editor(layer).document.lines);
+		if (value === old_value) {
+			return null;
+		}
+		layer.data = JSON.parse(old_value);
+		const saving = app.State.do_action(
+			new app.Actions.Bundle_action('edit_text', 'Edit text', [
+				new app.Actions.Update_layer_action(layer.id, { data: JSON.parse(value) })
+			])
+		).finally(() => {
+			if (this.saving === saving) {
+				this.saving = null;
+			}
+		});
+		this.saving = saving;
+		return saving;
+	}
+
+	/**
+	 * typed text must be in history before other action is started (menu, shortcuts)
+	 */
+	finish_changes() {
+		this.commit_text();
+		if (this.focused) {
+			this.start_typing(config.layer);
+		}
+		return this.saving;
+	}
+
+	/**
+	 * remembers text before change, for undo while typing. Letters typed without pause are one step.
+	 *
+	 * @param {object} editor
+	 * @param {string} kind
+	 * @param {boolean} is_separate
+	 */
+	save_typing_step(editor, kind, is_separate = false) {
+		const steps = this.typing_steps;
+		const now = Date.now();
+		if (is_separate || steps.undo.length === 0 || steps.kind !== kind || now - steps.time > 1000) {
+			steps.undo.push(editor.get_snapshot());
+		}
+		steps.redo = [];
+		steps.kind = kind;
+		steps.time = now;
+	}
+
+	/**
+	 * undo or redo while typing: steps of typed text first, then steps of history
+	 */
+	async undo_typing(layer, editor, is_redo) {
+		const steps = this.typing_steps;
+		const from = is_redo ? steps.redo : steps.undo;
+		if (from.length > 0) {
+			(is_redo ? steps.undo : steps.redo).push(editor.get_snapshot());
+			editor.set_snapshot(from.pop());
+			steps.kind = null;
+		}
+		else if (!is_redo || steps.undo.length === 0) {
+			this.commit_text();
+			await this.saving;
+			await (is_redo ? app.State.redo_action() : app.State.undo_action());
+			if (config.layer !== layer || layer.type !== 'text' || !config.layers.includes(layer)) {
+				//there is nothing to type in
+				this.textarea.blur();
+				this.Base_layers.render();
+				return;
+			}
+			const { selection } = this.get_editor(layer);
+			selection.set_position(selection.end.line, selection.end.character);
+			this.start_typing(layer);
+		}
+		this.after_key(layer, this.get_editor(layer));
+	}
+
+	/**
+	 * @returns {object|null} layer that was created with this tool and has no text
+	 */
+	get_empty_layer() {
+		const layer = this.new_layer_id != null ? config.layers.find((layer) => layer.id === this.new_layer_id) : null;
+		if (!layer || layer.type !== 'text' || this.Base_layers.is_locked(layer)) {
+			return null;
+		}
+		return this.get_editor(layer).document.lines.every((line) => line.every((span) => span.text === '')) ? layer : null;
+	}
+
+	/**
+	 * @returns {boolean} true if creation of the new layer is the last step of history
+	 */
+	is_new_layer_last() {
+		const { action_history, action_history_index } = app.State;
+		return action_history_index > 0 && action_history_index === action_history.length
+			&& action_history[action_history_index - 1].action_id === 'new_text_layer';
+	}
+
+	/**
+	 * removes layer without text, as if it was not created
+	 *
+	 * @returns {Promise|null} null if there is nothing to remove
+	 */
+	remove_empty_layer() {
+		const layer = this.get_empty_layer();
+		if (layer == null) {
+			return null;
+		}
+		return this.is_new_layer_last()
+			? app.State.scrap_last_action()
+			: app.State.do_action(new app.Actions.Delete_layer_action(layer.id));
+	}
+
+	/**
+	 * User clicked somewhere else: layer without text is removed after that click. Canvas is handled by mousedown(), and
+	 * in top bar user can choose style before typing.
+	 */
+	remove_empty_layer_after_click() {
+		const target = this.pressed_target;
+		if (target == null || target.closest('#action_attributes, #main_wrapper, #popups')) {
+			return;
+		}
+		document.addEventListener('pointerup', () => {
+			//after click event
+			setTimeout(() => {
+				if (!this.focused) {
+					this.remove_empty_layer();
+				}
+			}, 50);
+		}, { once: true });
+	}
+
+	on_activate() {
+		if (this.update_default_size()) {
+			this.GUI_tools.show_action_attributes();
+		}
+	}
+
+	on_leave() {
+		this.textarea.blur();
+		const layer = this.get_empty_layer();
+		return layer != null ? [new app.Actions.Delete_layer_action(layer.id)] : [];
+	}
+
+	/**
+	 * default size depends on size of image, until user chooses other one
+	 *
+	 * @returns {boolean} true if it was changed
+	 */
+	update_default_size() {
+		const { attributes } = config.TOOLS.find((tool) => tool.name === this.name);
+		const size = Math.min(999, Math.max(40, Math.round(Math.min(config.WIDTH, config.HEIGHT) / 15)));
+		if (attributes.size !== this.auto_size || size === this.auto_size) {
+			return false;
+		}
+		attributes.size = size;
+		this.auto_size = size;
+		return true;
 	}
 
 	dragStart(event) {
@@ -2240,6 +2657,16 @@ class Text_class extends Base_tools_class {
 	}
 
 	load() {
+		// Blur event does not say what was clicked
+		document.addEventListener('pointerdown', (event) => {
+			this.pressed_target = event.target instanceof Element ? event.target : null;
+		}, true);
+		for (const name of ['pointerup', 'pointercancel']) {
+			document.addEventListener(name, () => {
+				this.pressed_target = null;
+			}, true);
+		}
+
 		// Mouse events
 		document.addEventListener('mousedown', (event) => {
 			this.dragStart(event);
@@ -2275,6 +2702,9 @@ class Text_class extends Base_tools_class {
 		this.selecting = false;
 		this.resizing = false;
 
+		//text of previous layer, before this.layer is changed
+		this.commit_text();
+
 		this.mousedownX = mouse.x;
 		this.mousedownY = mouse.y;
 		this.mousedownBounds = {
@@ -2287,6 +2717,7 @@ class Text_class extends Base_tools_class {
 
 		if (this.Base_selection.mouse_lock !== null) {
 			this.resizing = true;
+			this.layer = config.layer;
 			return;
 		}
 
@@ -2295,25 +2726,43 @@ class Text_class extends Base_tools_class {
 			this.selecting = true;
 			this.layer = existingLayer;
 			const editor = this.get_editor(this.layer);
-			editor.trigger_cursor_start(this.layer, -1 + mouse.x - this.layer.x, mouse.y - this.layer.y);
-			app.State.do_action(
+			const point = this.get_point_in_layer(mouse, this.layer);
+			editor.trigger_cursor_start(this.layer, -1 + point.x - this.layer.x, point.y - this.layer.y);
+			const removing = existingLayer.id !== this.new_layer_id ? this.remove_empty_layer() : null;
+			const select = () => app.State.do_action(
 				new app.Actions.Bundle_action('select_text_layer', 'Select Text Layer', [
 					new app.Actions.Select_layer_action(existingLayer.id),
-					new app.Actions.Set_selection_action(this.layer.x, this.layer.y, this.layer.width, this.layer.height)
+					new app.Actions.Set_selection_action(existingLayer.x, existingLayer.y, existingLayer.width, existingLayer.height)
 				])
 			);
+			removing ? removing.then(select) : select();
+		}
+		else if (this.get_empty_layer() != null && this.get_empty_layer() === config.layer && this.is_new_layer_last()) {
+			// Nothing was typed in the last layer, use it here
+			this.creating = true;
+			this.layer = config.layer;
+			this.layer.x = mouse.x;
+			this.layer.y = mouse.y;
+			this.layer.params.boundary = 'dynamic';
+			this.get_editor(this.layer).hasValueChanged = true;
 		}
 		else {
 			// Create a new text layer
 			this.creating = true;
+			if (this.update_default_size()) {
+				this.GUI_tools.show_action_attributes();
+			}
+			const empty_layer = this.get_empty_layer();
+			//same direction as in the last layer
+			const is_rtl = this.layer.params != null && this.layer.params.text_direction === 'rtl';
 			const layer = {
 				type: this.name,
 				params: {
 					boundary: 'dynamic',
 					kerning: 'metrics',
-					text_direction: 'ltr',
+					text_direction: is_rtl ? 'rtl' : 'ltr',
 					wrap_direction: 'ttb',
-					halign: 'left',
+					halign: is_rtl ? 'right' : 'left',
 					valign: 'top',
 					wrap: 'letter'
 				},
@@ -2326,10 +2775,12 @@ class Text_class extends Base_tools_class {
 			app.State.do_action(
 				new app.Actions.Bundle_action('new_text_layer', 'New Text Layer', [
 					new app.Actions.Insert_layer_action(layer),
-					new app.Actions.Set_selection_action(mouse.x, mouse.y, 0, 0)
+					new app.Actions.Set_selection_action(mouse.x, mouse.y, 0, 0),
+					...(empty_layer != null ? [new app.Actions.Delete_layer_action(empty_layer.id)] : [])
 				])
 			);
 			this.layer = config.layer;
+			this.new_layer_id = this.layer.id;
 		}
 	}
 
@@ -2362,8 +2813,9 @@ class Text_class extends Base_tools_class {
 			config.layer.y = Math.min(mouse.y, this.mousedownY);
 			config.layer.width = width;
 			config.layer.height = height;
-		} else {
-			this.get_editor(this.layer).trigger_cursor_move(this.layer, -1 + mouse.x - this.layer.x, mouse.y - this.layer.y);
+		} else if (this.selecting) {
+			const point = this.get_point_in_layer(mouse, this.layer);
+			this.get_editor(this.layer).trigger_cursor_move(this.layer, -1 + point.x - this.layer.x, point.y - this.layer.y);
 		}
 		this.Base_layers.render();
 	}
@@ -2373,7 +2825,11 @@ class Text_class extends Base_tools_class {
 		if (mouse.click_valid == false) {
 			return;
 		}
-		const editor = this.get_editor(this.layer);
+		if (!this.resizing && !this.creating && !this.selecting) {
+			return;
+		}
+		const layer = this.layer;
+		const editor = this.get_editor(layer);
 
 		if (this.resizing) {
 			config.layer.x = this.mousedownBounds.x;
@@ -2421,30 +2877,26 @@ class Text_class extends Base_tools_class {
 		else if (this.selecting) {
 			editor.trigger_cursor_end();
 			this.textarea.focus();
-			
-			if (editor.selection.is_empty() && editor.document.queuedMetaChanges) {
-				let meta = {};
-				const existingMeta = editor.document.get_meta_range(editor.selection.start.line, editor.selection.start.character, editor.selection.end.line, editor.selection.end.character);
-				for (let metaKey in existingMeta) {
-					meta[metaKey] = editor.document.queuedMetaChanges[metaKey] != null ? editor.document.queuedMetaChanges[metaKey] : existingMeta[metaKey][0];
-				}
-			} else {
-				editor.document.queuedMetaChanges = null;
-				this.update_tool_attributes(this.layer, editor);
-			}
+						editor.document.queuedMetaChanges = null;
+			this.update_tool_attributes(layer, editor);
 		}
 
 		// Resize layer based on text boundaries.
 		this.extend_fixed_bounds(this.layer, editor);
 		this.Base_layers.render();
 
+		if (!this.resizing) {
+			//there is no focus event, if textarea was focused already
+			this.start_typing(layer);
+		}
+
 		// Center layer on mouse if not click & drag
 		if (this.creating && config.layer.params.boundary === 'dynamic') {
 			requestAnimationFrame(() => {
 				app.State.do_action(
-					new app.Actions.Update_layer_action(config.layer.id, {
-						x: config.layer.x - config.layer.width / 2,
-						y: config.layer.y - config.layer.height / 2
+					new app.Actions.Update_layer_action(layer.id, {
+						x: layer.x - layer.width / 2,
+						y: layer.y - layer.height / 2
 					}),
 					{ merge_with_history: 'new_text_layer' }
 				);
@@ -2458,7 +2910,7 @@ class Text_class extends Base_tools_class {
 
 
 	doubleClick(event) {
-		if (document.activeElement === this.textarea) {
+		if (document.activeElement === this.textarea && this.layer.type === 'text') {
 			const editor = this.get_editor(this.layer);
 			if (editor.selection.is_empty()) {
 				const position = editor.selection.get_position();
@@ -2472,7 +2924,9 @@ class Text_class extends Base_tools_class {
 	}
 
 	on_params_update(param) {
-		const editor = this.get_editor(config.layer);
+		if (config.layer && config.layer.type === 'text' && this.Base_layers.is_locked(config.layer)) {
+			return;
+		}
 		const value = param.value;
 		const meta = {};
 		let returnValue = undefined;
@@ -2519,25 +2973,94 @@ class Text_class extends Base_tools_class {
 				if (!isNaN(value)) meta.leading = value;
 				break;
 		}
-		if (editor.selection.is_empty()) {
-			if (!editor.document.queuedMetaChanges) {
-				editor.document.queuedMetaChanges = {};
-			}
-			for (let metaKey in meta) {
-				editor.document.queuedMetaChanges[metaKey] = meta[metaKey];
-			}
-		} else {
-			editor.document.queuedMetaChanges = null;
-			let oldData = JSON.parse(JSON.stringify(editor.document.lines));
-			editor.document.set_meta_range(editor.selection.start.line, editor.selection.start.character, editor.selection.end.line, editor.selection.end.character, meta);
-			editor.hasValueChanged = true;
-			this.layer.data = oldData;
-			app.State.do_action(
-				new app.Actions.Update_layer_action(this.layer.id, { data: JSON.parse(JSON.stringify(editor.document.lines)) })
-			);
-			this.Base_layers.render();
+		const layer = this.get_typing_layer();
+		if (layer != null && Object.keys(meta).length > 0) {
+			this.change_style(layer, param.key, meta);
 		}
+		//else it is style of the next layer
 		return returnValue;
+	}
+
+	/**
+	 * Changes style of selected letters. If nothing is selected: of letters that will be typed (while user is typing), or of
+	 * the whole layer.
+	 *
+	 * @param {object} layer
+	 * @param {string} key attribute
+	 * @param {object} meta
+	 */
+	change_style(layer, key, meta) {
+		const editor = this.get_editor(layer);
+		const { document, selection } = editor;
+		const is_typing = this.focused && this.focused_layer === layer;
+		const is_all = selection.is_empty();
+		if (is_all && is_typing) {
+			document.queuedMetaChanges = { ...document.queuedMetaChanges, ...meta };
+			return;
+		}
+		document.queuedMetaChanges = null;
+		this.commit_text();
+
+		const old_data = JSON.parse(JSON.stringify(document.lines));
+		if (is_all) {
+			const last = document.lines.length - 1;
+			document.set_meta_range(0, 0, last, document.get_line_character_count(last), meta);
+		} else {
+			document.set_meta_range(selection.start.line, selection.start.character, selection.end.line, selection.end.character, meta);
+		}
+		const data = JSON.parse(JSON.stringify(document.lines));
+		layer.data = old_data;
+
+		//value is changing (color is dragged, number is typed): one step in history
+		const id = 'text_style_' + key + '_' + layer.id;
+		const now = Date.now();
+		const merge_with_history = this.get_empty_layer() === layer ? ['new_text_layer'] : [];
+		if (this.last_style.id === id && now - this.last_style.time < 1000) {
+			merge_with_history.push(id);
+		}
+		this.last_style = { id, time: now };
+		app.State.do_action(
+			new app.Actions.Bundle_action(id, 'Text Style', [
+				new app.Actions.Update_layer_action(layer.id, { data })
+			]),
+			{ merge_with_history }
+		);
+		if (is_typing) {
+			this.start_typing(layer);
+		}
+		this.Base_layers.render();
+	}
+
+	/**
+	 * activates this tool for text of active layer
+	 */
+	async edit_layer() {
+		await this.GUI_tools.activate_tool('text');
+		this.layer = config.layer;
+		this.textarea.focus();
+		config.need_render = true;
+	}
+
+	/**
+	 * @param {object} layer
+	 * @param {string} key of metaDefaults
+	 * @returns {*} undefined if letters have different values
+	 */
+	get_layer_style(layer, key) {
+		const { document } = this.get_editor(layer);
+		const last = document.lines.length - 1;
+		const values = document.get_meta_range(0, 0, last, document.get_line_character_count(last))[key];
+		return values.length === 1 ? values[0] : undefined;
+	}
+
+	/**
+	 * @param {object} layer
+	 * @param {object} meta
+	 * @returns {Array} new data of layer, all letters have this style
+	 */
+	get_styled_data(layer, meta) {
+		return layer.data.map((line) =>
+			line.map((span) => ({ text: span.text, meta: { ...span.meta, ...meta } })));
 	}
 
 	update_tool_attributes(layer, editor) {
@@ -2563,8 +3086,8 @@ class Text_class extends Base_tools_class {
 		if (layer && layer.params && layer.params.boundary === 'dynamic') {
 			let new_width = Math.max(9, editor.textBoundaryWidth + 1);
 			let new_height = Math.max(9, editor.textBoundaryHeight + 1);
-			config.layer.width = new_width;
-			config.layer.height = new_height;
+			layer.width = new_width;
+			layer.height = new_height;
 		}
 	}
 
@@ -2578,8 +3101,8 @@ class Text_class extends Base_tools_class {
 			} else {
 				new_height = Math.max(editor.textBoundaryHeight + 1, new_height);
 			}
-			config.layer.width = new_width;
-			config.layer.height = new_height;
+			layer.width = new_width;
+			layer.height = new_height;
 		}
 	}
 
@@ -2612,6 +3135,10 @@ class Text_class extends Base_tools_class {
 
 	get_editor(layer) {
 		let editor = layerEditors.get(layer);
+		if (editor && !layer.data) {
+			// Layer was created again (redo), start with style of tool
+			editor = null;
+		}
 		if (!editor) {
 			editor = new Text_editor_class();
 
@@ -2674,23 +3201,20 @@ class Text_class extends Base_tools_class {
 
 			// Create initial layer data if new layer
 			if (!layer.data) {
-				const params = this.getParams();
-				layer.data = [[{
-					text: '',
-					meta: {
-						family: params.font.value !== metaDefaults.family && params.font.value ? params.font.value : undefined,
-						size: params.size !== metaDefaults.size && !isNaN(params.size) ? params.size : undefined,
-						bold: params.bold.value !== metaDefaults.bold ? params.bold.value : undefined,
-						italic: params.italic.value !== metaDefaults.italic ? params.italic.value : undefined,
-						underline: params.underline.value !== metaDefaults.underline ? params.underline.value : undefined,
-						strikethrough: params.strikethrough.value !== metaDefaults.strikethrough ? params.strikethrough.value : undefined,
-						fill_color: params.fill !== metaDefaults.fill_color ? params.fill : undefined,
-						stroke_color: params.stroke !== metaDefaults.stroke_color ? params.stroke : undefined,
-						stroke_size: params.stroke_size !== metaDefaults.stroke_size && !isNaN(params.stroke_size) ? params.stroke_size : undefined,
-						kerning: params.kerning !== metaDefaults.kerning && !isNaN(params.kerning) ? params.kerning : undefined,
-						leading: params.leading !== metaDefaults.leading && !isNaN(params.leading) ? params.leading : undefined
+				const { attributes } = config.TOOLS.find((tool) => tool.name === this.name);
+				const meta = {};
+				for (const [key, attribute] of Object.entries({
+					family: 'font', size: 'size', bold: 'bold', italic: 'italic', underline: 'underline',
+					strikethrough: 'strikethrough', fill_color: 'fill', stroke_color: 'stroke', stroke_size: 'stroke_size',
+					kerning: 'kerning', leading: 'leading',
+				})) {
+					const item = attributes[attribute];
+					const value = item !== null && typeof item == 'object' ? item.value : item;
+					if (value != null && value !== '' && !Number.isNaN(value) && value !== metaDefaults[key]) {
+						meta[key] = value;
 					}
-				}]];
+				}
+				layer.data = [[{ text: '', meta }]];
 			}
 
 			editor.set_lines(layer.data);
@@ -2706,6 +3230,24 @@ class Text_class extends Base_tools_class {
 		return editor;
 	}
 
+	/**
+	 * @param {{x: number, y: number}} point in document
+	 * @param {object} layer
+	 * @returns {{x: number, y: number}} same point, as if layer would not be rotated
+	 */
+	get_point_in_layer({ x, y }, layer) {
+		if (!layer.rotate) {
+			return { x, y };
+		}
+		const angle = -layer.rotate * Math.PI / 180;
+		const center_x = layer.x + layer.width / 2;
+		const center_y = layer.y + layer.height / 2;
+		return {
+			x: center_x + (x - center_x) * Math.cos(angle) - (y - center_y) * Math.sin(angle),
+			y: center_y + (x - center_x) * Math.sin(angle) + (y - center_y) * Math.cos(angle),
+		};
+	}
+
 	get_text_layer_at_mouse(e) {
 		const layers_sorted = this.Base_layers.get_sorted_layers();
 		if (config.layer.type === 'text') {
@@ -2714,9 +3256,9 @@ class Text_class extends Base_tools_class {
 		const mouse = this.get_mouse_info(e);
 		const clickableMargin = 5;
 		for (let layer of layers_sorted) {
-			if (layer.type === 'text') {
-				// TODO - account for rotation
-				if (mouse.x >= layer.x - clickableMargin && mouse.x <= layer.x + layer.width + clickableMargin && mouse.y >= layer.y - clickableMargin && mouse.y <= layer.y + layer.height + clickableMargin) {
+			if (layer.type === 'text' && !this.Base_layers.is_locked(layer) && this.Base_layers.is_layer_visible(layer)) {
+				const { x, y } = this.get_point_in_layer(mouse, layer);
+				if (x >= layer.x - clickableMargin && x <= layer.x + layer.width + clickableMargin && y >= layer.y - clickableMargin && y <= layer.y + layer.height + clickableMargin) {
 					return layer;
 				}
 			}

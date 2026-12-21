@@ -52,7 +52,7 @@ class Animation_class extends Base_tools_class {
 			return;
 
 		var params = this.getParams();
-		if (config.layers.length == 1) {
+		if (this.get_frames().length == 1) {
 			alertify.error('Can not animate 1 layer.');
 			return;
 		}
@@ -75,6 +75,13 @@ class Animation_class extends Base_tools_class {
 		];
 	}
 
+	/**
+	 * returns layers that are shown one by one, whole group is 1 frame
+	 */
+	get_frames() {
+		return config.layers.filter((layer) => this.Base_layers.get_parent(layer) == null);
+	}
+
 	start(delay) {
 		var _this = this;
 		delay = parseInt(delay);
@@ -92,18 +99,19 @@ class Animation_class extends Base_tools_class {
 
 	play(_this) {
 
-		for (var i in config.layers) {
-			config.layers[i].visible = false;
+		var frames = this.get_frames();
+		for (var i in frames) {
+			frames[i].visible = false;
 		}
 
 		//show 1
-		if (config.layers[this.index] != undefined) {
-			this.toggle_layer_visibility_action.layer_id = config.layers[this.index].id;
+		if (frames[this.index] != undefined) {
+			this.toggle_layer_visibility_action.layer_id = frames[this.index].id;
 			this.toggle_layer_visibility_action.do();
 		}
 
 		//change index
-		if (config.layers[this.index + 1] != undefined) {
+		if (frames[this.index + 1] != undefined) {
 			this.index++;
 		}
 		else {

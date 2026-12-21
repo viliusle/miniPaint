@@ -53,6 +53,10 @@ module.exports = {
 		//contentBase: "./",
 		static: {
 			directory: path.resolve(__dirname, "./"),
+			watch: {
+				//smoke tests write build and results there, page would reload all the time
+				ignored: ['**/node_modules/**', '**/.git/**', '**/tests/**'],
+			},
 		},
 		devMiddleware: {
 			//serve in-memory bundle at /dist/ (index.html loads dist/bundle.js)

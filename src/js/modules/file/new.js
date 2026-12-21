@@ -5,6 +5,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Helper_class from './../../libs/helpers.js';
 import Dialog_class from './../../libs/popup.js';
 import Tools_settings_class from './../tools/settings.js';
+import { check_canvas_size } from './../image/size.js';
 
 /** 
  * manages files / new
@@ -93,17 +94,22 @@ class File_new_class {
 			height = this.Helper.get_internal_unit(height, units, resolution);
 		}
 
-		// Prepare layers		
+		if (!check_canvas_size(width, height)) {
+			return;
+		}
+
+		// Prepare layers
 		app.State.do_action(
-			new app.Actions.Bundle_action('new_file', 'New File', [
+			new app.Actions.Bundle_action('new_file', 'New file', [
+				new app.Actions.Set_document_file_action(null),
 				new app.Actions.Refresh_action_attributes_action('undo'),
 				new app.Actions.Prepare_canvas_action('undo'),
 				new app.Actions.Update_config_action({
 					TRANSPARENCY: !!transparency,
-					WIDTH: parseInt(width),
-					HEIGHT: parseInt(height),
+					WIDTH: width,
+					HEIGHT: height,
+					SIZE_LOCKED: true,
 					ALPHA: 255,
-					COLOR: '#008000',
 					mouse: {},
 					visible_width: null,
 					visible_height: null,

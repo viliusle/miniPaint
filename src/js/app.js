@@ -7,5 +7,9 @@ export default {
 	State: null,
 	FileOpen: null,
 	FileSave: null,
-	Actions: null
+	DocumentFile: null,
+	Embed: null,
+	Actions: null,
+	Selection: null,
+	Shortcuts: null
 };

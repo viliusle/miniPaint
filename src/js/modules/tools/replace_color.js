@@ -1,28 +1,27 @@
 import app from './../../app.js';
 import config from './../../config.js';
-import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
+import { apply_pixel_effect_to_layer } from './../../libs/filters/effect-area.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 class Tools_replaceColor_class {
 
 	constructor() {
 		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
 		this.Helper = new Helper_class();
 	}
 
 	replace_color() {
 		var _this = this;
 
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 
 		var settings = {
-			title: 'Replace color',
+			title: 'Replace Color',
 			preview: true,
 			on_change: function (params, canvas_preview, w, h) {
 				var img = canvas_preview.getImageData(0, 0, w, h);
@@ -37,33 +36,38 @@ class Tools_replaceColor_class {
 				{name: "mode", title: "Mode:", values: ['Advanced', 'Simple']},
 			],
 			on_finish: function (params) {
-				_this.save_alpha(params);
+				return _this.save(params);
 			},
 		};
 		this.POP.show(settings);
 	}
 
-	save_alpha(params) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
+	save(params) {
+		return apply_pixel_effect_to_layer((data) => this.do_replace(data, params), { description: 'Replace Color' });
+	}
 
-		//change data
-		var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		var data = this.do_replace(img, params);
-		ctx.putImageData(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas)
-		);
+	/**
+	 * lightness of replaced pixel: target lightness becomes replacement lightness, black and white stay the same (unless
+	 * they are the target), so dark noise and shades of target keep their look
+	 *
+	 * @param {number} l lightness of pixel, 0-1
+	 * @param {number} target lightness of target color
+	 * @param {number} replacement lightness of replacement color
+	 * @returns {number}
+	 */
+	map_lightness(l, target, replacement) {
+		if (l <= target && target > 0)
+			return l * replacement / target;
+		if (target >= 1)
+			return replacement;
+		return replacement + (l - target) * (1 - replacement) / (1 - target);
 	}
 
 	do_replace(data, params) {
 		var target = params.target;
 		var replacement = params.replacement;
-		var power = params.power;
-		var alpha = params.alpha;
+		var power = parseFloat(params.power);
+		var alpha = parseFloat(params.alpha);
 		var mode = params.mode;
 
 		var imgData = data.data;
@@ -92,7 +96,7 @@ class Tools_replaceColor_class {
 				imgData[i + 1] = replacement_rgb.g;
 				imgData[i + 2] = replacement_rgb.b;
 				if (alpha < 255)
-					imgData[i + 3] = alpha;
+					imgData[i + 3] = Math.round(imgData[i + 3] * alpha / 255);
 			}
 			else {
 				//advanced replace using HSL
@@ -109,14 +113,14 @@ class Tools_replaceColor_class {
 				var normalized_final = this.Helper.hslToRgb(
 					replacement_hsl.h,
 					replacement_hsl.s,
-					hsl.l * (replacement_hsl.l)
+					this.map_lightness(hsl.l, target_hsl.l, replacement_hsl.l)
 				);
 
 				imgData[i] = normalized_final.r;
 				imgData[i + 1] = normalized_final.g;
 				imgData[i + 2] = normalized_final.b;
 				if (alpha < 255)
-					imgData[i + 3] = alpha;
+					imgData[i + 3] = Math.round(imgData[i + 3] * alpha / 255);
 			}
 		}
 		return data;

@@ -25,6 +25,8 @@ export class Select_layer_action extends Base_action {
 		if (old_layer !== new_layer) {
 			this.old_layer = old_layer;
 			config.layer = new_layer;
+			//other selected layers belong to old active layer, they are not selected again with it later
+			app.Layers.extra_selection = null;
 		} else if (!this.ignore_same_selection) {
 			throw new Error('Aborted - Layer already selected');
 		}

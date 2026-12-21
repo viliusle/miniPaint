@@ -34,31 +34,51 @@ class Base_state_class {
 		this.action_history = [];
 		this.action_history_index = 0;
 		this.action_history_max = 50;
-
-		this.set_events();
+		this.queue = null; // running undo, redo or go_to()
 	}
 
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			const key = (event.key || '').toLowerCase();
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (key == "z" && (event.ctrlKey == true || event.metaKey)) {
-				// Undo
-				this.undo();
-				event.preventDefault();
-			}
-			if (key == "y" && (event.ctrlKey == true || event.metaKey)) {
-				// Redo
-				this.redo();
-				event.preventDefault();
-			}
-		}, false);
+	/**
+	 * history was changed: updates what is shown to user
+	 */
+	on_history_change() {
+		app.DocumentFile.update_title();
+		app.GUI.GUI_history.update();
 	}
 
+	/**
+	 * Undo and redo are asynchronous, next one starts only when previous one is finished. If nothing is running, it starts immediately.
+	 *
+	 * @param {function} callback returns promise
+	 * @returns {Promise}
+	 */
+	run_queued(callback) {
+		const result = this.queue == null ? callback() : this.queue.then(callback);
+		const queue = result.catch(() => {}).then(() => {
+			if (this.queue === queue) {
+				this.queue = null;
+			}
+		});
+		this.queue = queue;
+		return result;
+	}
+
+	/**
+	 * runs action and adds it to history
+	 *
+	 * @param {object} action
+	 * @param {object} options
+	 * @param {string|string[]} options.merge_with_history merge into last history step if it has this id
+	 * @param {boolean} options.ignore_locks change also locked layers: for changes of whole document (image size,
+	 *     crop, flatten), not of chosen layers
+	 */
 	async do_action(action, options = {}) {
 		let error_during_free = false;
+		if (!options.ignore_locks && typeof action.get_changed_layer_ids == 'function'
+			&& app.Layers.warn_if_locked(action.get_changed_layer_ids())) {
+			//no-translate BEGIN
+			return { status: 'aborted', reason: new Error('Aborted - layer is locked') };
+			//no-translate END
+		}
 		try {
 			await action.do();
 		} catch (error) {
@@ -79,18 +99,19 @@ class Base_state_class {
 		}
 		// Add the new action to history
 		const last_action = this.action_history[this.action_history.length - 1];
-		if (options.merge_with_history && last_action) {
-			if (typeof options.merge_with_history === 'string') {
-				options.merge_with_history = [options.merge_with_history];
-			}
-			if (options.merge_with_history.includes(last_action.action_id)) {
-				this.action_history[this.action_history.length - 1] = new app.Actions.Bundle_action(
-					last_action.action_id,
-					last_action.action_description,
-					[last_action, action]
-				);
-			}
+		let merge_ids = options.merge_with_history;
+		if (typeof merge_ids === 'string') {
+			merge_ids = [merge_ids];
+		}
+		if (merge_ids && last_action && merge_ids.includes(last_action.action_id)
+			&& this.action_history_index == this.action_history.length) {
+			this.action_history[this.action_history.length - 1] = new app.Actions.Bundle_action(
+				last_action.action_id,
+				last_action.action_description,
+				[last_action, action]
+			);
 		} else {
+			//also if merge was asked but last action is different: action must not be lost from history
 			this.action_history.push(action);
 			if (this.action_history.length > this.action_history_max) {
 				let action_to_free = this.action_history.shift();
@@ -114,6 +135,7 @@ class Base_state_class {
 		if (error_during_free) {
 			alertify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
 		}
+		this.on_history_change();
 		return { status: 'completed' };
 	}
 
@@ -126,29 +148,58 @@ class Base_state_class {
 	}
 
 	async redo_action() {
+		return this.run_queued(() => this.redo_step());
+	}
+
+	async undo_action() {
+		return this.run_queued(() => this.undo_step());
+	}
+
+	async redo_step() {
 		if (this.can_redo()) {
 			const action = this.action_history[this.action_history_index];
 			await action.do();
 			this.action_history_index++;
+			this.on_history_change();
 		} else {
 			alertify.success('There\'s nothing to redo', 3);
 		}
 	}
 
-	async undo_action() {
+	async undo_step() {
 		if (this.can_undo()) {
 			this.action_history_index--;
 			await this.action_history[this.action_history_index].undo();
+			this.on_history_change();
 		} else {
 			alertify.success('There\'s nothing to undo', 3);
 		}
 	}
 
+	/**
+	 * undo or redo until there are this many done steps
+	 *
+	 * @param {int} index 0 - undo everything
+	 */
+	async go_to(index) {
+		return this.run_queued(async () => {
+			while (this.action_history_index > index && this.can_undo()) {
+				await this.undo_step();
+			}
+			while (this.action_history_index < index && this.can_redo()) {
+				await this.redo_step();
+			}
+		});
+	}
+
 	async scrap_last_action() {
-		if (this.can_undo()) {
-			await this.undo_action();
-			this.action_history.pop();
-		}
+		return this.run_queued(async () => {
+			if (this.can_undo()) {
+				await this.undo_step();
+				this.action_history.pop();
+				this.on_history_change();
+			}
+		});
 	}
 
 	// Frees history actions up to the specified memory & database size. Starts with undo history, then moves to redo history.
@@ -159,6 +210,7 @@ class Base_state_class {
 		let free_complete = false;
 		while (this.action_history_index > 0) {
 			let action = this.action_history.shift();
+			this.action_history_index--;
 			total_memory_freed += action.memory_estimate;
 			total_database_freed += action.database_estimate;
 			try {
@@ -170,11 +222,10 @@ class Base_state_class {
 				free_complete = true;
 				break;
 			}
-			this.action_history_index--;
 		}
 		if (!free_complete) {
 			for (let i = this.action_history.length - 1; i >= 0; i--) {
-				let action = this.action_history[i];
+				let action = this.action_history.pop();
 				total_memory_freed += action.memory_estimate;
 				total_database_freed += action.database_estimate;
 				try {

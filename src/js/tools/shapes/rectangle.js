@@ -1,232 +1,50 @@
 import app from './../../app.js';
 import config from './../../config.js';
-import Base_tools_class from './../../core/base-tools.js';
-import Base_layers_class from './../../core/base-layers.js';
+import Base_shape_class from './../../core/base-shape.js';
+import { fit_corners, fit_outline } from './../../libs/line-style.js';
 
-class Rectangle_class extends Base_tools_class {
+//screen pixels: distance of radius point from sides if radius is smaller, and smallest side that has the point
+const RADIUS_DISTANCE = 20;
+const RADIUS_MIN_SIZE = 70;
+
+class Rectangle_class extends Base_shape_class {
 
 	constructor(ctx) {
-		super();
-		this.Base_layers = new Base_layers_class();
-		this.ctx = ctx;
-		this.name = 'rectangle';
-		this.layer = {};
-		this.best_ratio = 1;
-		this.snap_line_info = {x: null, y: null};
-		this.mouse_click = {x: null, y: null};
+		super(ctx, 'rectangle', 1);
+		this.demo_params = { radius: 0, fill: true, border: true };
 	}
 
-	load() {
-		this.default_events();
+	is_fixed_ratio(e, params) {
+		return params.square == true || super.is_fixed_ratio(e, params);
 	}
 
-	mousedown(e) {
-		var mouse = this.get_mouse_info(e);
-		if (mouse.click_valid == false)
-			return;
-
-		var mouse_x = mouse.x;
-		var mouse_y = mouse.y;
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
+	/**
+	 * point that changes radius of corners
+	 */
+	get_points(layer) {
+		var side = Math.min(layer.width, layer.height);
+		if (side * config.ZOOM < RADIUS_MIN_SIZE) {
+			return {};
 		}
-
-		this.mouse_click.x = mouse_x;
-		this.mouse_click.y = mouse_y;
-
-		//register new object - current layer is not ours or params changed
-		this.layer = {
-			type: this.name,
-			params: this.clone(this.getParams()),
-			status: 'draft',
-			render_function: [this.name, 'render'],
-			x: Math.round(mouse_x),
-			y: Math.round(mouse_y),
-			color: null,
-			is_vector: true
-		};
-		app.State.do_action(
-			new app.Actions.Bundle_action('new_rectangle_layer', 'New Rectangle Layer', [
-				new app.Actions.Insert_layer_action(this.layer)
-			])
-		);
+		var offset = Math.min(side / 2, Math.max(layer.params.radius || 0, RADIUS_DISTANCE / config.ZOOM));
+		var point = app.Selection.get_box_matrix(layer)
+			.transformPoint(new DOMPoint(offset / layer.width, offset / layer.height));
+		return { radius: { x: point.x, y: point.y } };
 	}
 
-	mousemove(e) {
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-
-		if (mouse.is_drag == false)
-			return;
-		if (mouse.click_valid == false) {
-			return;
-		}
-
-		var mouse_x = Math.round(mouse.x);
-		var mouse_y = Math.round(mouse.y);
-		var click_x = Math.round(this.mouse_click.x);
-		var click_y = Math.round(this.mouse_click.y);
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y, config.layer.id);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
-		}
-
-		var x = Math.min(mouse_x, click_x);
-		var y = Math.min(mouse_y, click_y);
-		var width = Math.abs(mouse_x - click_x);
-		var height = Math.abs(mouse_y - click_y);
-
-		if (params.square == true || e.ctrlKey == true || e.metaKey) {
-			if (width < height) {
-				width = height;
-			}
-			else {
-				height = width;
-			}
-			if (mouse_x < click_x) {
-				x = click_x - width;
-			}
-			if (mouse_y < click_y) {
-				y = click_y - height;
-			}
-		}
-
-		//more data
-		config.layer.x = x;
-		config.layer.y = y;
-		config.layer.width = width;
-		config.layer.height = height;
-
-		this.Base_layers.render();
+	move_point(start, key, position, e) {
+		//distance along diagonal of corner, snapping is not used
+		var { x, y, click_x, click_y } = config.mouse;
+		var angle = (start.rotate || 0) * Math.PI / 180;
+		var dx = (x - click_x) * Math.cos(angle) + (y - click_y) * Math.sin(angle);
+		var dy = (y - click_y) * Math.cos(angle) - (x - click_x) * Math.sin(angle);
+		var limit = Math.floor(Math.min(start.width, start.height) / 2);
+		var radius = Math.round((start.params.radius || 0) + (dx + dy) / 2);
+		return { params: Object.assign({}, start.params, { radius: Math.max(0, Math.min(limit, radius)) }) };
 	}
 
-	mouseup(e) {
-		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
-
-		if (mouse.click_valid == false) {
-			config.layer.status = null;
-			return;
-		}
-
-		var mouse_x = Math.round(mouse.x);
-		var mouse_y = Math.round(mouse.y);
-		var click_x = Math.round(this.mouse_click.x);
-		var click_y = Math.round(this.mouse_click.y);
-
-		//apply snap
-		var snap_info = this.calc_snap_position(e, mouse_x, mouse_y, config.layer.id);
-		if(snap_info != null){
-			if(snap_info.x != null) {
-				mouse_x = snap_info.x;
-			}
-			if(snap_info.y != null) {
-				mouse_y = snap_info.y;
-			}
-		}
-		this.snap_line_info = {x: null, y: null};
-
-		var x = Math.min(mouse_x, click_x);
-		var y = Math.min(mouse_y, click_y);
-		var width = Math.abs(mouse_x - click_x);
-		var height = Math.abs(mouse_y - click_y);
-
-		if (params.square == true || e.ctrlKey == true || e.metaKey) {
-			if (width < height) {
-				width = height;
-			}
-			else {
-				height = width;
-			}
-			if (mouse_x < click_x) {
-				x = click_x - width;
-			}
-			if (mouse_y < click_y) {
-				y = click_y - height;
-			}
-		}
-
-		if (width == 0 && height == 0) {
-			//same coordinates - cancel
-			app.State.scrap_last_action();
-			return;
-		}
-
-		//more data
-		app.State.do_action(
-			new app.Actions.Update_layer_action(config.layer.id, {
-				x,
-				y,
-				width,
-				height,
-				status: null
-			}),
-			{ merge_with_history: 'new_rectangle_layer' }
-		);
-	}
-
-	render_overlay(ctx){
-		var ctx = this.Base_layers.ctx;
-		this.render_overlay_parent(ctx);
-	}
-
-	demo(ctx, x, y, width, height) {
-		var coords = [
-			[0, 0],
-			[100, 0],
-			[100, 100],
-			[0, 100],
-			[0, 0],
-		];
-		this.draw_shape(ctx, x, y, width, height, coords);
-	}
-
-	render(ctx, layer) {
-		var params = layer.params;
-		var fill = params.fill;
-		var stroke = params.border;
-		var rotateSupport = true;
-		var radius = params.radius;
-		if(radius == undefined)
-			radius = 0;
-
-		ctx.save();
-
-		//set styles
-		ctx.strokeStyle = 'transparent';
-		ctx.fillStyle = 'transparent';
-		if(params.border)
-			ctx.strokeStyle = params.border_color;
-		if(params.fill)
-			ctx.fillStyle = params.fill_color;
-		ctx.lineWidth = params.border_size;
-
-		if (rotateSupport == false) {
-			this.roundRect(ctx, layer.x, layer.y, layer.width, layer.height, radius, fill, stroke);
-		}
-		else {
-			//rotate
-			ctx.translate(layer.x + layer.width / 2, layer.y + layer.height / 2);
-			ctx.rotate(layer.rotate * Math.PI / 180);
-			this.roundRect(ctx, -layer.width / 2, -layer.height / 2, layer.width, layer.height, radius, fill, stroke);
-		}
-
-		ctx.restore();
+	draw(ctx, x, y, width, height, params) {
+		this.roundRect(ctx, x, y, width, height, params.radius || 0, params.fill, params.border);
 	}
 
 	/**
@@ -293,6 +111,15 @@ class Rectangle_class extends Base_tools_class {
 			ctx.fill();
 		}
 		if (stroke) {
+			var side_x = width - stroke_offset * 2;
+			var side_y = height - stroke_offset * 2;
+			if (radius.tl == 0) {
+				fit_corners(ctx, [{ x: 0, y: 0 }, { x: side_x, y: 0 }, { x: side_x, y: side_y }, { x: 0, y: side_y }]);
+			}
+			else {
+				//length of quadratic curve is 1.623 of radius
+				fit_outline(ctx, 2 * (side_x + side_y) - 4 * (2 - 1.623) * radius.tl);
+			}
 			ctx.stroke();
 		}
 	}

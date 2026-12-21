@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+	<!-- paddle, half dark: dodge and burn tool -->
+	<path fill-rule="evenodd" d="M200,30a160,160 0 1 1 0,320a160,160 0 0 1 0,-320zM200,62a128,128 0 0 0 0,256z"/>
+	<path d="M300,330l36,-36l146,146l-36,36z"/>
+</svg>

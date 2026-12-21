@@ -4,11 +4,12 @@ import Base_layers_class from './../../core/base-layers.js';
 import Helper_class from './../../libs/helpers.js';
 import Dialog_class from './../../libs/popup.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
-import canvasToBlob from './../../../../node_modules/blueimp-canvas-to-blob/js/canvas-to-blob.min.js';
 import filesaver from './../../../../node_modules/file-saver/dist/FileSaver.min.js';
 import GIF from './../../../../node_modules/gif.js.optimized/';
 import CanvasToTIFF from './../../libs/canvastotiff.js';
 import Tools_settings_class from "../tools/settings";
+import Tools_translate_class from './../tools/translate.js';
+import { remove_extension } from './../../libs/file-access.js';
 
 var instance = null;
 
@@ -30,8 +31,7 @@ class File_save_class {
 		this.Helper = new Helper_class();
 		this.POP = new Dialog_class();
 		this.Tools_settings = new Tools_settings_class();
-
-		this.set_events();
+		this.Tools_translate = new Tools_translate_class();
 
 		//save types config
 		this.SAVE_TYPES = {
@@ -39,11 +39,15 @@ class File_save_class {
 			JPG: "JPG/JPEG Format",
 			AVIF: "AV1 Image File Format",
 			JSON: "Full layers data",
+			PSD: "Photoshop Document",
 			WEBP: "Weppy File Format",
 			GIF: "Graphics Interchange Format",
 			BMP: "Windows Bitmap",
 			TIFF: "Tag Image File Format",
 		};
+
+		//formats with layers
+		this.LAYERED_TYPES = ['JSON', 'PSD'];
 
 		this.default_extension = 'PNG';
 
@@ -60,7 +64,6 @@ class File_save_class {
 		this.save_dialog_key = null;
 		this.save_preview_request = 0;
 		this.save_preview_image_request = 0;
-		this.dialog_encodes_running = 0;
 		this.gui_blocker = null;
 		this.compare_handlers = null;
 		this.encode_timer = null;
@@ -70,24 +73,11 @@ class File_save_class {
 		this.save_cache_ids = new WeakMap(); //undo history action => id
 	}
 
-	set_events() {
-		document.addEventListener('keydown', (event) => {
-			var code = event.key.toLowerCase();
-			if (this.Helper.is_input(event.target))
-				return;
-
-			if (code == "s") {
-				if(event.shiftKey){
-					//export
-					this.save();
-				}
-				else{
-					//save
-					this.export();
-				}
-				event.preventDefault();
-			}
-		}, false);
+	/**
+	 * saves to the same file that was opened or saved before
+	 */
+	save_file(){
+		app.DocumentFile.save();
 	}
 
 	/**
@@ -96,7 +86,7 @@ class File_save_class {
 	save(){
 		var types = JSON.parse(JSON.stringify(this.SAVE_TYPES));
 		for(var i in types){
-			if(i != 'JSON'){
+			if(this.LAYERED_TYPES.indexOf(i) == -1){
 				delete types[i];
 			}
 		}
@@ -110,7 +100,9 @@ class File_save_class {
 	 */
 	export(){
 		var types = JSON.parse(JSON.stringify(this.SAVE_TYPES));
-		delete types.JSON;
+		for(var i in this.LAYERED_TYPES){
+			delete types[this.LAYERED_TYPES[i]];
+		}
 
 		this.save_general(types, 'Export');
 	}
@@ -121,6 +113,11 @@ class File_save_class {
 		//find default format
 		var save_default = null;
 		var save_default_cookie = this.Helper.getCookie('save_default');
+		var document_file = app.DocumentFile.file;
+		if (document_file != null && file_types[document_file.type] != undefined) {
+			//same type as opened file
+			save_default_cookie = document_file.type;
+		}
 
 		for(var i in file_types) {
 			if(save_default_cookie == i){
@@ -140,6 +137,9 @@ class File_save_class {
 		if (parts.length > 1)
 			file_name = parts[parts.length - 2];
 		file_name = file_name.replace(/ /g, "-");
+		if (document_file != null) {
+			file_name = remove_extension(document_file.name);
+		}
 		file_name = this.Helper.escapeHtml(file_name);
 
 		var save_types = [];
@@ -192,7 +192,7 @@ class File_save_class {
 					params.layers = 'Selected';
 
 					for (var i in config.layers) {
-						if (config.layers[i].visible == false)
+						if (!_this.Base_layers.is_layer_visible(config.layers[i]) || _this.Base_layers.is_group(config.layers[i]))
 							continue;
 
 						//detect type
@@ -200,6 +200,10 @@ class File_save_class {
 							//detect type from file name
 							params.type = _this.SAVE_TYPES[_this.default_extension];
 							for (var j in _this.SAVE_TYPES) {
+								if (j == 'PSD') {
+									//whole document
+									continue;
+								}
 								if (_this.Helper.strpos(config.layers[i].name.toLowerCase(), '.' + j.toLowerCase()) !== false) {
 									params.type = j;
 									break;
@@ -349,7 +353,7 @@ class File_save_class {
 	 * @param {boolean} enable
 	 */
 	block_gui(enable) {
-		var events = ['mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'];
+		var events = ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick', 'contextmenu'];
 
 		if (enable == true && this.gui_blocker == null) {
 			this.gui_blocker = function (event) {
@@ -358,6 +362,8 @@ class File_save_class {
 					return;
 				if (target.closest('#popups, .canvas_preview_wrapper, .canvas_preview_details'))
 					return;
+				if (event.type == 'click' && target.closest('.save_preview_notice'))
+					return; //button on canvas, mousedown still must not reach tools
 
 				event.stopPropagation();
 				if (target.closest('#main_wrapper') == null) {
@@ -472,7 +478,7 @@ class File_save_class {
 		else
 			document.getElementById('popup-tr-delay').style.display = 'none';
 
-		if (type == 'JSON' || type == 'GIF')
+		if (type == 'JSON' || type == 'PSD' || type == 'GIF')
 			document.getElementById('popup-tr-layers').style.display = 'none';
 		else
 			document.getElementById('popup-tr-layers').style.display = '';
@@ -541,21 +547,40 @@ class File_save_class {
 					pixels += config.layers[i].width_original * config.layers[i].height_original;
 			}
 		}
+		else if (type == 'PSD') {
+			//PSD contains all layers and image of whole document
+			for (var i in config.layers) {
+				if (config.layers[i].type == 'image')
+					pixels += config.layers[i].width_original * config.layers[i].height_original;
+				else if (config.layers[i].render_function != null)
+					pixels += config.WIDTH * config.HEIGHT;
+			}
+		}
+
+		var show_result = preview_enabled && lossy;
 
 		if (manual !== true && this.is_slow_encoding(type, pixels)) {
-			//slow (AVIF, big images) - encode only on request. Old preview stays, its label shows its settings.
+			//slow (AVIF, big images) - encode only on request. Old result must not look like the current one.
 			clearTimeout(this.encode_timer);
 			this.save_preview_request++;
-			if (this.dialog_encodes_running == 0) {
-				//no result is coming, remove "..." mark
-				this.restore_save_preview_label();
+			var button_text = show_result ? 'Calculate & Preview' : 'Calculate';
+			if (show_result) {
+				this.save_preview_image_request++; //pending results are for other settings
+				this.show_save_preview(null, 0, 0, label);
+				this.show_save_preview_notice(this.Tools_translate.get_text('Preview is not calculated') + ': ' + label,
+					button_text);
 			}
-			document.getElementById('file_size').innerHTML =
-				'<a href="#" id="save_calc_size" class="trn">Calculate</a>';
-			document.getElementById('save_calc_size').addEventListener('click', function (event) {
-				event.preventDefault();
+			var target = document.getElementById('file_size');
+			target.innerHTML = '';
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.id = 'save_calc_size';
+			button.className = 'button';
+			button.textContent = this.Tools_translate.get_text(button_text);
+			button.addEventListener('click', function () {
 				_this.save_dialog_onchange(true);
 			});
+			target.appendChild(button);
 			return;
 		}
 
@@ -572,13 +597,25 @@ class File_save_class {
 		var request_id = ++this.save_preview_request;
 		var image_request_id = ++this.save_preview_image_request;
 		this.update_file_size('...');
-		if (preview_enabled && lossy) {
-			this.Base_layers.update_compare_preview({label_right: label + ' ...'});
+		if (show_result) {
+			var shown = this.Base_layers.compare_preview;
+			if (manual === true || shown == null || shown.image == null || shown.type != type) {
+				//other type (or slow): old result would be misleading, show original until result is ready
+				this.show_save_preview(null, 0, 0, label);
+				this.show_save_preview_notice(this.Tools_translate.get_text('Encoding') + ' ' + label + '...');
+			}
+			else {
+				//same type, other quality: keep old result while encoding, to avoid flicker. Label names shown result.
+				this.Base_layers.update_compare_preview({label_right: shown.label_image + ' ...'});
+			}
 		}
 		var layers = user_response.layers;
-		var show_result = preview_enabled && lossy;
 		clearTimeout(this.encode_timer);
 		this.encode_timer = setTimeout(function () {
+			if (type == 'PSD') {
+				_this.encode_psd_for_dialog(request_id, quality, layers, pixels);
+				return;
+			}
 			_this.encode_for_dialog(request_id, image_request_id, type, quality, layers, show_result, label);
 		}, manual === true ? 0 : 250);
 	}
@@ -605,7 +642,6 @@ class File_save_class {
 		var promise = this.encode(data.canvas, type, quality);
 		this.set_save_cache(type, quality, layers, promise);
 
-		this.dialog_encodes_running++;
 		promise.then(function (blob) {
 			//remember speed, to decide if next encoding can be automatic
 			_this.encode_speed[type] = (performance.now() - start) / pixels;
@@ -630,9 +666,53 @@ class File_save_class {
 			if (show_result && image_request_id == _this.save_preview_image_request) {
 				_this.clear_save_preview();
 			}
-		}).finally(function () {
-			_this.dialog_encodes_running--;
 		});
+	}
+
+	/**
+	 * creates PSD file for save dialog, to show its size
+	 *
+	 * @param {int} request_id file size is shown only for latest request
+	 * @param {number} quality
+	 * @param {string} layers
+	 * @param {int} pixels size of all layers
+	 */
+	encode_psd_for_dialog(request_id, quality, layers, pixels) {
+		var _this = this;
+		if (request_id != this.save_preview_request)
+			return;
+
+		var start = performance.now();
+		var promise = this.encode_psd();
+		this.set_save_cache('PSD', quality, layers, promise);
+
+		promise.then(function (result) {
+			_this.encode_speed.PSD = (performance.now() - start) / pixels;
+			if (request_id == _this.save_preview_request)
+				_this.update_file_size(result.blob.size);
+		}).catch(function (error) {
+			console.warn(error);
+			if (request_id == _this.save_preview_request)
+				_this.update_file_size('-');
+		});
+	}
+
+	/**
+	 * creates PSD file with all layers. Encoder is loaded on first use.
+	 *
+	 * @returns {Promise<{blob: Blob, warnings: string[]}>}
+	 */
+	async encode_psd() {
+		config.background_tasks++;
+		try {
+			const { save_psd } = await import(/* webpackChunkName: "psd" */ './../../libs/psd/psd-save.js');
+			//show message first, layers are rendered in main thread
+			await new Promise((resolve) => setTimeout(resolve, 30));
+			return await save_psd(this.Tools_settings.get_setting('resolution'));
+		}
+		finally {
+			config.background_tasks--;
+		}
 	}
 
 	/**
@@ -697,12 +777,15 @@ class File_save_class {
 	/**
 	 * shows result over main canvas, right from split line
 	 *
-	 * @param {HTMLCanvasElement|ImageBitmap} image
+	 * @param {HTMLCanvasElement|ImageBitmap|null} image null: result is not ready, original is shown on both sides
 	 * @param {int} x
 	 * @param {int} y
-	 * @param {string} label
+	 * @param {string} label starts with type, e.g. "JPG 90%"
 	 */
 	show_save_preview(image, x, y, label) {
+		if (image != null) {
+			this.show_save_preview_notice(null);
+		}
 		var params = this.POP.get_params();
 		var split = (params != null && params.compare != undefined) ? params.compare / 100 : 0.5;
 		if (this.Base_layers.compare_preview != null) {
@@ -719,17 +802,47 @@ class File_save_class {
 			label_left: 'Original',
 			//no-translate END
 			label_right: label,
-			label_image: label,
+			label_image: label, //settings of shown image
+			type: label.split(' ')[0],
 		});
 	}
 
 	/**
-	 * sets label of shown preview back, e.g. after canceled encoding
+	 * message over canvas, e.g. when preview is not calculated. Must be clearly visible.
+	 *
+	 * @param {string|null} text translated text, null to hide
+	 * @param {string} [button_text] English text of "calculate" button
 	 */
-	restore_save_preview_label() {
-		var preview = this.Base_layers.compare_preview;
-		if (preview != null && preview.label_image != undefined) {
-			this.Base_layers.update_compare_preview({label_right: preview.label_image});
+	show_save_preview_notice(text, button_text) {
+		var _this = this;
+		var notice = document.getElementById('save_preview_notice');
+		if (text == null) {
+			if (notice != null)
+				notice.remove();
+			return;
+		}
+
+		if (notice == null) {
+			notice = document.createElement('div');
+			notice.id = 'save_preview_notice';
+			notice.className = 'save_preview_notice';
+			document.getElementById('main_wrapper').appendChild(notice);
+		}
+		notice.innerHTML = '';
+
+		var message = document.createElement('span');
+		message.textContent = text;
+		notice.appendChild(message);
+
+		if (button_text != undefined) {
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'button';
+			button.textContent = this.Tools_translate.get_text(button_text);
+			button.addEventListener('click', function () {
+				_this.save_dialog_onchange(true);
+			});
+			notice.appendChild(button);
 		}
 	}
 
@@ -737,6 +850,7 @@ class File_save_class {
 		//ignore pending results
 		this.save_preview_request++;
 		this.save_preview_image_request++;
+		this.show_save_preview_notice(null);
 		if (this.Base_layers.compare_preview != null) {
 			this.Base_layers.set_compare_preview(null);
 		}
@@ -850,6 +964,10 @@ class File_save_class {
 
 		//detect type from file name
 		for(var i in this.SAVE_TYPES) {
+			if (autoname === true && i == 'PSD') {
+				//name is from layer, only this layer is saved
+				continue;
+			}
 			if (this.Helper.strpos(fname, '.' + i.toLowerCase()) !== false) {
 				type = i;
 			}
@@ -865,7 +983,14 @@ class File_save_class {
 			var ctx = canvas.getContext("2d");
 		}
 
-		if (this.PREVIEW_TYPES.indexOf(type) != -1) {
+		if (this.LAYERED_TYPES.indexOf(type) != -1 && autoname !== true) {
+			//whole document, later "Save" writes to the same file
+			var encoded = null;
+			if (type == 'PSD')
+				encoded = this.get_save_cache(type, quality, user_response.layers);
+			app.DocumentFile.save_as(type, fname, encoded);
+		}
+		else if (this.PREVIEW_TYPES.indexOf(type) != -1) {
 			//PNG, JPG, WEBP, AVIF, BMP, TIFF
 			var extension = type.toLowerCase();
 			if (this.Helper.strpos(fname, '.' + extension) == false)
@@ -926,8 +1051,12 @@ class File_save_class {
 
 			//add frames
 			for (var i = 0; i < config.layers.length; i++) {
-				if (config.layers[i].visible == false)
+				if (config.layers[i].visible == false || this.Base_layers.is_adjustment(config.layers[i]))
 					continue;
+				if (this.Base_layers.get_parent(config.layers[i]) != null) {
+					//whole group is 1 frame
+					continue;
+				}
 
 				ctx.clearRect(0, 0, config.WIDTH, config.HEIGHT);
 				if (config.TRANSPARENCY == false) {
@@ -1082,19 +1211,6 @@ class File_save_class {
 		ctx.fill();
 	}
 	
-	check_format_support(canvas, data_header, show_error) {
-		var data = canvas.toDataURL(data_header);
-		var actualType = data.replace(/^data:([^;]*).*/, '$1');
-
-		if (data_header != actualType && data_header != "text/plain") {
-			if (show_error == undefined || show_error == true) {
-				//error - no support
-				alertify.error('Your browser does not support this format.');
-			}
-			return false;
-		}
-		return true;
-	}
 	
 	/**
 	 * exports all layers to JSON
@@ -1132,8 +1248,13 @@ class File_save_class {
 		for (var i in config.layers) {
 			var layer = {};
 			for (var j in config.layers[i]) {
-				if (j[0] == '_' || j == 'link_canvas') {
+				if (j[0] == '_' || j == 'link_canvas' || j == 'link_canvas_mask') {
 					//private data
+					continue;
+				}
+				if (j == 'mask') {
+					//layer mask is saved with image data
+					layer[j] = null;
 					continue;
 				}
 
@@ -1145,6 +1266,14 @@ class File_save_class {
 		//image data
 		export_data.data = [];
 		for (var i in config.layers) {
+			if (config.layers[i].type != 'image' && config.layers[i].mask != null) {
+				//only mask: adjustment, text, vector or group layer
+				export_data.data.push({
+					id: config.layers[i].id,
+					data: null,
+					mask: config.layers[i].mask.toDataURL("image/png"),
+				});
+			}
 			if (config.layers[i].type != 'image')
 				continue;
 
@@ -1156,12 +1285,15 @@ class File_save_class {
 			canvas.getContext('2d').drawImage(config.layers[i].link, 0, 0);
 
 			var data_tmp = canvas.toDataURL("image/png");
-			export_data.data.push(
-				{
-					id: config.layers[i].id,
-					data: data_tmp,
-				}
-			);
+			var image_data = {
+				id: config.layers[i].id,
+				data: data_tmp,
+			};
+			if (config.layers[i].mask != null) {
+				//layer mask: PNG, alpha = mask
+				image_data.mask = config.layers[i].mask.toDataURL("image/png");
+			}
+			export_data.data.push(image_data);
 			canvas.width = 1;
 			canvas.height = 1;
 		}

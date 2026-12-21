@@ -22,6 +22,9 @@
 			return settings.lang;
 		};
 		this.get = function (index) {
+			if (settings.get) {
+				return settings.get(t, index, settings.lang);
+			}
 			var res = index;
 
 			try {

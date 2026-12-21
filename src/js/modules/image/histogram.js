@@ -1,120 +1,171 @@
+import app from './../../app.js';
 import config from './../../config.js';
-import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
+import Image_adjust_class from './adjust.js';
+import { Live_histogram, CHANNEL_TITLES } from './../../libs/live-histogram.js';
+import { multiply_alpha } from './../../libs/adjustments.js';
 
+const SOURCES = ['Layer', 'Image'];
+
+/**
+ * Image > Histogram: colors of active layer or of whole image, only of selected part if something is selected. Same
+ * histogram as in Levels dialog. Partly transparent or partly selected pixels are counted by their alpha.
+ */
 class Image_histogram_class {
 
 	constructor() {
 		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
 		this.Helper = new Helper_class();
+		this.Image_adjust = new Image_adjust_class();
 	}
 
 	histogram() {
 		var _this = this;
+		var histograms = {};
+		var source = 'Layer';
+		var channel = 'rgb';
+		var level = null;
+		var get_histogram = () => {
+			if (histograms[source] == null) {
+				histograms[source] = new Live_histogram(this.get_pixels(source));
+			}
+			return histograms[source];
+		};
+		var update = () => this.show(this.POP.el, get_histogram(), channel, level);
+		var text = (name) => '<span id="histogram_' + name + '"></span>';
 
 		var settings = {
 			title: 'Histogram',
-			on_change: function (params) {
-				_this.histogram_onload(params);
-			},
 			params: [
-				{name: "channel", title: "Channel:", values: ["Gray", "Red", "Green", "Blue"], },
-				{title: 'Histogram:', function: function () {
-						var html = '<canvas style="position:relative;" id="c_h" width="256" height="100"></canvas>';
-						return html;
-					}},
-				{title: "Total pixels:", value: ""},
-				{title: "Average:", value: ""},
+				{name: "source", title: "Source:", type: 'select', value: source, values: SOURCES},
+				{name: "channel", title: "Channel:", type: 'select', value: 'RGB', values: Object.keys(CHANNEL_TITLES)},
+				{function: () => '<canvas id="histogram_canvas" class="adjustment_histogram" width="256" height="100"></canvas>'},
+				{title: "Total pixels:", html: text('total')},
+				{title: "Average:", html: text('average')},
+				{title: "Std. deviation:", html: text('deviation')},
+				{title: "Median:", html: text('median')},
+				{title: "Level:", html: text('level')},
+				{title: "Count:", html: text('count')},
+				{title: "Percentile:", html: text('percentile')},
 			],
+			on_load: function (params, popup) {
+				var canvas = popup.el.querySelector('#histogram_canvas');
+				canvas.addEventListener('pointermove', (event) => {
+					var rect = canvas.getBoundingClientRect();
+					level = Math.max(0, Math.min(255, Math.floor((event.clientX - rect.left) / rect.width * 256)));
+					update();
+				});
+				canvas.addEventListener('pointerleave', () => {
+					level = null;
+					update();
+				});
+				update();
+			},
+			on_change: function (params) {
+				source = SOURCES.includes(params.source) ? params.source : source;
+				channel = CHANNEL_TITLES[params.channel] || channel;
+				update();
+			},
 		};
 		this.POP.show(settings);
-
-		this.histogram_onload({});
 	}
 
-	histogram_onload(params) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(config.layer.id);
-		var ctx = canvas.getContext("2d");
-		var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		var imgData = img.data;
+	/**
+	 * returns statistics of one channel
+	 *
+	 * @param {Float64Array} counts 256 values
+	 * @returns {object}
+	 */
+	get_statistics(counts) {
+		var total = counts.reduce((sum, count) => sum + count, 0);
+		if (total == 0) {
+			return { total: 0, average: null, deviation: null, median: null };
+		}
+		var average = counts.reduce((sum, count, value) => sum + count * value, 0) / total;
+		var variance = counts.reduce((sum, count, value) => sum + count * (value - average) ** 2, 0) / total;
+		var median = 0;
+		for (var sum = counts[0]; sum < total / 2; sum += counts[median]) {
+			median++;
+		}
+		return { total: total, average: average, deviation: Math.sqrt(variance), median: median };
+	}
 
-		var channel = 0;
-		if (params.channel == 'Red')
-			channel = 1;
-		else if (params.channel == 'Green')
-			channel = 2;
-		else if (params.channel == 'Blue')
-			channel = 3;
+	show(element, histogram, channel, level) {
+		if (element == null) {
+			return;
+		}
+		var counts = histogram.after[channel];
+		var stats = this.get_statistics(counts);
+		var format = (value, digits) => value == null ? '-' : this.Helper.number_format(value, digits);
+		var set = (name, value) => element.querySelector('#histogram_' + name).textContent = value;
 
-		var hist_data = [[], [], [], []]; //grey, red, green, blue
-		var total = imgData.length / 4;
-		var sum = 0;
-		var grey;
-
-		for (var i = 0; i < imgData.length; i += 4) {
-			//collect grey
-			grey = Math.round((imgData[i] + imgData[i + 1] + imgData[i + 2]) / 3);
-			sum = sum + imgData[i] + imgData[i + 1] + imgData[i + 2];
-			if (hist_data[0][grey] == undefined)
-				hist_data[0][grey] = 1;
-			else
-				hist_data[0][grey]++;
-
-			//collect colors
-			for (var c = 0; c < 3; c++) {
-				if (c + 1 != channel)
-					continue;
-				if (hist_data[c + 1][imgData[i + c]] == undefined)
-					hist_data[c + 1][imgData[i + c]] = 1;
-				else
-					hist_data[c + 1][imgData[i + c]]++;
-			}
+		var canvas = element.querySelector('#histogram_canvas');
+		histogram.draw_canvas(canvas, channel);
+		if (level != null) {
+			var ctx = canvas.getContext('2d');
+			ctx.fillStyle = 'rgba(128, 128, 128, 0.6)';
+			ctx.fillRect(level * canvas.width / 256, 0, Math.max(1, canvas.width / 256), canvas.height);
 		}
 
-		var c = document.getElementById("c_h").getContext("2d");
-		c.rect(0, 0, 256, 100);
-		c.fillStyle = "#ffffff";
-		c.fill();
-		var opacity = 1;
+		set('total', format(stats.total, 0));
+		set('average', format(stats.average, 1));
+		set('deviation', format(stats.deviation, 1));
+		set('median', format(stats.median, 0));
+		var below = 0;
+		for (var i = 0; level != null && i <= level; i++) {
+			below += counts[i];
+		}
+		set('level', format(level, 0));
+		set('count', level == null ? '-' : format(counts[level], 0));
+		set('percentile', level == null || stats.total == 0 ? '-' : format(below / stats.total * 100, 1) + '%');
+	}
 
-		//draw histogram
-		for (var h in hist_data) {
-			for (var i = 0; i <= 255; i++) {
-				if (h != channel)
-					continue;
-				if (hist_data[h][i] == 0)
-					continue;
-				c.beginPath();
-
-				if (h == 0)
-					c.strokeStyle = "rgba(64, 64, 64, " + opacity * 2 + ")";
-				else if (h == 1)
-					c.strokeStyle = "rgba(255, 0, 0, " + opacity + ")";
-				else if (h == 2)
-					c.strokeStyle = "rgba(0, 255, 0, " + opacity + ")";
-				else if (h == 3)
-					c.strokeStyle = "rgba(0, 0, 255, " + opacity + ")";
-
-				c.lineWidth = 1;
-				c.moveTo(i + 0.5, 100 + 0.5);
-				c.lineTo(i + 0.5, 100 - Math.round(hist_data[h][i] * 255 * 100 / total / 6) + 0.5);
-				c.stroke();
-			}
+	/**
+	 * returns pixels (RGBA) of active layer or of whole image, only selected part if something is selected. Alpha of
+	 * partly selected pixels is reduced.
+	 *
+	 * @param {string} source 'Layer' or 'Image'
+	 * @returns {Uint8ClampedArray}
+	 */
+	get_pixels(source) {
+		var layer = app.Layers.get_pixel_layer();
+		if (source == 'Layer' && layer != null && app.Layers.has_pixels(layer)) {
+			return this.Image_adjust.get_small_pixels(app.Layers.get_pixel_source(layer),
+				layer.width_original, layer.height_original, { size: Infinity });
 		}
 
-		document.getElementById("pop_data_totalpixel").innerHTML = this.Helper.number_format(total, 0);
-		var average;
-		if (total > 0)
-			average = Math.round(sum * 10 / total / 3) / 10;
-		else
-			average = '-';
-		document.getElementById("pop_data_average").innerHTML = average;
-
-		canvas.width = 1;
-		canvas.height = 1;
+		//whole image, or text, shapes, groups: as they are shown in document
+		var canvas = document.createElement('canvas');
+		canvas.width = config.WIDTH;
+		canvas.height = config.HEIGHT;
+		var ctx = canvas.getContext('2d');
+		if (source == 'Image') {
+			app.Layers.convert_layers_to_canvas(ctx, null, false);
+		}
+		else if (config.layer != null && config.layer.type != null) {
+			layer = config.layer;
+			//hidden layer: its colors are still shown (not a copy of layer: text tool keeps editor of each layer object)
+			var visible = layer.visible;
+			layer.visible = true;
+			try {
+				app.Layers.render_object(ctx, layer);
+			}
+			finally {
+				layer.visible = visible;
+			}
+		}
+		var pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+		if (app.Selection.has_selection()) {
+			//alpha of selection, applied without loss of colors of partly selected pixels
+			ctx.globalCompositeOperation = 'copy';
+			ctx.fillStyle = '#fff';
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			ctx.globalCompositeOperation = 'source-over';
+			app.Selection.clip_canvas(canvas);
+			multiply_alpha(pixels, ctx.getImageData(0, 0, canvas.width, canvas.height).data);
+		}
+		return pixels;
 	}
 
 }

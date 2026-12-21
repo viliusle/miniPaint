@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+	<!-- distorted frame with handles: free transform tool -->
+	<path fill="none" stroke="#000" stroke-width="28" d="M80,130L420,70L440,430L120,390z"/>
+	<path d="M35,85h90v90h-90zM375,25h90v90h-90zM395,385h90v90h-90zM75,345h90v90h-90z"/>
+</svg>

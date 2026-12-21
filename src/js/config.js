@@ -7,6 +7,7 @@ config.TRANSPARENCY_TYPE = 'squares'; //squares, green, grey
 config.LANG = 'en';
 config.WIDTH = null;
 config.HEIGHT = null;
+config.SIZE_LOCKED = false; //true if user chose document size: opened images do not shrink canvas
 config.visible_width = null;
 config.visible_height = null;
 config.COLOR = '#000000';
@@ -19,21 +20,33 @@ config.google_webfonts_key = 'AIzaSyBES3AipG'+'YVYNLtS,Vk-hJ11bbhJ9sTpRbA'.repla
 config.layers = [];
 config.layer = null;
 config.need_render = false;
-config.need_render_changed_params = false; // Set specifically when param change in layer details triggered render
+config.need_render_changed_params = false; // Set specifically when param change in top bar triggered render
 config.mouse = {};
 config.mouse_lock = null;
 config.swatches = {
-	default: [] // Only default used right now, object format for swatch swapping in future.
+	//user can change them, see core/gui/gui-colors.js
+	default: [
+		'#000000', '#404040', '#808080', '#c0c0c0', '#ffffff', '#795548', '#f4c7a1',
+		'#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa',
+		'#ef9a9a', '#ffcc80', '#fff59d', '#a5d6a7', '#90caf9', '#ce93d8',
+	],
+	recent: [], //last used colors
 };
 config.user_fonts = {};
 config.guides_enabled = true;
 config.guides = [];
 config.ruler_active = false;
 config.enable_autoresize_by_default = true;
+config.history_raw_budget = 256 * 1024 * 1024; // undo history: bytes of changed pixels kept uncompressed, older ones are compressed to PNG
+config.background_tasks = 0; // effects running in workers (libs/filters/filters.js), PSD files being opened or created
+
+// AI models hosted in other place, e.g. {background: {url: 'models/isnet.onnx', host: null}}, see libs/ai/models.js
+config.ai_models = {};
 
 //requires styles in reset.css
 config.themes = [
 	'dark',
+	'grey',
 	'light',
 	'green',
 ];
@@ -79,55 +92,243 @@ config.FONTS = [
 ];
 //no-translate END
 
+//brush presets, attributes that are missing are not changed
+config.BRUSH_PRESETS = {
+	'Hard Round': { hardness: 100, spacing: 10, smoothing: 10, pressure: false },
+	'Soft Round': { hardness: 0, spacing: 10, smoothing: 10, pressure: false },
+	'Ink Pen': { hardness: 100, spacing: 10, smoothing: 40, pressure: true },
+	'Soft Pen': { hardness: 30, spacing: 10, smoothing: 20, pressure: true },
+	'Dotted Line': { hardness: 100, spacing: 200, smoothing: 30, pressure: false },
+};
+config.user_brush_presets = {}; //saved by user, see core/brush-presets.js
+
+function get_brush_preset_names() {
+	return ['Custom', ...Object.keys(config.BRUSH_PRESETS), ...Object.keys(config.user_brush_presets),
+		'[Save Preset...]', '[Delete Preset...]'];
+}
+
+/**
+ * attribute of shapes, see set_line_style()
+ *
+ * used strings:
+ * "Solid", "Dashed", "Dotted"
+ */
+function get_line_style() {
+	return { value: 'Solid', values: ['Solid', 'Dashed', 'Dotted'] };
+}
+
+//colors of new shapes
+const SHAPE_FILL_COLOR = '#90caf9';
+const SHAPE_BORDER_COLOR = '#1e88e5';
+
+/**
+ * attributes of shapes with fill, they share values, see core/shape-attributes.js
+ */
+function get_shape_style() {
+	return {
+		border_size: 4,
+		line_style: get_line_style(),
+		border: true,
+		fill: true,
+		border_color: SHAPE_BORDER_COLOR,
+		fill_color: SHAPE_FILL_COLOR,
+	};
+}
+
 config.TOOLS = [
 	{
 		name: 'select',
 		title: 'Select object tool',
+		on_update: 'on_params_update',
+		on_leave: 'on_leave',
 		attributes: {
 			auto_select: true,
+			//buttons, see Layer_align_class
+			align_left: {
+				value: false,
+				icon: 'align-left.svg',
+			},
+			align_center: {
+				value: false,
+				icon: 'align-center.svg',
+			},
+			align_right: {
+				value: false,
+				icon: 'align-right.svg',
+			},
+			align_top: {
+				value: false,
+				icon: 'align-top.svg',
+			},
+			align_middle: {
+				value: false,
+				icon: 'align-middle.svg',
+			},
+			align_bottom: {
+				value: false,
+				icon: 'align-bottom.svg',
+			},
+			distribute_horizontal: {
+				value: false,
+				icon: 'distribute-horizontal.svg',
+			},
+			distribute_vertical: {
+				value: false,
+				icon: 'distribute-vertical.svg',
+			},
 		},
 	},
 	{
 		name: 'selection',
-		attributes: {},
+		title: 'Rectangle and Ellipse Selection',
+		attributes: {
+			shape: {
+				value: 'Rectangle',
+				values: ['Rectangle', 'Ellipse'],
+			},
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+			anti_aliasing: true,
+		},
+		on_leave: 'on_leave',
+	},
+	{
+		name: 'lasso',
+		title: 'Lasso Selection',
+		attributes: {
+			type: {
+				value: 'Freehand',
+				values: ['Freehand', 'Polygonal'],
+			},
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+			anti_aliasing: true,
+		},
+		on_leave: 'on_leave',
+	},
+	{
+		name: 'magic_wand',
+		title: 'Magic Wand',
+		attributes: {
+			tolerance: {
+				value: 32,
+				min: 0,
+				max: 255,
+			},
+			contiguous: true,
+			sample_all_layers: false,
+			anti_aliasing: true,
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+		},
 		on_leave: 'on_leave',
 	},
 	{
 		name: 'brush',
+		on_update: 'on_params_update',
 		attributes: {
+			preset: {
+				value: 'Custom',
+				values: get_brush_preset_names,
+			},
 			size: 4,
+			opacity: {
+				value: 100,
+				min: 1,
+				max: 100,
+			},
+			flow: {
+				value: 100,
+				min: 1,
+				max: 100,
+			},
+			hardness: {
+				value: 100,
+				min: 0,
+				max: 100,
+			},
+			spacing: {
+				value: 10,
+				min: 1,
+				max: 500,
+			},
+			smoothing: {
+				value: 10,
+				min: 0,
+				max: 100,
+			},
 			pressure: false,
+			pressure_flow: false,
 		},
 	},
 	{
 		name: 'pencil',
 		attributes: {
 			size: 1,
+			smoothing: {
+				value: 0,
+				min: 0,
+				max: 100,
+			},
 			pressure: false,
 		},
 	},
 	{
 		name: 'pick_color',
 		attributes: {
-			global: false,
+			sample_size: {
+				value: 'Point',
+				values: ['Point', '3x3', '5x5', '11x11', '31x31', '51x51', '101x101'],
+			},
+			sample_all_layers: false,
+			copy_to_clipboard: false,
 		},
 	},
 	{
 		name: 'erase',
 		on_update: 'on_params_update',
 		attributes: {
+			preset: {
+				value: 'Custom',
+				values: get_brush_preset_names,
+			},
 			size: 30,
+			hardness: {
+				value: 100,
+				min: 0,
+				max: 100,
+			},
+			spacing: {
+				value: 10,
+				min: 1,
+				max: 500,
+			},
+			smoothing: {
+				value: 0,
+				min: 0,
+				max: 100,
+			},
 			circle: true,
-			strict: true,
+			pressure: false,
 		},
 	},
 	{
 		name: 'magic_erase',
 		title: 'Magic Eraser Tool',
 		attributes: {
-			power: 15,
+			tolerance: {
+				value: 32,
+				min: 0,
+				max: 255,
+			},
+			contiguous: true,
 			anti_aliasing: true,
-			contiguous: false,
 		},
 	},
 	{
@@ -135,23 +336,20 @@ config.TOOLS = [
 		attributes: {
 			power: 5,
 			anti_aliasing: false,
-			contiguous: false,
+			contiguous: true,
 		},
 	},
 	{
-		name: 'shape',
-		on_activate: 'on_activate',
-		title: 'Shapes (H)',
-		attributes: {
-			size: 3,
-			stroke: '#00aa00',
-		},
+		name: 'shape', //button with menu of shapes, it is never active
+		title: 'Shapes',
+		attributes: {},
 	},
 	{
 		name: 'line',
 		visible: false,
 		attributes: {
 			size: 4,
+			line_style: get_line_style(),
 		},
 	},
 	{
@@ -159,17 +357,14 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			size: 4,
+			line_style: get_line_style(),
 		},
 	},
 	{
 		name: 'rectangle',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 			radius: {
 				value: 0,
 				min: 0,
@@ -181,11 +376,7 @@ config.TOOLS = [
 		name: 'ellipse',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 			circle: false,
 		},
 	},
@@ -201,123 +392,79 @@ config.TOOLS = [
 		name: 'triangle',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'right_triangle',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'romb',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'parallelogram',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'trapezoid',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'plus',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'pentagon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'hexagon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'star',
 		visible: false,
 		attributes: {
-			border_size: 4,
+			...get_shape_style(),
 			corners: 5,
 			inner_radius: 40,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
 		},
 	},
 	{
 		name: 'heart',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'cylinder',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
@@ -325,27 +472,24 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			border_size: 4,
+			line_style: get_line_style(),
 			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			border_color: SHAPE_BORDER_COLOR,
+			fill_color: SHAPE_FILL_COLOR,
 		},
 	},
 	{
 		name: 'tear',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'cog',
 		visible: false,
 		attributes: {
-			fill_color: '#555555',
+			fill_color: SHAPE_FILL_COLOR,
 		},
 	},
 	{
@@ -353,49 +497,40 @@ config.TOOLS = [
 		visible: false,
 		attributes: {
 			size: 4,
+			line_style: get_line_style(),
 		},
 	},
 	{
 		name: 'moon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'callout',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 	{
 		name: 'pie',
 		visible: false,
 		attributes: {
-			border_size: 4,
+			...get_shape_style(),
 			angle: {
 				value: 270,
 				min: 1,
 				max: 360,
 			},
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
 		},
 	},
 	{
 		name: 'text',
+		on_activate: 'on_activate',
 		on_update: 'on_params_update',
+		on_leave: 'on_leave',
 		attributes: {
 			font: {
 				value: 'Arial',
@@ -421,7 +556,7 @@ config.TOOLS = [
 				value: false,
 				icon: `strikethrough.svg`
 			},
-			fill: '#008800',
+			fill: '#000000',
 			stroke: '#000000',
 			stroke_size: {
 				value: 0,
@@ -456,7 +591,13 @@ config.TOOLS = [
 		name: 'clone',
 		attributes: {
 			size: 30,
-			anti_aliasing: true,
+			hardness: {
+				value: 30,
+				min: 0,
+				max: 100,
+			},
+			pressure: false,
+			aligned: false,
 			source_layer: {
 				value: 'Current',
 				values: ['Current', 'Previous'],
@@ -468,6 +609,44 @@ config.TOOLS = [
 		title: 'Remove Tool',
 		attributes: {
 			size: 40,
+			pressure: false,
+			method: {
+				value: 'AI',
+				values: ['AI', 'Classic'],
+			},
+		},
+	},
+	{
+		name: 'heal',
+		title: 'Healing Brush Tool',
+		attributes: {
+			size: 30,
+			pressure: false,
+			source: {
+				value: 'Automatic',
+				values: ['Automatic', 'Sampled'],
+			},
+		},
+	},
+	{
+		name: 'transform',
+		title: 'Free Transform',
+		on_activate: 'on_activate',
+		on_update: 'on_params_update',
+		on_leave: 'on_leave',
+		attributes: {
+			mode: {
+				value: 'Free',
+				values: ['Free', 'Distort', 'Perspective', 'Warp'],
+			},
+			//position, size and rotation of transformed box
+			x: { value: 0, min: -99999, max: 99999, step: 1 },
+			y: { value: 0, min: -99999, max: 99999, step: 1 },
+			width: { value: 1, min: 1, max: 99999, step: 1 },
+			height: { value: 1, min: 1, max: 99999, step: 1 },
+			angle: { value: 0, min: -360, max: 360, step: 0.1 },
+			apply: true,
+			reset: true,
 		},
 	},
 	{
@@ -482,29 +661,107 @@ config.TOOLS = [
 		name: 'blur',
 		attributes: {
 			size: 30,
-			strength: 1,
+			hardness: {
+				value: 50,
+				min: 0,
+				max: 100,
+			},
+			strength: {
+				value: 1,
+				min: 1,
+				max: 150,
+			},
+			pressure: false,
 		},
 	},
 	{
 		name: 'sharpen',
 		attributes: {
 			size: 30,
+			hardness: {
+				value: 50,
+				min: 0,
+				max: 100,
+			},
+			strength: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
+			pressure: false,
+		},
+	},
+	{
+		name: 'smudge',
+		title: 'Smudge Tool',
+		attributes: {
+			size: 30,
+			hardness: {
+				value: 50,
+				min: 0,
+				max: 100,
+			},
+			strength: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
+			pressure: false,
+		},
+	},
+	{
+		name: 'dodge_burn',
+		title: 'Dodge/Burn Tool',
+		attributes: {
+			size: 50,
+			hardness: {
+				value: 0,
+				min: 0,
+				max: 100,
+			},
+			mode: {
+				value: 'Dodge',
+				values: ['Dodge', 'Burn'],
+			},
+			range: {
+				value: 'Midtones',
+				values: ['Shadows', 'Midtones', 'Highlights'],
+			},
+			exposure: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
+			pressure: false,
 		},
 	},
 	{
 		name: 'desaturate',
 		attributes: {
 			size: 50,
-			anti_aliasing: true,
+			hardness: {
+				value: 80,
+				min: 0,
+				max: 100,
+			},
+			pressure: false,
 		},
 	},
 	{
 		name: 'bulge_pinch',
 		title: 'Bulge/Pinch Tool',
 		attributes: {
-			radius: 80,
-			power: 50,
-			bulge: true,
+			size: 80,
+			mode: {
+				value: 'Bulge',
+				values: ['Bulge', 'Pinch'],
+			},
+			strength: {
+				value: 50,
+				min: 1,
+				max: 100,
+			},
+			pressure: false,
 		},
 	},
 	{
@@ -521,16 +778,12 @@ config.TOOLS = [
 		name: 'polygon',
 		visible: false,
 		attributes: {
-			border_size: 4,
-			border: true,
-			fill: true,
-			border_color: '#555555',
-			fill_color: '#aaaaaa',
+			...get_shape_style(),
 		},
 	},
 ];
 
 //link to active tool
-config.TOOL = config.TOOLS[2];
+config.TOOL = config.TOOLS.find((tool) => tool.name == 'brush');
 	
 export default config;

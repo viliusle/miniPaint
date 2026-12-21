@@ -13,21 +13,6 @@ class File_quicksave_class {
 	constructor() {
 		this.POP = new Dialog_class();
 		this.File_save = new File_save_class();
-
-		this.set_events();
-	}
-
-	set_events() {
-		var _this = this;
-
-		document.addEventListener('keydown', function (event) {
-			var code = event.keyCode;
-
-			if (code == 120) {
-				//F9
-				_this.quicksave();
-			}
-		}, false);
 	}
 
 	quicksave() {

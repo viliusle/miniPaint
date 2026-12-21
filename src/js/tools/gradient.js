@@ -24,6 +24,10 @@ class Gradient_class extends Base_tools_class {
 		var params = this.getParams();
 		if (mouse.click_valid == false)
 			return;
+		if (app.Layers.is_mask_edit(config.layer) && app.Layers.warn_if_locked()) {
+			//draft is painted on mask of locked layer
+			return;
+		}
 
 		var name = this.name;
 		var is_vector = false;
@@ -33,6 +37,7 @@ class Gradient_class extends Base_tools_class {
 		}
 
 		//register new object - current layer is not ours or params changed
+		var previous_layer = config.layer;
 		this.layer = {
 			type: this.name,
 			name: this.Helper.ucfirst(name) + ' #' + this.Base_layers.auto_increment,
@@ -54,6 +59,8 @@ class Gradient_class extends Base_tools_class {
 				new app.Actions.Insert_layer_action(this.layer)
 			])
 		);
+		//clipped to selection, or painted on layer mask
+		this.start_draft(config.layer, previous_layer);
 	}
 
 	mousemove(e) {
@@ -82,7 +89,7 @@ class Gradient_class extends Base_tools_class {
 		this.Base_layers.render();
 	}
 
-	mouseup(e) {
+	async mouseup(e) {
 		var mouse = this.get_mouse_info(e);
 		var params = this.getParams();
 		if (mouse.click_valid == false) {
@@ -116,10 +123,12 @@ class Gradient_class extends Base_tools_class {
 		}
 		new_settings.status = null;
 
-		app.State.do_action(
+		var layer = config.layer;
+		await app.State.do_action(
 			new app.Actions.Update_layer_action(config.layer.id, new_settings),
 			{ merge_with_history: 'new_gradient_layer' }
 		);
+		await this.apply_draft(layer, ['new_gradient_layer']);
 
 		this.Base_layers.render();
 	}

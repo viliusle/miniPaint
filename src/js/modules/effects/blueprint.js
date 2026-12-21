@@ -1,157 +1,70 @@
-import app from './../../app.js';
-import config from './../../config.js';
-import Dialog_class from './../../libs/popup.js';
-import Base_layers_class from './../../core/base-layers.js';
+import Base_effect_class from './abstract/effect.js';
 import ImageFilters from './../../libs/imagefilters.js';
-import glfx from './../../libs/glfx.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import { whole_place } from './../../libs/filters/effect-area.js';
 
-class Effects_blueprint_class {
+class Effects_blueprint_class extends Base_effect_class {
 
 	constructor() {
-		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
-		this.ImageFilters = ImageFilters;
-		this.fx_filter = false;
+		super('Blueprint');
 	}
 
 	blueprint() {
-		if (config.layer.type != 'image') {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
-			return;
-		}
-
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var data = this.change(canvas, canvas.width, canvas.height);
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas)
-		);
+		return this.start();
 	}
 
-	change(canvas, width, height) {
-		if (this.fx_filter == false) {
-			//init glfx lib
-			this.fx_filter = glfx.canvas();
-		}
-		var ctx = canvas.getContext("2d");
-		
-		//create blue layer
-		var canvas2 = document.createElement('canvas');
-		var ctx2 = canvas2.getContext("2d");
-		canvas2.width = width;
-		canvas2.height = height;
-		ctx2.fillStyle = '#0e58a3';
-		ctx2.fillRect(0, 0, width, height);
-		
-		//apply edges
-		var img = ctx.getImageData(0, 0, width, height);
-		var img = this.ImageFilters.Edge(img);
-		ctx.putImageData(img, 0, 0);
-		
-		//denoise
-		var texture = this.fx_filter.texture(canvas);
-		this.fx_filter.draw(texture).denoise(20).update();	//effect
-		canvas = this.fx_filter;
-		
-		//Brightness
-		var img = ctx.getImageData(0, 0, width, height);
-		var img = this.ImageFilters.BrightnessContrastPhotoshop(img, 80, 0);
-		ctx.putImageData(img, 0, 0);
-
-		//merge
-		ctx2.globalCompositeOperation = "screen";
-		ctx2.filter = 'grayscale(1)';
-		ctx2.drawImage(canvas, 0, 0);
-		ctx2.globalCompositeOperation = "source-over";
-		ctx2.filter = 'none';
-
-		//draw lines
-		this.draw_grid(ctx2, 20);
-		
-		return canvas2;
+	get_margin() {
+		return 9; //edge 1, denoise 2 passes of 9 x 9 pixels
 	}
-	
+
+	change(canvas, params, place = whole_place(canvas)) {
+		//white edges
+		var source_ctx = canvas.getContext('2d');
+		source_ctx.putImageData(ImageFilters.Edge(source_ctx.getImageData(0, 0, canvas.width, canvas.height)), 0, 0);
+		var edges = this.apply_glfx(canvas, 'denoise', 20);
+
+		//on blue paper
+		var result = document.createElement('canvas');
+		result.width = canvas.width;
+		result.height = canvas.height;
+		var ctx = result.getContext('2d');
+		ctx.fillStyle = '#0e58a3';
+		ctx.fillRect(0, 0, result.width, result.height);
+		ctx.globalCompositeOperation = 'screen';
+		ctx.filter = 'grayscale(1)';
+		ctx.drawImage(edges, 0, 0);
+		ctx.globalCompositeOperation = 'source-over';
+		ctx.filter = 'none';
+
+		ctx.translate(-place.x, -place.y);
+		this.draw_grid(ctx, 20, place.width, place.height);
+		return result;
+	}
+
 	/**
-	 * draw grid
-	 * 
-	 * @param {CanvasContext} ctx
-	 * @param {Int} size
+	 * draws grid, every 5th line is brighter
+	 *
+	 * @param {CanvasRenderingContext2D} ctx
+	 * @param {int} step
+	 * @param {int} width size of whole layer
+	 * @param {int} height
 	 */
-	draw_grid(ctx, size) {
-		if (this.grid == false)
-			return;
-
-		var width = config.WIDTH;
-		var height = config.HEIGHT;
-		var color_main = 'rgba(255, 255, 255, 0.5)';
-		var color_small = 'rgba(255, 255, 255, 0.1)';
-
-		//size
-		if (size != undefined && size != undefined)
-			this.grid_size = [size, size];
-		else {
-			size = this.grid_size[0];
-			size = this.grid_size[1];
-		}
-		size = parseInt(size);
-		size = parseInt(size);
+	draw_grid(ctx, step, width, height) {
 		ctx.lineWidth = 1;
-		ctx.beginPath();
-		if (size < 2)
-			size = 2;
-		if (size < 2)
-			size = 2;
-		for (var i = size; i < width; i = i + size) {
-			if (size == 0)
-				break;
-			if (i % (size * 5) == 0) {
-				//main lines
-				ctx.strokeStyle = color_main;
-			}
-			else {
-				//small lines
-				ctx.strokeStyle = color_small;
-			}
+		var draw_line = (position, x1, y1, x2, y2) => {
+			ctx.strokeStyle = position % (step * 5) == 0 ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.1)';
 			ctx.beginPath();
-			ctx.moveTo(0.5 + i, 0);
-			ctx.lineTo(0.5 + i, height);
+			ctx.moveTo(x1, y1);
+			ctx.lineTo(x2, y2);
 			ctx.stroke();
+		};
+		for (let x = step; x < width; x += step) {
+			draw_line(x, x + 0.5, 0, x + 0.5, height);
 		}
-		for (var i = size; i < height; i = i + size) {
-			if (size == 0)
-				break;
-			if (i % (size * 5) == 0) {
-				//main lines
-				ctx.strokeStyle = color_main;
-			}
-			else {
-				//small lines
-				ctx.strokeStyle = color_small;
-			}
-			ctx.beginPath();
-			ctx.moveTo(0, 0.5 + i);
-			ctx.lineTo(width, 0.5 + i);
-			ctx.stroke();
+		for (let y = step; y < height; y += step) {
+			draw_line(y, 0, y + 0.5, width, y + 0.5);
 		}
 	}
 
-	demo(canvas_id, canvas_thumb){
-		var canvas = document.getElementById(canvas_id);
-		var ctx = canvas.getContext("2d");
-		ctx.drawImage(canvas_thumb, 0, 0);
-
-		//now update
-		var data = this.change(canvas, canvas_thumb.width, canvas_thumb.height);
-		ctx.drawImage(data, 0, 0);
-	}
 }
 
 export default Effects_blueprint_class;

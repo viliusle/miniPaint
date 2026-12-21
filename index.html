@@ -3,33 +3,70 @@
 <head>
 	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
 	<meta http-equiv="x-ua-compatible" content="IE=edge" />
-	<title>miniPaint - image editor</title>
-	<meta name="description" content="miniPaint is free online image editor using HTML5. Edit, adjust your images, add effects online in your browser, without installing anything..." />
-	<meta name="keywords" content="photo, image, picture, transparent, layers, free, edit, html5, canvas, javascript, online, photoshop, gimp, effects, sharpen, blur, magic eraser tool, clone tool, rotate, resize, photoshop online, online tools, tilt shift, sprites, keypoints" />
+	<title>miniPaint - Free Online Photo &amp; Image Editor with Layers, PSD, AI</title>
+	<meta name="description" content="Free online photo editor with layers, masks, PSD support, AI background removal and upscaling. Runs in your browser: no install, no account, no uploads." />
+	<link rel="canonical" href="https://viliusle.github.io/miniPaint/" />
+	<meta name="keywords" content="photo, image, picture, transparent, layers, free, edit, html5, canvas, javascript, online, photoshop, gimp, effects, sharpen, blur, magic eraser tool, clone tool, rotate, resize, photoshop online, online tools, tilt shift, sprites" />
 	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=0" />
-	<link rel="icon" sizes="192x192" href="images/favicon.png">
-	<!-- <link rel="manifest" href="dist/manifest.json"> -->
+	<link rel="icon" type="image/svg+xml" href="images/favicon.svg?v=2">
+	<link rel="icon" type="image/png" sizes="32x32" href="images/favicon.png?v=2">
+	<link rel="apple-touch-icon" href="images/apple-touch-icon.png?v=2">
+	<meta name="theme-color" content="#2b2d31" />
 	<!-- Google -->
 	<meta itemprop="name" content="miniPaint" />
-	<meta itemprop="description" content="miniPaint is free online image editor using HTML5. Edit, adjust your images, add effects online in your browser, without installing anything..." />
-	<meta itemprop="image" content="https://viliusle.github.io/miniPaint/images/preview.jpg?v=2" />
+	<meta itemprop="description" content="Free online photo editor with layers, masks, PSD support, AI background removal and upscaling. Runs in your browser: no install, no account, no uploads." />
+	<meta itemprop="image" content="https://viliusle.github.io/miniPaint/images/preview.jpg?v=3" />
 	<!-- Twitter -->
 	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content="miniPaint" />
-	<meta name="twitter:description" content="miniPaint is free online image editor using HTML5. Edit, adjust your images, add effects online in your browser, without installing anything..." />
-	<meta name="twitter:image" content="https://viliusle.github.io/miniPaint/images/preview.jpg?v=2" />
-	<meta name="twitter:image:alt" content="miniPaint is free online image editor using HTML5. Edit, adjust your images, add effects online in your browser, without installing anything..." />
+	<meta name="twitter:title" content="miniPaint - Free Online Photo &amp; Image Editor" />
+	<meta name="twitter:description" content="Free online photo editor with layers, masks, PSD support, AI background removal and upscaling. Runs in your browser: no install, no account, no uploads." />
+	<meta name="twitter:image" content="https://viliusle.github.io/miniPaint/images/preview.jpg?v=3" />
+	<meta name="twitter:image:alt" content="miniPaint online image editor with layers, tools and effects panels" />
 	<!-- Facebook, Pinterest -->
-	<meta property="og:title" content="miniPaint" />
-	<meta property="og:type" content="article" />
+	<meta property="og:title" content="miniPaint - Free Online Photo &amp; Image Editor" />
+	<meta property="og:type" content="website" />
 	<meta property="og:url" content="https://viliusle.github.io/miniPaint/" />
-	<meta property="og:image" content="https://viliusle.github.io/miniPaint/images/preview.jpg?v=2" />
-	<meta property="og:description" content="miniPaint is free online image editor using HTML5. Edit, adjust your images, add effects online in your browser, without installing anything..." />
+	<meta property="og:image" content="https://viliusle.github.io/miniPaint/images/preview.jpg?v=3" />
+	<meta property="og:description" content="Free online photo editor with layers, masks, PSD support, AI background removal and upscaling. Runs in your browser: no install, no account, no uploads." />
 	<meta property="og:site_name" content="miniPaint" />
+	<!-- Structured data -->
+	<script type="application/ld+json">
+	{
+		"@context": "https://schema.org",
+		"@type": "WebApplication",
+		"name": "miniPaint",
+		"url": "https://viliusle.github.io/miniPaint/",
+		"description": "Free online photo editor with layers, masks, PSD support, AI background removal and upscaling. Runs in your browser: no install, no account, no uploads.",
+		"image": "https://viliusle.github.io/miniPaint/images/preview.jpg",
+		"applicationCategory": "MultimediaApplication",
+		"operatingSystem": "Any",
+		"browserRequirements": "Requires JavaScript",
+		"isAccessibleForFree": true,
+		"license": "https://opensource.org/licenses/MIT",
+		"sameAs": "https://github.com/viliusle/miniPaint",
+		"offers": {
+			"@type": "Offer",
+			"price": "0",
+			"priceCurrency": "USD"
+		}
+	}
+	</script>
 	
 	<script src="dist/bundle.js"></script>
 </head>
 <body>
+	<script>
+		//apply saved theme before first paint, to avoid flash of default css theme (Base_gui.change_theme() does it again later)
+		(function(){
+			var theme = 'dark';
+			try {
+				var match = document.cookie.match(/(?:^|;\s*)config=([^;]*)/);
+				var saved = match ? JSON.parse(match[1]).theme : null;
+				if (typeof saved == 'string' && /^[a-z]+$/.test(saved)) theme = saved;
+			} catch (e) {}
+			document.body.classList.add('theme-' + theme);
+		})();
+	</script>
 	<div class="wrapper">
 
 		<nav aria-label="Main Menu" class="main_menu" id="main_menu"></nav>
@@ -64,33 +101,32 @@
 			</div>
 		</div>
 
+		<div class="status_bar" id="status_bar"></div>
+
 		<div class="sidebar_right">
-			<div class="preview block">
-				<h2 class="trn toggle" data-target="toggle_preview">Preview</h2>
+			<div class="preview block" data-panel="preview">
+				<h2 class="trn toggle">Preview</h2>
 				<div id="toggle_preview"></div>
 			</div>
 			
-			<div class="colors block">
-				<h2 class="trn toggle" data-target="toggle_colors">Colors</h2>
+			<div class="colors block" data-panel="colors">
+				<h2 class="trn toggle">Colors</h2>
 				<div class="content" id="toggle_colors"></div>
 			</div>
 			
-			<div class="block" id="info_base">
-				<h2 class="trn toggle toggle-full" data-target="toggle_info">Information</h2>
-				<div class="content" id="toggle_info"></div>
-			</div>
-			
-			<div class="details block" id="details_base">
-				<h2 class="trn toggle toggle-full" data-target="toggle_details">Layer details</h2>
-				<div class="content details-content" id="toggle_details"></div>
-			</div>
-			
-			<div class="layers block">
-				<h2 class="trn">Layers</h2>
+			<div class="layers block" data-panel="layers">
+				<h2 class="trn toggle">Layers</h2>
 				<div class="content" id="layers_base"></div>
 			</div>
+			
+			<div class="history block" data-panel="history">
+				<h2 class="trn toggle">History</h2>
+				<div class="content" id="history_base"></div>
+			</div>
 		</div>
+		<div class="sidebar_resizer" id="sidebar_resizer"></div>
 	</div>
+	<div class="floating_panels" id="floating_panels"></div>
 	<div class="mobile_menu">
 		<button class="left_mobile_menu" id="left_mobile_menu_button" type="button">
 			<span class="sr_only">Toggle Menu</span>

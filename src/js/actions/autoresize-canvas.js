@@ -5,7 +5,7 @@ import Tools_settings_class from './../modules/tools/settings.js';
 
 export class Autoresize_canvas_action extends Base_action {
 	/**
-	 * autoresize canvas to layer size, based on dimensions, up - always, if 1 layer - down.
+	 * autoresize canvas to layer size, based on dimensions, up - always, if 1 layer and size is not locked - down.
 	 *
 	 * @param {int} width
 	 * @param {int} height
@@ -53,15 +53,15 @@ export class Autoresize_canvas_action extends Base_action {
 				new_config_height = parseInt(height);
 		}
 
-		// Resize down
-		if (config.layers.length == 1 && can_automate !== false) {
+		// Resize down, unless user chose document size
+		if (config.layers.length == 1 && can_automate !== false && !config.SIZE_LOCKED) {
 			if (width < new_config_width)
 				new_config_width = parseInt(width);
 			if (height < new_config_height)
 				new_config_height = parseInt(height);
 		}
 
-		if (new_config_width !== config.WIDTH || new_config_height !== height) {
+		if (new_config_width !== config.WIDTH || new_config_height !== config.HEIGHT) {
 			this.old_config_width = config.WIDTH;
 			this.old_config_height = config.HEIGHT;
 			config.WIDTH = new_config_width;

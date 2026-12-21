@@ -1,22 +1,25 @@
 import app from './../../app.js';
 import config from './../../config.js';
-import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
+import { apply_pixel_effect_to_layer } from './../../libs/filters/effect-area.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
+/**
+ * Tools > Color to Alpha: removes color, as if image was painted over it. Image placed on background of this color looks
+ * the same as before.
+ */
 class Tools_colorToAlpha_class {
 
 	constructor() {
 		this.POP = new Dialog_class();
-		this.Base_layers = new Base_layers_class();
 		this.Helper = new Helper_class();
 	}
 
 	color_to_alpha() {
 		var _this = this;
 
-		if (config.layer.type != 'image') {
+		if (!app.Layers.has_pixels()) {
 			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
@@ -26,53 +29,67 @@ class Tools_colorToAlpha_class {
 			preview: true,
 			on_change: function (params, canvas_preview, w, h) {
 				var img = canvas_preview.getImageData(0, 0, w, h);
-				var data = _this.change(img, params.color);
-				canvas_preview.putImageData(data, 0, 0);
+				canvas_preview.putImageData(_this.change(img, params), 0, 0);
 			},
 			params: [
 				{name: "color", title: "Color:", value: config.COLOR, type: 'color'},
+				{name: "transparency", title: "Transparency threshold:", value: 0, range: [0, 100], comment: '%'},
+				{name: "opacity", title: "Opacity threshold:", value: 100, range: [0, 100], comment: '%'},
 			],
 			on_finish: function (params) {
-				_this.apply_affect(params.color);
+				return _this.save(params);
 			},
 		};
 		this.POP.show(settings);
 	}
 
-	apply_affect(color) {
-		//get canvas from layer
-		var canvas = this.Base_layers.convert_layer_to_canvas(null, true);
-		var ctx = canvas.getContext("2d");
-
-		//change data
-		var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		var data = this.change(img, color);
-		ctx.putImageData(data, 0, 0);
-
-		//save
-		return app.State.do_action(
-			new app.Actions.Update_layer_image_action(canvas)
-		);
+	/**
+	 * @param {object} params color, transparency and opacity thresholds in %
+	 */
+	save(params) {
+		return apply_pixel_effect_to_layer((data) => this.change(data, params), { description: 'Color to Alpha' });
 	}
 
-	change(data, color) {
-		var imgData = data.data;
-		var back_color = this.Helper.hexToRgb(color);
+	/**
+	 * same as GIMP: pixels closer to color than transparency threshold become transparent, pixels farther than opacity
+	 * threshold stay opaque, opacity of others grows between them.
+	 */
+	change(data, params) {
+		var pixels = data.data;
+		var rgb = this.Helper.hexToRgb(params.color);
+		var removed = [rgb.r, rgb.g, rgb.b];
+		var transparency = (parseFloat(params.transparency) || 0) * 2.55;
+		var opacity_threshold = isNaN(parseFloat(params.opacity)) ? 255 : parseFloat(params.opacity) * 2.55;
+		var EPSILON = 1e-4;
 
-		for (var i = 0; i < imgData.length; i += 4) {
-			if (imgData[i + 3] == 0)
-				continue;	//transparent
-
-			//calculate difference from requested color, and change alpha
-			var diff = Math.abs(imgData[i] - back_color.r) + Math.abs(imgData[i + 1] - back_color.g) + Math.abs(imgData[i + 2] - back_color.b) / 3;
-			imgData[i + 3] = Math.round(diff);
-
-			//combining 2 layers in future will change colors, so make changes to get same colors in final image
-			//color_result = color_1 * (alpha_1 / 255) * (1 - A2 / 255) + color_2 * (alpha_2 / 255)
-			//color_2 = (color_result - color_1 * (alpha_1 / 255) * (1 - A2 / 255)) / (alpha_2 / 255)
-			imgData[i] = Math.ceil((imgData[i] - back_color.r * (1 - imgData[i + 3] / 255)) / (imgData[i + 3] / 255));
-			imgData[i + 1] = Math.ceil((imgData[i + 1] - back_color.g * (1 - imgData[i + 3] / 255)) / (imgData[i + 3] / 255));
-			imgData[i + 2] = Math.ceil((imgData[i + 2] - back_color.b * (1 - imgData[i + 3] / 255)) / (imgData[i + 3] / 255));
+		for (var i = 0; i < pixels.length; i += 4) {
+			if (pixels[i + 3] == 0) {
+				continue;
+			}
+			//smallest opacity that still can give this pixel
+			var opacity = 0;
+			for (var c = 0; c < 3; c++) {
+				var difference = pixels[i + c] - removed[c];
+				var distance = Math.abs(difference);
+				var limit = Math.min(opacity_threshold, difference > 0 ? 255 - removed[c] : removed[c]);
+				var channel;
+				if (distance < transparency + EPSILON) {
+					channel = 0;
+				}
+				else if (distance > opacity_threshold - EPSILON) {
+					channel = 1;
+				}
+				else {
+					channel = (distance - transparency) / (limit - transparency);
+				}
+				opacity = Math.max(opacity, channel);
+			}
+			if (opacity > 0) {
+				for (var c = 0; c < 3; c++) {
+					pixels[i + c] = removed[c] + (pixels[i + c] - removed[c]) / opacity;
+				}
+			}
+			pixels[i + 3] = Math.round(pixels[i + 3] * opacity);
 		}
 		return data;
 	}

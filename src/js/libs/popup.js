@@ -19,9 +19,11 @@
  *		],
  *		on_load: function(params){...},
  *		on_change: function(params, canvas_preview, w, h){...},
+ *		selection: false, //optional: preview shows effect on whole layer, not only on selected pixels
  *		on_finish: function(params){...},
  *		on_cancel: function(params){...},
  *		on_close: function(params){...}, //called on every close: ok, cancel, escape
+ *		live: true, //optional: on_change is called while slider is dragged, also without preview
  *		overlay: true, //false - no dimmed background, canvas stays visible and can be zoomed
  * };
  * this.POP.show(settings);
@@ -34,6 +36,8 @@
  * - type		string				'select', 'textarea', 'color'
  * - value		string				'314'
  * - values		array fo strings	['one', 'two', 'three']
+ * - titles		object				{one: 'First'} - texts of values in drop down, translated
+ * - sections	array				[{title: 'Group', values: ['one', 'two']}] - drop down with option groups
  * - range		numbers interval	[0, 255]
  * - step		int/float			1	
  * - placeholder	text			'enter number here'
@@ -41,6 +45,7 @@
  * - function	function			'custom_function'
  */
 import './../../css/popup.css';
+import config from './../config.js';
 import Base_layers_class from './../core/base-layers.js';
 import Base_gui_class from './../core/base-gui.js';
 import Tools_translate_class from './../modules/tools/translate.js';
@@ -76,8 +81,10 @@ class Dialog_class {
 		this.oncancel = false;
 		this.onclose = false;
 		this.overlay = true;
+		this.live = false;
 		this.preview = false;
 		this.preview_padding = 0;
+		this.selection_preview = null;
 		this.onload = false;
 		this.onchange = false;
 		this.width_mini = 225;
@@ -114,8 +121,11 @@ class Dialog_class {
 		this.oncancel = config.on_cancel || false;
 		this.onclose = config.on_close || false;
 		this.overlay = config.overlay !== false;
+		this.live = config.live === true;
 		this.preview = config.preview || false;
 		this.preview_padding = config.preview_padding || 0;
+		this.preview_effects_selection = config.selection; //false: preview ignores pixel selection
+		this.selection_preview = null;
 		this.onchange = config.on_change || false;
 		this.onload = config.on_load || false;
 		this.className = config.className || '';
@@ -140,7 +150,10 @@ class Dialog_class {
 	 * @returns {undefined}
 	 */
 	hide(success) {
-		window.POP = this.previousPOP;
+		//restore only if still current: on_finish can open another dialog before this one is hidden
+		if (window.POP === this) {
+			window.POP = this.previousPOP;
+		}
 		var params = this.get_params();
 
 		if (success === false && this.oncancel) {
@@ -230,13 +243,15 @@ class Dialog_class {
 				var dy = this.resize_clicked.y - event.pageY;
 
 				var target = this.el;
+				//side panels are anchored by right: with left and right both set, auto margins center the box between them
+				target.style.right = 'auto';
 				target.style.left = (this.element_offset.x - dx) + "px";
 				target.style.top = (this.element_offset.y - dy) + "px";
 			}
 		}, false);
 
 		this.addEventListener(document, 'mouseup', (event) => {
-			if(event.target != this.el.querySelector('h2'))
+			if(this.resize_clicked.x == null)
 				return;
 			event.preventDefault();
 			this.resize_clicked.x = null;
@@ -247,6 +262,7 @@ class Dialog_class {
 			var target = this.el;
 			target.style.top = null;
 			target.style.left = null;
+			target.style.right = null;
 		}, false);
 	}
 
@@ -279,6 +295,13 @@ class Dialog_class {
 				);
 
 				this.onchange(params, ctx_right, this.width_mini, this.height_mini, canvas_right);
+
+				if (this.selection_preview != null) {
+					//effect changes only selected pixels
+					var Selection = this.Base_layers.Selection;
+					Selection.blend_through_mask(ctx_right, this.selection_preview.old, canvas_right,
+						this.selection_preview.mask, { x: 0, y: 0, width: this.width_mini, height: this.height_mini });
+				}
 			}
 			else {
 				this.onchange(params);
@@ -286,9 +309,67 @@ class Dialog_class {
 		}
 	}
 
+	/**
+	 * returns active layer rendered for effect preview: layer, or gray view of its mask if mask is edited
+	 *
+	 * @returns {HTMLCanvasElement} with dataset.x, dataset.y offset in document
+	 */
+	get_preview_source() {
+		var layer = this.Base_layers.get_pixel_layer();
+		if (!this.Base_layers.is_mask_edit(layer)) {
+			return this.Base_layers.convert_layer_to_canvas();
+		}
+		var canvas = document.createElement('canvas');
+		canvas.width = Math.max(layer.width, config.WIDTH);
+		canvas.height = Math.max(layer.height, config.HEIGHT);
+		var gray_layer = Object.assign({}, layer, {
+			type: 'image', //can be mask of adjustment layer
+			opacity: 100,
+			link: this.Base_layers.get_pixel_source(layer),
+			link_canvas: null,
+			mask: null,
+			filters: [],
+		});
+		this.Base_layers.render_object(canvas.getContext('2d'), gray_layer);
+		canvas.dataset.x = 0;
+		canvas.dataset.y = 0;
+		return canvas;
+	}
+
+	/**
+	 * if pixels are selected, returns original preview image and selection mask in preview coordinates
+	 *
+	 * @param {HTMLCanvasElement} canvas active layer, from Base_layers.convert_layer_to_canvas()
+	 * @returns {{old: HTMLCanvasElement, mask: HTMLCanvasElement}|null}
+	 */
+	get_selection_preview(canvas) {
+		var Selection = this.Base_layers.Selection;
+		var mask = Selection.get_mask();
+		if (mask == null || this.preview_effects_selection === false) {
+			return null;
+		}
+		var width = this.width_mini;
+		var height = this.height_mini;
+		var padding = this.preview_padding;
+		var old = document.createElement('canvas');
+		old.width = width;
+		old.height = height;
+		old.getContext('2d').drawImage(this.layer_active_small, padding, padding, width - padding * 2, height - padding * 2);
+
+		var mask_canvas = document.createElement('canvas');
+		mask_canvas.width = width;
+		mask_canvas.height = height;
+		var ctx = mask_canvas.getContext('2d');
+		ctx.translate(padding, padding);
+		ctx.scale((width - padding * 2) / canvas.width, (height - padding * 2) / canvas.height);
+		ctx.translate(-(parseInt(canvas.dataset.x) || 0), -(parseInt(canvas.dataset.y) || 0));
+		ctx.drawImage(Selection.Mask.to_canvas(mask), mask.x, mask.y);
+		return { old: old, mask: mask_canvas };
+	}
+
 	//renders preview. If input=range supported, is called on every param update - must be fast...
 	preview_handler(e) {
-		if (this.preview !== false) {
+		if (this.preview !== false || this.live) {
 			this.onChangeEvent(e);
 		}
 	}
@@ -456,8 +537,10 @@ class Dialog_class {
 
 		//load preview
 		if (this.preview !== false) {
-			//get canvas from layer
-			var canvas = this.Base_layers.convert_layer_to_canvas();
+			//get canvas from layer (gray view of layer mask, if mask is edited)
+			var canvas = this.get_preview_source();
+			//preview pixels per image pixel, for effects with sizes in pixels
+			this.preview_scale = { x: this.width_mini / canvas.width, y: this.height_mini / canvas.height };
 
 			//draw original image
 			var canvas_left = this.el.querySelector('[data-id="pop_pre"]');
@@ -473,11 +556,13 @@ class Dialog_class {
 			pop_pre.scale(1, 1);
 
 			//prepare temp canvas for faster repaint
-			this.layer_active_small.width = POP.width_mini;
-			this.layer_active_small.height = POP.height_mini;
+			this.layer_active_small.width = this.width_mini;
+			this.layer_active_small.height = this.height_mini;
 			this.layer_active_small_ctx.scale(this.width_mini / canvas.width, this.height_mini / canvas.height);
 			this.layer_active_small_ctx.drawImage(canvas, 0, 0);
 			this.layer_active_small_ctx.scale(1, 1);
+
+			this.selection_preview = this.get_selection_preview(canvas);
 
 			//draw right background
 			var canvas_right_back = this.el.querySelector('[data-id="pop_post_back"]').getContext("2d");
@@ -514,23 +599,36 @@ class Dialog_class {
 						//drop down
 						html += '<td colspan="2"><select onchange="POP.onChangeEvent();" id="pop_data_' + parameter.name
 							+ '">';
+						//sections: [{title, values}], options under title. titles: value => text of option
+						var sections = parameter.sections || [{ title: null, values: parameter.values }];
 						var k = 0;
-						for (var j in parameter.values) {
-							var sel = '';
-							if (parameter.value == parameter.values[j])
-								sel = 'selected="selected"';
-							if (parameter.value == undefined && k == 0)
-								sel = 'selected="selected"';
-							html += '<option ' + sel + ' name="' + parameter.values[j] + '">' + parameter.values[j]
-								+ '</option>';
-							k++;
+						for (var section of sections) {
+							if (section.title) {
+								html += '<optgroup label="' + this.Tools_translate.get_text(section.title) + '">';
+							}
+							for (var option_value of section.values) {
+								var sel = '';
+								if (parameter.value == option_value)
+									sel = 'selected="selected"';
+								if (parameter.value == undefined && k == 0)
+									sel = 'selected="selected"';
+								var option_title = parameter.titles ? parameter.titles[option_value] ?? option_value
+									: option_value;
+								html += '<option ' + sel + ' name="' + option_value + '" value="' + option_value + '"'
+									+ (parameter.titles ? ' class="trn"' : '') + '>' + option_title + '</option>';
+								k++;
+							}
+							if (section.title) {
+								html += '</optgroup>';
+							}
 						}
 						html += '</select></td>';
 					}
 					else {
-						//radio
+						//radio, values with description are always one per line
+						var is_list = parameter.values.length > 2 || parameter.values.some((value) => String(value).includes(' - '));
 						html += '<td class="radios" colspan="2">';
-						if (parameter.values.length > 2)
+						if (is_list)
 							html += '<div class="group" id="popup-group-' + this.parameters[i].name + '">';
 						var k = 0;
 						for (var j in parameter.values) {
@@ -551,11 +649,11 @@ class Dialog_class {
 								+ parameter.values[j] + '">';
 							html += '<label class="trn" for="pop_data_' + parameter.name + "_poptmp" + j + '">' + title
 								+ '</label>';
-							if (parameter.values.length > 2)
+							if (is_list)
 								html += '<br />';
 							k++;
 						}
-						if (parameter.values.length > 2)
+						if (is_list)
 							html += '</div>';
 						html += '</td>';
 					}

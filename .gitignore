@@ -15,3 +15,12 @@ nbproject/
 /node_modules/
 *.js.ignore
 
+PLAN.md
+PROGRESS.md
+
+
+/tests/smoke/.build/
+/tests/smoke/.results/
+/playwright-report/
+/tests/bench/.build/
+/tests/bench/.results/

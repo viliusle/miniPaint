@@ -6,6 +6,28 @@ import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.j
 import Tools_settings_class from './../tools/settings.js';
 import Helper_class from './../../libs/helpers.js';
 
+//largest document side: browsers fail on bigger canvases
+export const MAX_CANVAS_SIZE = 16384;
+
+/**
+ * checks size of document (pixels) entered by user, shows error if it is not valid
+ *
+ * @param {number} width
+ * @param {number} height
+ * @returns {boolean} true if size is valid
+ */
+export function check_canvas_size(width, height) {
+	if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+		alertify.error('Wrong dimensions');
+		return false;
+	}
+	if (width > MAX_CANVAS_SIZE || height > MAX_CANVAS_SIZE) {
+		alertify.error('Maximum width and height is 16384 pixels.');
+		return false;
+	}
+	return true;
+}
+
 class Image_size_class {
 
 	constructor() {
@@ -50,90 +72,115 @@ class Image_size_class {
 	}
 
 	size_handler(data) {
-		var width = parseFloat(data.w);
-		var height = parseFloat(data.h);
-		var ratio = config.WIDTH / config.HEIGHT;
-		var units = this.Tools_settings.get_setting('default_units');
-		var resolution = this.Tools_settings.get_setting('resolution');
-
-		if (width < 0){
-			width = 1;
-		}
-		if (height < 0){
-			height = 1;
-		}
-
-		this.Tools_settings.save_setting('enable_autoresize', data.enable_autoresize);
-		
-		//aspect ratio
-		if (isNaN(width) && isNaN(height)){
-			alertify.error('Wrong dimensions');
+		var size = this.get_new_size(data);
+		if (!check_canvas_size(size.width, size.height)) {
 			return;
 		}
-		if (isNaN(width)){
-			width = height * ratio;
-		}
-		if (isNaN(height)){
-			height = width / ratio;
-		}
-		
-		if (data.resolution != 'Custom') {
-			var dim = data.resolution.split(" ");
-			dim = dim[0].split("x");
-			width = parseInt(dim[0]);
-			height = parseInt(dim[1]);
+		var width = size.width;
+		var height = size.height;
 
-			if(data.layout == 'Portrait'){
-				var tmp = width;
-				width = height;
-				height = tmp;
-			}
-		}
-		else{
-			//convert units
-			width = this.Helper.get_internal_unit(width, units, resolution);
-			height = this.Helper.get_internal_unit(height, units, resolution);
+		this.Tools_settings.save_setting('enable_autoresize', data.enable_autoresize);
+
+		//old document coordinates to new ones: content is scaled to fit and centered, or stays in place
+		var matrix = new DOMMatrix();
+		var scale = 1;
+		if (data.in_proportion == true) {
+			scale = Math.min(width / config.WIDTH, height / config.HEIGHT);
+			matrix.translateSelf((width - config.WIDTH * scale) / 2, (height - config.HEIGHT * scale) / 2)
+				.scaleSelf(scale, scale);
 		}
 
 		var actions = [
 			new app.Actions.Prepare_canvas_action('undo'),
 			new app.Actions.Update_config_action({
-				WIDTH: parseInt(width),
-				HEIGHT: parseInt(height)
+				WIDTH: width,
+				HEIGHT: height,
+				SIZE_LOCKED: true,
 			}),
 		];
-
-		if(data.in_proportion == true) {
-			//resize object and change coordinates
-			var width_ratio =  config.WIDTH / width;
-			var height_ratio = config.HEIGHT / height;
-			var ratio = Math.max(width_ratio, height_ratio);
-
-			for (var i in config.layers) {
-				var layer = config.layers[i];
-				if(layer.x != null && layer.y != null) {
-					var data_new = {
-						x: Math.round(layer.x / width_ratio),
-						y: Math.round(layer.y / height_ratio),
-					};
-					actions.push(new app.Actions.Update_layer_action(layer.id, data_new));
-				}
-				if(layer.width != null && layer.height != null) {
-					var data_new = {
-						width: Math.round(layer.width / ratio),
-						height: Math.round(layer.height / ratio),
-					};
-					actions.push(new app.Actions.Update_layer_action(layer.id, data_new));
-				}
+		if (data.in_proportion == true) {
+			for (var layer of config.layers) {
+				actions = actions.concat(this.get_layer_actions(layer, matrix, scale));
 			}
 		}
-
 		actions.push(new app.Actions.Prepare_canvas_action('do'));
 
+		//selection moves with layers, and is clipped to new size
+		var selection_action = app.Selection.get_transform_action(matrix, width, height);
+		if (selection_action) {
+			actions.push(selection_action);
+		}
+
 		//execute
-		app.State.do_action(
-			new app.Actions.Bundle_action('set_image_size', 'Set Image Size', actions)
+		return app.State.do_action(
+			new app.Actions.Bundle_action('set_image_size', 'Set Image Size', actions),
+			{ ignore_locks: true }
 		);
+	}
+
+	/**
+	 * returns new document size in pixels, NaN if not valid
+	 *
+	 * @param {object} data dialog params
+	 * @returns {{width: number, height: number}}
+	 */
+	get_new_size(data) {
+		if (data.resolution != 'Custom') {
+			var dim = data.resolution.split(" ")[0].split("x");
+			var width = parseInt(dim[0]);
+			var height = parseInt(dim[1]);
+			if (data.layout == 'Portrait') {
+				return { width: height, height: width };
+			}
+			return { width: width, height: height };
+		}
+
+		var units = this.Tools_settings.get_setting('default_units');
+		var resolution = this.Tools_settings.get_setting('resolution');
+		var width = this.Helper.get_internal_unit(data.w, units, resolution);
+		var height = this.Helper.get_internal_unit(data.h, units, resolution);
+
+		//only 1 dimension given: keep aspect ratio
+		var ratio = config.WIDTH / config.HEIGHT;
+		if (isNaN(width) && !isNaN(height)) {
+			width = Math.round(height * ratio);
+		}
+		if (isNaN(height) && !isNaN(width)) {
+			height = Math.round(width / ratio);
+		}
+		return { width: width, height: height };
+	}
+
+	/**
+	 * returns actions that move and scale layer with document
+	 *
+	 * @param {object} layer
+	 * @param {DOMMatrix} matrix old document coordinates to new ones
+	 * @param {number} scale
+	 * @returns {Array}
+	 */
+	get_layer_actions(layer, matrix, scale) {
+		var changes = {};
+		if (layer.x != null && layer.y != null) {
+			var position = matrix.transformPoint(new DOMPoint(layer.x, layer.y));
+			changes.x = Math.round(position.x);
+			changes.y = Math.round(position.y);
+		}
+		if (layer.width != null && layer.height != null) {
+			changes.width = Math.round(layer.width * scale);
+			changes.height = Math.round(layer.height * scale);
+		}
+
+		var actions = [];
+		if (Object.keys(changes).length > 0) {
+			actions.push(new app.Actions.Update_layer_action(layer.id, changes));
+		}
+		//mask of text, vector or group layer has own position, mask of image layer is scaled with its pixels
+		var mask_action = app.Layers.get_mask_frame_transform_action(layer, matrix, changes);
+		if (mask_action) {
+			actions.push(mask_action);
+		}
+		return actions;
 	}
 }
 

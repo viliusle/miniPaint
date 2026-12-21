@@ -13,6 +13,20 @@ export class Base_action {
 	undo() {
 		this.is_done = false;
 	}
+	/**
+	 * ids of layers that action changes, State.do_action() refuses it if one of them is locked (Layers.is_locked())
+	 *
+	 * @returns {int[]}
+	 */
+	get_changed_layer_ids() {
+		return [];
+	}
+	/**
+	 * true if action removes all layers (new document): later actions of bundle change new layers, not locked ones
+	 */
+	replaces_layers() {
+		return false;
+	}
 	free() {
 		// Override if need to run tasks to free memory when action is discarded from history
 	}

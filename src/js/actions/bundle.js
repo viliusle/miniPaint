@@ -48,6 +48,26 @@ export class Bundle_action extends Base_action {
 		config.need_render = true;
 	}
 
+	get_changed_layer_ids() {
+		var ids = [];
+		for (let action of this.actions_to_do) {
+			if (action == null || typeof action.get_changed_layer_ids != 'function') {
+				//not an action: do() aborts the bundle
+				continue;
+			}
+			ids.push(...action.get_changed_layer_ids());
+			if (action.replaces_layers()) {
+				break;
+			}
+		}
+		return ids;
+	}
+
+	replaces_layers() {
+		return this.actions_to_do.some((action) => action != null && typeof action.replaces_layers == 'function'
+			&& action.replaces_layers());
+	}
+
 	free() {
 		if (this.actions_to_do) {
 			for (let action of this.actions_to_do) {

@@ -1,25 +1,119 @@
+import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Selection_class from './../../tools/selection.js';
+import Dialog_class from './../../libs/popup.js';
+import Helper_class from './../../libs/helpers.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
+/**
+ * Select menu: commands for pixel selection (core/base-selection-mask.js)
+ */
 class Edit_selection_class {
 
 	constructor() {
 		this.Base_layers = new Base_layers_class();
 		this.Selection = new Selection_class(this.Base_layers.ctx, this.Base_layers.ctx_overlay);
+		this.Dialog = new Dialog_class();
+		this.Helper = new Helper_class();
 	}
 
 	select_all() {
-		if (config.layer.type != 'image') {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+		this.Selection.select_all();
+	}
+
+	deselect() {
+		this.Selection.clear_selection();
+	}
+
+	reselect() {
+		if (app.Selection.has_selection()) {
 			return;
 		}
-		this.Selection.select_all();
+		return app.Selection.reselect() || alertify.warning('There is no previous selection.');
+	}
+
+	invert() {
+		this.Selection.invert_selection();
 	}
 
 	delete() {
 		this.Selection.delete_selection();
+	}
+
+	quick_mask() {
+		app.Selection.toggle_quick_mask();
+	}
+
+	/**
+	 * selects all pixels with color similar to selected color
+	 */
+	color_range() {
+		var settings = {
+			title: 'Color Range',
+			params: [
+				{ name: 'color', title: 'Color:', value: config.COLOR, type: 'color' },
+				{ name: 'tolerance', title: 'Tolerance:', value: 32, range: [0, 255] },
+				{ name: 'all_layers', title: 'Sample all layers:', value: true },
+				{ name: 'mode', title: 'Mode:', value: 'Replace', values: ['Replace', 'Add', 'Subtract', 'Intersect'] },
+			],
+			on_finish: (params) => {
+				var rgb = this.Helper.hexToRgb(params.color);
+				var shape = app.Selection.select_color({
+					color: [rgb.r, rgb.g, rgb.b, 255],
+					tolerance: parseInt(params.tolerance),
+					all_layers: params.all_layers,
+					anti_aliasing: false,
+					mode: app.Selection.get_event_mode(null, params.mode),
+				});
+				if (shape == null) {
+					alertify.warning('No pixels match this color.');
+				}
+			},
+		};
+		this.Dialog.show(settings);
+	}
+
+	border() {
+		this.modify_dialog('Border', 'Width:', 10, (width) => app.Selection.border(width));
+	}
+
+	smooth() {
+		this.modify_dialog('Smooth', 'Sample radius:', 5, (radius) => app.Selection.smooth(radius));
+	}
+
+	feather() {
+		this.modify_dialog('Feather', 'Feather radius:', 5, (radius) => app.Selection.feather(radius));
+	}
+
+	expand() {
+		this.modify_dialog('Expand', 'Expand by:', 5, (radius) => app.Selection.expand(radius));
+	}
+
+	contract() {
+		this.modify_dialog('Contract', 'Contract by:', 5, (radius) => app.Selection.contract(radius));
+	}
+
+	modify_dialog(title, label, value, callback) {
+		if (app.Selection.has_selection() == false) {
+			alertify.error('Nothing is selected.');
+			return;
+		}
+		var settings = {
+			title: title,
+			params: [
+				{ name: 'radius', title: label, value: value, comment: 'pixels' },
+			],
+			on_finish: (params) => {
+				var radius = parseInt(params.radius);
+				if (isNaN(radius) || radius < 1 || radius > 500) {
+					alertify.error('Value must be between 1 and 500.');
+					return;
+				}
+				callback(radius);
+			},
+		};
+		this.Dialog.show(settings);
 	}
 }
 
