@@ -100,7 +100,7 @@ class File_new_class {
 
 		// Prepare layers
 		app.State.do_action(
-			new app.Actions.Bundle_action('new_file', 'New File', [
+			new app.Actions.Bundle_action('new_file', 'New file', [
 				new app.Actions.Set_document_file_action(null),
 				new app.Actions.Refresh_action_attributes_action('undo'),
 				new app.Actions.Prepare_canvas_action('undo'),

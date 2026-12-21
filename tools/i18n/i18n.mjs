@@ -94,6 +94,7 @@ const JS_IGNORE = [
 	'\\.font',
 	'Path2D\\(',
 	'_key = ', //API keys in config.js
+	'getResponseHeader\\(',
 ];
 //names of keys in keyboard events
 const IGNORE_STRINGS = new Set(['Control', 'Meta', 'OS', 'Dead', 'Unidentified', 'Fn', 'Process']);
@@ -101,6 +102,14 @@ const HTML_IGNORE_ATTRIBUTES = [
 	'dir', 'lang', 'http-equiv', 'content', 'name', 'rel', 'style', 'onclick', 'type', 'class', 'id',
 	'href', 'onchange', 'onKeyUp', 'oninput', 'src', 'aria-label',
 ];
+
+//endings that are not part of the key: "Opacity:" and "Saving file..." use the key "Opacity" and "Saving file",
+//the app adds the ending to the translation (get_translation() in src/js/modules/tools/translate.js)
+const KEY_SUFFIX = /(:|\.\.\.|…)$/;
+
+function get_key(string) {
+	return string.replace(KEY_SUFFIX, '').trim();
+}
 
 const EXPRESSION = '\u0000'; //${...} in a template literal: text around it is built at runtime
 
@@ -315,6 +324,9 @@ function is_translatable(string) {
 	if (/[a-z]/.test(string) == false) {
 		return false; //all caps
 	}
+	if (string.endsWith(' #')) {
+		return false; //prefix of a name with number, like "Group #3"
+	}
 	if (bytes > 30 && string.includes(' ') == false) {
 		return false; //long word without spaces
 	}
@@ -335,13 +347,10 @@ async function get_runtime_strings() {
 		for (var key in tool.attributes || {}) {
 			//attribute-fields.js: toggle buttons and labels in tool settings
 			strings.push(ucfirst(key).replace(/_/g, ' '));
-			strings.push(ucfirst(key).replace(/_/g, ' ') + ':');
 		}
 	}
 	//GUI_object: labels of object properties, attribute-fields.js adds the colon
-	for (var title of ['X', 'Y', 'Width', 'Height', 'Length', 'Angle', 'Color', 'Opacity', 'Bounds', 'H. Align', 'Auto Kerning', 'Wrap At']) {
-		strings.push(title + ':');
-	}
+	strings.push('Width', 'Height', 'Length', 'Angle', 'Color', 'Opacity', 'Bounds', 'H. Align', 'Auto Kerning', 'Wrap At');
 	//titles of layer filters: Effects_common_class, name of file is the type
 	for (var file of fs.readdirSync(path.join(ROOT, 'src/js/modules/effects/common'))) {
 		strings.push(ucfirst(file.replace(/\.js$/, '')).replace(/-/g, ' '));
@@ -364,8 +373,9 @@ async function extract_strings() {
 	var strings = new Set();
 	for (var string of found) {
 		string = string.trim();
-		if (is_translatable(string)) {
-			strings.add(string);
+		var key = get_key(string);
+		if (is_translatable(string) && is_translatable(key)) {
+			strings.add(key);
 		}
 	}
 	return [...strings].sort(compare);

@@ -57,7 +57,7 @@ class Layer_duplicate_class {
 		}
 
 		app.State.do_action(
-			new app.Actions.Bundle_action('duplicate_layer', 'Duplicate Layer', [
+			new app.Actions.Bundle_action('duplicate_layer', 'Duplicate layer', [
 				new app.Actions.Insert_layer_action(params)
 			])
 		);
@@ -94,7 +94,7 @@ class Layer_duplicate_class {
 		}
 		actions.push(new app.Actions.Select_layer_action(copies[0], true));
 		return app.State.do_action(
-			new app.Actions.Bundle_action('duplicate_layer', 'Duplicate Layers', actions)
+			new app.Actions.Bundle_action('duplicate_layer', 'Duplicate layers', actions)
 		).then(() => {
 			this.Base_layers.set_extra_selection(copies);
 		});
@@ -123,7 +123,7 @@ class Layer_duplicate_class {
 		actions.push(new app.Actions.Select_layer_action(ids.get(group.id), true));
 
 		return app.State.do_action(
-			new app.Actions.Bundle_action('duplicate_layer', 'Duplicate Layer', actions)
+			new app.Actions.Bundle_action('duplicate_layer', 'Duplicate layer', actions)
 		);
 	}
 

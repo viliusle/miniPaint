@@ -32,7 +32,7 @@ const menuDefinition = [
 						target: 'file/open.open_url'
 					},
 					{
-						name: 'Open Data URL',
+						name: 'Open data URL',
 						ellipsis: true,
 						target: 'file/open.open_data_url'
 					}
@@ -56,7 +56,7 @@ const menuDefinition = [
 				target: 'file/save.export'
 			},
 			{
-				name: 'Save As',
+				name: 'Save as',
 				ellipsis: true,
 				target: 'file/save.save'
 			},
@@ -106,7 +106,7 @@ const menuDefinition = [
 				target: 'edit/copy.cut'
 			},
 			{
-				name: 'Copy to Clipboard',
+				name: 'Copy to clipboard',
 				target: 'edit/copy.copy_to_clipboard'
 			},
 			{
@@ -199,22 +199,22 @@ const menuDefinition = [
 				name: 'Zoom',
 				children: [
 					{
-						name: 'Zoom In',
+						name: 'Zoom in',
 						target: 'view/zoom.in'
 					},
 					{
-						name: 'Zoom Out',
+						name: 'Zoom out',
 						target: 'view/zoom.out'
 					},
 					{
 						divider: true
 					},
 					{
-						name: 'Original Size',
+						name: 'Original size',
 						target: 'view/zoom.original'
 					},
 					{
-						name: 'Fit Window',
+						name: 'Fit window',
 						target: 'view/zoom.auto'
 					}
 				]
@@ -611,7 +611,7 @@ const menuDefinition = [
 						target: 'layer/adjustment.edit'
 					},
 					{
-						name: 'Clip to Layer Below',
+						name: 'Clip to layer below',
 						target: 'layer/adjustment.clip'
 					}
 				]
@@ -680,7 +680,7 @@ const menuDefinition = [
 				name: 'Group',
 				children: [
 					{
-						name: 'New Group',
+						name: 'New group',
 						target: 'layer/group.new'
 					},
 					{
@@ -831,7 +831,7 @@ const menuDefinition = [
 						target: 'effects/common/saturate.saturate'
 					},
 					{
-						name: 'Hue Rotate',
+						name: 'Hue rotate',
 						ellipsis: true,
 						target: 'effects/common/hue-rotate.hue_rotate'
 					},

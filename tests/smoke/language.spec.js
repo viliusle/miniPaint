@@ -56,3 +56,25 @@ test('right-to-left language sets page direction', async ({ page }) => {
 
 	expect(report.errors).toEqual([]);
 });
+
+test('labels with colon or ellipsis use translation of text without it', async ({ page }) => {
+	const report = await h.open_app(page);
+	await page.evaluate(() => {
+		window.Layers.Base_gui.GUI_menu.emit('select_target', 'tools/translate.translate', {
+			target: 'tools/translate.translate',
+			parameter: 'de',
+		});
+	});
+	await expect(page.locator('#main_menu a').filter({ hasText: /^(Image|Bild)$/ }).first()).toHaveText('Bild');
+
+	const texts = await page.evaluate(() => {
+		const translate = window.Layers.Base_gui.Tools_translate;
+		return ['Opacity', 'Opacity:', 'Saving file', 'Saving file...', 'Unknown text:'].map((t) => translate.get_text(t));
+	});
+	expect(texts[1]).toBe(texts[0] + ':');
+	expect(texts[3]).toBe(texts[2] + '...');
+	expect(texts[0]).not.toBe('Opacity');
+	expect(texts[4]).toBe('Unknown text:');
+
+	expect(report.errors).toEqual([]);
+});

@@ -162,7 +162,7 @@ class Base_document_file_class {
 				return;
 			}
 			if (file.handle != null && !await ask_write_permission(file.handle)) {
-				alertify.error('Browser does not allow to change this file. Use "Save As" to save to other file.');
+				alertify.error('Browser does not allow to change this file. Use "Save as" to save to other file.');
 				return;
 			}
 			await this.write(file);
@@ -382,7 +382,7 @@ class Base_document_file_class {
 		}
 		if (!type.layers) {
 			if (is_new('layers') && this.has_layer_data()) {
-				add_note('layers', 'This file type can not keep layers, they will be merged in the file. Use "Save As" to keep them.');
+				add_note('layers', 'This file type can not keep layers, they will be merged in the file. Use "Save as" to keep them.');
 			}
 			if (is_new('exif') && config.layers.some((layer) => Object.keys(layer._exif?.exif || {}).length > 0)) {
 				add_note('exif', 'Photo information (EXIF) will be removed from the file.');

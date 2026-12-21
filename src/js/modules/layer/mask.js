@@ -72,7 +72,7 @@ class Layer_mask_class {
 
 		var layer_id = layer.id;
 		return app.State.do_action(
-			new app.Actions.Bundle_action('add_layer_mask', 'Add Layer Mask', actions)
+			new app.Actions.Bundle_action('add_layer_mask', 'Add layer mask', actions)
 		).then(() => {
 			//new mask is edited, like in Photoshop
 			this.Base_layers.set_mask_edit(layer_id, true);

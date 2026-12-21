@@ -8,6 +8,32 @@ var instance = null;
 
 const RTL_LANGUAGES = ['ar', 'he', 'fa', 'ur'];
 
+//endings that are not part of the key: "Opacity:" and "Saving file..." are translated as "Opacity" and "Saving file"
+//(same rule in tools/i18n/i18n.mjs)
+const KEY_SUFFIX = /(:|\.\.\.|…)$/;
+
+/**
+ * @param {Object} translations key => {lang_code: text}
+ * @param {string} text English text
+ * @param {string} lang_code
+ * @returns {string} text in that language, same text if there is no translation
+ */
+export function get_translation(translations, text, lang_code) {
+	var found = (translations[text] || {})[lang_code];
+	if (found) {
+		return found;
+	}
+	var suffix = typeof text == 'string' ? text.match(KEY_SUFFIX) : null;
+	if (suffix) {
+		var key = text.slice(0, -suffix[0].length).trim();
+		found = (translations[key] || {})[lang_code];
+		if (found) {
+			return found + suffix[0];
+		}
+	}
+	return text;
+}
+
 /**
  * Translations. Language files are not part of main bundle: each one is a separate chunk, loaded on first use.
  */
@@ -67,7 +93,7 @@ class Tools_translate_class {
 			return;
 		}
 
-		$(element || 'body').translate({lang: lang_code, t: this.translations});
+		$(element || 'body').translate({lang: lang_code, t: this.translations, get: get_translation});
 		if (element == undefined && app.GUI != null) {
 			app.GUI.GUI_tools.update_titles();
 			app.GUI.GUI_status_bar.update();
@@ -92,7 +118,7 @@ class Tools_translate_class {
 	 * @returns {string} text in current language, same text if there is no translation
 	 */
 	get_text(text) {
-		return (this.translations[text] || {})[config.LANG] || text;
+		return get_translation(this.translations, text, config.LANG);
 	}
 
 	/**

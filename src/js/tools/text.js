@@ -2487,7 +2487,7 @@ class Text_class extends Base_tools_class {
 		}
 		layer.data = JSON.parse(old_value);
 		const saving = app.State.do_action(
-			new app.Actions.Bundle_action('edit_text', 'Edit Text', [
+			new app.Actions.Bundle_action('edit_text', 'Edit text', [
 				new app.Actions.Update_layer_action(layer.id, { data: JSON.parse(value) })
 			])
 		).finally(() => {

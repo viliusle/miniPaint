@@ -46,7 +46,7 @@ class Layer_group_class {
 	 */
 	new() {
 		return app.State.do_action(
-			new app.Actions.Bundle_action('new_group', 'New Group', [
+			new app.Actions.Bundle_action('new_group', 'New group', [
 				this.get_insert_action(this.Base_layers.get_position_above(config.layer)),
 			])
 		);

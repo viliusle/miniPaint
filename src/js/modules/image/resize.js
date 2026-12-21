@@ -67,8 +67,8 @@ class Image_resize_class {
 			params: [
 				{name: "width", title: "Width:", value: '', placeholder: width, comment: units},
 				{name: "height", title: "Height:", value: '', placeholder: height, comment: units},
-				{name: "width_percent", title: "Width (%):", value: '', placeholder: 100, comment: "%"},
-				{name: "height_percent", title: "Height (%):", value: '', placeholder: 100, comment: "%"},
+				{name: "width_percent", title: "Width:", value: '', placeholder: 100, comment: "%"},
+				{name: "height_percent", title: "Height:", value: '', placeholder: 100, comment: "%"},
 				{name: "keep_proportions", title: "Keep proportions:", value: true},
 				{title: "New size:", html: '<span id="resize_info"></span> '
 					+ '<span id="resize_warning" class="trn" hidden>Proportions will change.</span>'},
