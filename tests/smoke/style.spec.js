@@ -712,6 +712,33 @@ for (const [target, type, input, value] of [['stroke', 'stroke', 'size', 20], ['
 	});
 }
 
+test('delete style while its dialog is open', async ({ page }) => {
+	const report = await setup(page, 'rect', { styles: { stroke: STROKE } });
+	const before = await h.wait_idle(page);
+	const dialog = page.locator('#popups .popup');
+	const change_size = () => page.locator('#pop_data_size').evaluate((element) => {
+		element.value = 20;
+		element.dispatchEvent(new Event('input'));
+	});
+
+	//dialog from layers panel and from menu
+	for (const open of [() => page.locator('#layers #style_name').click(), () => run_target(page, 'layer/style.stroke')]) {
+		await open();
+		await change_size();
+		await page.locator('#layers #delete_style').click();
+		await expect(dialog).toHaveCount(0);
+		const deleted = await h.wait_idle(page);
+		expect(deleted.history).toBe(before.history + 1);
+		expect(await page.evaluate(() => window.AppConfig.layer.styles)).toBe(null);
+
+		//undo restores saved style, not values of closed dialog
+		await h.check_undo_redo(page, before, deleted);
+		await page.evaluate(() => window.State.undo_action());
+		expect((await h.wait_idle(page)).document).toEqual(before.document);
+	}
+	await finish(page, report);
+});
+
 test('clear, duplicate, raster, trim, resize, JSON', async ({ page }) => {
 	const report = await setup(page);
 	const styles = { stroke: STROKE, outer_glow: { size: 20, spread: 10, color: '#ffff00', opacity: 50 },

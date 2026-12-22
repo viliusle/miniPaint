@@ -56,6 +56,9 @@ const FIELDS = {
 //copied styles, same for all documents
 var clipboard = null;
 
+//opened dialog {layer_id, close}, shared because menu and layers panel have own instances of this class
+var opened = null;
+
 /**
  * Layer > Layer Style: shadows, glows, bevel, stroke and overlays of layer or group, see libs/layer-styles.js. Pixels
  * are not changed. Dialog shows result on canvas while values are changed.
@@ -132,6 +135,7 @@ class Layer_style_class {
 	 * removes all styles of selected layers
 	 */
 	clear() {
+		this.close_dialog();
 		var layers = this.get_target_layers().filter((layer) => layer.styles != null);
 		if (layers.length == 0) {
 			alertify.error('Layer has no styles.');
@@ -152,13 +156,30 @@ class Layer_style_class {
 	}
 
 	/**
-	 * removes one style
+	 * cancels opened dialog, so layer has its saved styles instead of preview
+	 *
+	 * @param {int} [layer_id] only if dialog is for this layer
+	 */
+	close_dialog(layer_id) {
+		if (opened != null && (layer_id === undefined || opened.layer_id == layer_id)) {
+			opened.close();
+		}
+	}
+
+	/**
+	 * removes one style, opened dialog of this layer is closed
 	 *
 	 * @param {int} layer_id
 	 * @param {string} type
 	 */
 	delete(layer_id, type) {
+		this.close_dialog(layer_id);
 		var styles = Object.assign({}, this.Base_layers.get_layer(layer_id).styles);
+		if (styles[type] == null) {
+			//was only a preview of new style
+			app.GUI.GUI_layers.render_layers();
+			return;
+		}
 		delete styles[type];
 		return this.save(layer_id, Object.keys(styles).length > 0 ? styles : null, 'Delete Layer Style');
 	}
@@ -201,6 +222,7 @@ class Layer_style_class {
 			alertify.error('Layer is empty.');
 			return;
 		}
+		this.close_dialog();
 		var layer_id = layer.id;
 		var original = layer.styles;
 		var old_style = original ? original[type] : null;
@@ -248,12 +270,14 @@ class Layer_style_class {
 				this.save(layer_id, styles, (old_style ? 'Edit ' : 'Add ') + STYLE_TITLES[type]);
 			},
 			on_close: () => {
+				opened = null;
 				if (!finished) {
 					//canceled, or replaced by other dialog
 					set_styles(original);
 				}
 			},
 		});
+		opened = { layer_id: layer_id, close: () => this.POP.hide(false) };
 	}
 
 	/**
