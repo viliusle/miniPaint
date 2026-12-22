@@ -882,6 +882,8 @@
     "Wrap At": "الالتفاف عند",
     "Wrong dimensions": "أبعاد خاطئة",
     "Wrong file type, must be image, PSD or JSON.": "نوع ملف خاطئ، يجب أن يكون صورة أو PSD أو JSON.",
+    "Wrong file: layers are missing.": "ملف خاطئ: الطبقات مفقودة.",
+    "Wrong id in file": "معرف خاطئ في الملف",
     "X end": "نهاية X",
     "X start": "بداية X",
     "X-Pro II": "اكس برو الثاني",

@@ -118,6 +118,7 @@ class File_new_class {
 				new app.Actions.Prepare_canvas_action('do'),
 				new app.Actions.Refresh_action_attributes_action('do'),
 				new app.Actions.Reset_layers_action(),
+				new app.Actions.Set_guides_action([]),
 				new app.Actions.Init_canvas_zoom_action(),
 				new app.Actions.Insert_layer_action({})
 			])

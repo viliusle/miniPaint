@@ -766,7 +766,8 @@ class File_open_class {
 		if (url == '')
 			return;
 
-		var layer_name = url.replace(/^.*[\\\/]/, '');
+		// Keep signed query strings and fragments out of the layer name.
+		var layer_name = url.split(/[?#]/, 1)[0].replace(/^.*[\\\/]/, '') || 'Image';
 
 		if (PSD_EXTENSION.test(url.replace(/[?#].*$/, ''))) {
 			window.fetch(url).then(function(response) {

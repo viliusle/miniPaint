@@ -882,6 +882,8 @@
     "Wrap At": "折り返し位置",
     "Wrong dimensions": "間違った寸法",
     "Wrong file type, must be image, PSD or JSON.": "ファイルの種類が正しくありません。画像、PSD、またはJSONである必要があります。",
+    "Wrong file: layers are missing.": "間違ったファイル: レイヤーがありません。",
+    "Wrong id in file": "ファイル内のIDが間違っています",
     "X end": "X end",
     "X start": "Xスタート",
     "X-Pro II": "X-Pro II",

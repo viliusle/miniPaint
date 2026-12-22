@@ -882,6 +882,8 @@
     "Wrap At": "줄 바꿈 위치",
     "Wrong dimensions": "잘못된 크기",
     "Wrong file type, must be image, PSD or JSON.": "잘못된 파일 형식입니다. 이미지, PSD 또는 JSON이어야 합니다.",
+    "Wrong file: layers are missing.": "잘못된 파일: 레이어가 누락되었습니다.",
+    "Wrong id in file": "파일에 잘못된 ID가 있습니다.",
     "X end": "X 끝",
     "X start": "X 시작",
     "X-Pro II": "X-Pro II",

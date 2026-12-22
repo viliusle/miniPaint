@@ -882,6 +882,8 @@
     "Wrap At": "Перенос на",
     "Wrong dimensions": "Неправильные размеры",
     "Wrong file type, must be image, PSD or JSON.": "Неверный тип файла, должно быть изображение, PSD или JSON.",
+    "Wrong file: layers are missing.": "Неправильный файл: слои отсутствуют.",
+    "Wrong id in file": "Неправильный идентификатор в файле",
     "X end": "X конец",
     "X start": "X начало",
     "X-Pro II": "X-Pro II",

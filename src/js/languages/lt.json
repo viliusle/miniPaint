@@ -882,6 +882,8 @@
     "Wrap At": "Laužyti ties",
     "Wrong dimensions": "Neteisingi matmenys",
     "Wrong file type, must be image, PSD or JSON.": "Netinkamas failo tipas, turi būti vaizdas, PSD arba JSON.",
+    "Wrong file: layers are missing.": "Neteisingas failas: trūksta sluoksnių.",
+    "Wrong id in file": "Klaidingas ID faile",
     "X end": "X pabaiga",
     "X start": "X pradžia",
     "X-Pro II": "„X-Pro II“",

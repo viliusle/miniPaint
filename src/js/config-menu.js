@@ -1067,7 +1067,7 @@ const menuDefinition = [
 					{
 						name: 'English (UK)',
 						target: 'tools/translate.translate',
-						parameter: 'uk',
+						parameter: 'en-gb',
 					},
 					{
 						name: 'Español',

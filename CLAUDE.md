@@ -30,7 +30,7 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **Document file:** code replacing the document bundles `Set_document_file_action`; files open via `File_open_class.open_files()`, images are added with `add_image_layer()` (empty document gets image size, otherwise image is centered and fitted); read `DataTransfer` before the first `await`. PSD: new layer properties go into `libs/psd/`, or `warn()` with a fixed string.
 - **AI** (`libs/ai/`): local only, use `run_with_progress()`, re-check layer afterwards.
 - **Panels** may float: don't select through `.sidebar_right`; call `update_canvas()` on size changes.
-- **Translations:** English text is the key (`languages/*.json`); `//no-translate BEGIN/END`; To update translations, run: `npm run i18n:extract`.
+- **Translations:** English text is the key (`languages/*.json`, file name is standard language code: `en-gb` is English (UK), filled by hand); `//no-translate BEGIN/END`; To update translations, run: `npm run i18n:extract`.
 
 ## Conventions
 

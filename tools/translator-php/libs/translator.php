@@ -67,17 +67,17 @@ class Translator {
 	}
 
 	/**
-	 * language codes, from files in languages folder
+	 * language codes, from files in languages folder, without $MANUAL_LANGUAGES
 	 *
 	 * @return string[]
 	 */
 	public static function get_languages() {
-		global $LANG_DIR;
+		global $LANG_DIR, $MANUAL_LANGUAGES;
 
 		$languages = [];
 		foreach (glob($LANG_DIR . '*.json') as $file) {
 			$lang = basename($file, '.json');
-			if ($lang != 'empty' && preg_match('/^[a-z]+$/', $lang))
+			if ($lang != 'empty' && in_array($lang, $MANUAL_LANGUAGES) == false && preg_match('/^[a-z]+(-[a-z]+)?$/', $lang))
 				$languages[] = $lang;
 		}
 		sort($languages);

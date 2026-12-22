@@ -882,6 +882,8 @@
     "Wrap At": "Kaydırma noktası",
     "Wrong dimensions": "Yanlış boyutlar",
     "Wrong file type, must be image, PSD or JSON.": "Yanlış dosya türü, görüntü, PSD veya JSON olmalı.",
+    "Wrong file: layers are missing.": "Yanlış dosya: katmanlar eksik.",
+    "Wrong id in file": "Dosyada yanlış kimlik",
     "X end": "X sonu",
     "X start": "X start",
     "X-Pro II": "X-Pro II",

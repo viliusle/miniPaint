@@ -51,15 +51,47 @@ class Tools_translate_class {
 		this.trans_lang_codes = [];
 		this.loaded_languages = {}; //lang_code => promise
 
-		this.languages_context = require.context("./../../languages/", false, /^\.\/[a-z]+\.json$/, 'lazy');
+		this.languages_context = require.context("./../../languages/", false, /^\.\/[a-z]+(-[a-z]+)?\.json$/, 'lazy');
 		this.load_translations();
+	}
+
+	/**
+	 * Language selected by user. Old versions saved it as "language", where "uk" was English (UK): it is moved once to
+	 * "lang", where codes are standard ("uk" would be Ukrainian).
+	 *
+	 * @returns {string|null}
+	 */
+	get_saved_language() {
+		var old_code = this.Helper.getCookie('language');
+		if (old_code != null) {
+			if (this.Helper.getCookie('lang') == null) {
+				this.Helper.setCookie('lang', old_code == 'uk' ? 'en-gb' : old_code);
+			}
+			this.Helper.setCookie('language', undefined); //removes it
+		}
+
+		var lang_code = this.Helper.getCookie('lang');
+		return lang_code == null ? null : this.normalize_code(lang_code);
+	}
+
+	/**
+	 * @param {string} lang_code any form: "en-GB", "en_gb"
+	 * @returns {string} code as in file names of languages: "en-gb"
+	 */
+	normalize_code(lang_code) {
+		lang_code = lang_code.toLowerCase().replace(/_/g, '-').replace(/[^a-z-]+/g, '');
+		if (lang_code == 'uk' && this.trans_lang_codes.includes('uk') == false) {
+			//old links "?lang=uk" are English (UK), until there is Ukrainian translation
+			return 'en-gb';
+		}
+		return lang_code;
 	}
 
 	//change language
 	translate(lang_code, element) {
 		var _this = this;
 		if (lang_code == undefined) {
-			lang_code = this.Helper.getCookie('language');
+			lang_code = this.get_saved_language();
 			if (!lang_code) {
 				return;
 			}
@@ -67,7 +99,7 @@ class Tools_translate_class {
 
 		if (lang_code != undefined && lang_code != config.LANG) {
 			//save cookie
-			this.Helper.setCookie('language', lang_code);
+			this.Helper.setCookie('lang', lang_code);
 		}
 
 		if (this.trans_lang_codes.includes(lang_code) == false && lang_code != 'en') {

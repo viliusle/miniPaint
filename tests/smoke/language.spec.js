@@ -78,3 +78,54 @@ test('labels with colon or ellipsis use translation of text without it', async (
 
 	expect(report.errors).toEqual([]);
 });
+
+const get_text = (page, text) => page.evaluate((text) => window.Layers.Base_gui.Tools_translate.get_text(text), text);
+const get_config = async (page) => {
+	const cookie = (await page.context().cookies()).find((c) => c.name == 'config');
+	return JSON.parse(cookie.value);
+};
+
+test('English (UK) has no text of other languages', async () => {
+	const dictionary = require('../../src/js/languages/en-gb.json');
+	expect(Object.values(dictionary).filter((text) => /[^\u0000-\u024F\u2000-\u22FF]/.test(text))).toEqual([]);
+});
+
+test('menu item English (UK) is saved and applied after reload', async ({ page }) => {
+	const report = await h.open_app(page);
+	for (const name of ['Tools', 'Language', 'English (UK)']) {
+		await page.locator('#main_menu a').filter({ hasText: new RegExp('^\\s*' + name.replace(/[()]/g, '\\$&') + '\\s*$') }).click();
+	}
+	await expect.poll(() => get_text(page, 'Colors')).toBe('Colours');
+	expect((await get_config(page)).lang).toBe('en-gb');
+
+	await page.reload();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en-gb');
+	await expect.poll(() => get_text(page, 'Colors')).toBe('Colours');
+	expect(report.errors).toEqual([]);
+});
+
+for (const code of ['en-GB', 'en_gb', 'uk']) {
+	test('English (UK) from URL: ' + code, async ({ page }) => {
+		await page.goto('/?lang=' + code);
+		await expect(page.locator('html')).toHaveAttribute('lang', 'en-gb');
+		await expect.poll(() => get_text(page, 'Colors')).toBe('Colours');
+	});
+}
+
+for (const [old_code, code] of [['uk', 'en-gb'], ['lt', 'lt']]) {
+	test('language saved by old version is migrated: ' + old_code, async ({ page, baseURL }) => {
+		await page.context().addCookies([{
+			name: 'config', value: JSON.stringify({ language: old_code, other: 1 }), url: baseURL,
+		}]);
+		await page.goto('/');
+		await expect(page.locator('html')).toHaveAttribute('lang', code);
+		expect(await get_config(page)).toEqual(expect.objectContaining({ lang: code, other: 1 }));
+		expect(await get_config(page)).not.toHaveProperty('language');
+	});
+}
+
+test('"uk" saved by this version is not changed to English (UK)', async ({ page, baseURL }) => {
+	await page.context().addCookies([{ name: 'config', value: JSON.stringify({ lang: 'uk' }), url: baseURL }]);
+	await page.goto('/?lang=en');
+	expect((await get_config(page)).lang).toBe('uk');
+});

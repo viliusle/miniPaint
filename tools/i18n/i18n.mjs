@@ -68,7 +68,7 @@ function write_json(file, data) {
 
 function get_languages() {
 	return fs.readdirSync(LANG_DIR)
-		.filter((name) => /^[a-z]+\.json$/.test(name) && name != 'empty.json')
+		.filter((name) => /^[a-z]+(-[a-z]+)?\.json$/.test(name) && name != 'empty.json')
 		.map((name) => name.replace('.json', ''))
 		.sort();
 }

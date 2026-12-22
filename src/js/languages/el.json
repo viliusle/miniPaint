@@ -882,6 +882,8 @@
     "Wrap At": "Αναδίπλωση στο",
     "Wrong dimensions": "Λάθος διαστάσεις",
     "Wrong file type, must be image, PSD or JSON.": "Λάθος τύπος αρχείου, πρέπει να είναι εικόνα, PSD ή JSON.",
+    "Wrong file: layers are missing.": "Λάθος αρχείο: λείπουν επίπεδα.",
+    "Wrong id in file": "Λάθος αναγνωριστικό στο αρχείο",
     "X end": "Χ τέλος",
     "X start": "Χ αρχή",
     "X-Pro II": "Χ Προ ΙΙ",

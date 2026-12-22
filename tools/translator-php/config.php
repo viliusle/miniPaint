@@ -4,3 +4,6 @@
 
 $ROOT_DIR = __DIR__ . '/../../';
 $LANG_DIR = __DIR__ . '/../../src/js/languages/';
+
+//not translated automatically: only texts that differ from English are filled, by hand
+$MANUAL_LANGUAGES = ['en-gb'];

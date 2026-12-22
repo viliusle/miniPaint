@@ -552,3 +552,53 @@ test('right to left: text in box is aligned to the right, spans of one word are 
 	}
 	expect(report.errors).toEqual([]);
 });
+
+test('selected letters and cursor are visible on layer with effects or mask', async ({ page }) => {
+	const report = await setup(page);
+	await click(page, 100, 100);
+	await page.keyboard.type('abc');
+	await h.wait_idle(page);
+	//how many values of screen pixels change when all letters are selected. Compared in page, pixels are big.
+	const count_changes = () => page.evaluate(async () => {
+		const canvas = document.getElementById('canvas_minipaint');
+		const layer = window.AppConfig.layer;
+		const { selection } = window.Layers.Base_gui.GUI_tools.tools_modules.text.object.get_editor(layer);
+		const get_pixels = async () => {
+			window.AppConfig.need_render = true;
+			while (window.AppConfig.need_render) {
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+			return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+		};
+		const compare = async () => {
+			selection.set_position(0, 0);
+			const before = await get_pixels();
+			selection.set_position(0, 3, true);
+			const after = await get_pixels();
+			return before.reduce((sum, value, i) => sum + (value !== after[i] ? 1 : 0), 0);
+		};
+		const selected = await compare();
+		layer.visible = false;
+		const hidden = await compare();
+		layer.visible = true;
+		return { selected, hidden };
+	});
+	const plain = await count_changes();
+	expect(plain.selected).toBeGreaterThan(100);
+	expect(plain.hidden).toBe(0);
+
+	const cases = {
+		styles: "layer.styles = { stroke: { enabled: true, size: 3, color: '#ff0000' } }",
+		filter: "layer.styles = null; layer.filters = [{ id: 1, name: 'blur', params: { value: 2 } }]",
+		mask: `layer.filters = []; const mask = document.createElement('canvas');
+			mask.width = layer.width; mask.height = layer.height; layer.mask = mask; layer.mask_enabled = true;
+			layer.mask_x = layer.x; layer.mask_y = layer.y`,
+	};
+	for (const [name, code] of Object.entries(cases)) {
+		await edit(page, code);
+		const result = await count_changes();
+		expect(result.selected, name).toBeGreaterThan(plain.selected / 2);
+		expect(result.hidden, name).toBe(0);
+	}
+	expect(report.errors).toEqual([]);
+});
