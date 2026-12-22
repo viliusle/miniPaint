@@ -1822,13 +1822,10 @@ class Text_editor_class {
 
 		try {
 
-			let isSelectionEmpty = this.selection.is_empty();
-
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'alphabetic';
 			const oldDirection = ctx.direction;
 
-			const boundary = layer.params.boundary;
 			let drawOffsetTop = layer.y + 1;
 			let drawOffsetLeft = layer.x + 1;
 			const textDirection = layer.params.text_direction;
@@ -1837,10 +1834,7 @@ class Text_editor_class {
 			const isNegativeTextDirection = ['rtl', 'btt'].includes(textDirection);
 
 			const wrapSizes = this.lineRenderInfo.wrapSizes;
-			let lineIndex = 0;
 			let wrapIndex = 0;
-			const cursorLine = this.selection.isActiveSideEnd ? this.selection.end.line : this.selection.start.line;
-			const cursorCharacter = this.selection.isActiveSideEnd ? this.selection.end.character : this.selection.start.character;
 			if(layer.rotate){
 				const alpha = (layer.rotate * Math.PI) / 180;
 				ctx.save();
@@ -1852,14 +1846,9 @@ class Text_editor_class {
 
 			}
 			for (let line of this.lineRenderInfo.lines) {
-				let lineLetterCount = 0;
-				for (let [localWrapIndex, wrap] of line.wraps.entries()) {
-					let cursorStartX = null;
-					let cursorStartY = null;
-					let cursorSize = null;
+				for (let wrap of line.wraps) {
 					let characterIndex = 0;
-					const characterOffsets = wrap.characterOffsets;
-					for (let [spanIndex, span] of wrap.spans.entries()) {
+					for (let span of wrap.spans) {
 						const kerning = span.meta.kerning != null ? span.meta.kerning : metaDefaults.kerning;
 						const bold = span.meta.bold != null ? span.meta.bold : metaDefaults.bold;
 						const italic = span.meta.italic != null ? span.meta.italic : metaDefaults.italic;
@@ -1905,9 +1894,7 @@ class Text_editor_class {
 						const glyphs = get_glyphs(span.text, line.text.slice(0, span.start), line.text.slice(span.start + span.text.length));
 						for (const { text: letter, shape } of glyphs) {
 							const box = this.get_letter_box(wrap, characterIndex, letter.length);
-							const lineStart = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset);
 							const letterWidth = box.right - box.left;
-							const letterHeight = Math.round(wrapSizes[wrapIndex].size);
 							const textDirectionOffset = drawOffsetLeft + box.left;
 							const wrapDirectionOffset = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset + wrapSizes[wrapIndex].baseline);
 							let letterDrawX = isHorizontalTextDirection ? textDirectionOffset + kerning : wrapDirectionOffset;
@@ -1919,39 +1906,6 @@ class Text_editor_class {
 							}
 							const lineDrawX = isHorizontalTextDirection ? textDirectionOffset : letterDrawX - kerning;
 							const letterDrawY = isHorizontalTextDirection ? wrapDirectionOffset : textDirectionOffset + kerning;
-							let isLetterSelected = false;
-							if (this.selection.isVisible) {
-								if (!isSelectionEmpty) {
-									isLetterSelected = (
-										(
-											this.selection.start.line === lineIndex &&
-											this.selection.start.character <= lineLetterCount &&
-											(this.selection.end.line > lineIndex || this.selection.end.character > lineLetterCount)
-										) ||
-										(
-											this.selection.end.line === lineIndex &&
-											this.selection.end.character > lineLetterCount &&
-											(this.selection.start.line < lineIndex || this.selection.start.character <= lineLetterCount)
-										) ||
-										(
-											this.selection.start.line < lineIndex &&
-											this.selection.end.line > lineIndex
-										)
-									);
-								}
-							}
-							if (isLetterSelected && this.editingCtx === ctx) {
-								const letterStartX = isHorizontalTextDirection ? textDirectionOffset : lineStart;
-								const letterStartY = isHorizontalTextDirection ? lineStart : textDirectionOffset;
-								const letterSizeX = isHorizontalTextDirection ? letterWidth : letterHeight;
-								const letterSizeY = isHorizontalTextDirection ? letterHeight : letterWidth;
-								ctx.fillStyle = this.selectionBackgroundColor + '22';
-								ctx.fillRect(letterStartX, letterStartY, letterSizeX, letterSizeY);
-								ctx.strokeStyle = this.selectionBackgroundColor;
-								ctx.lineWidth = 0.75;
-								ctx.strokeRect(letterStartX, letterStartY, letterSizeX, letterSizeY);
-								ctx.lineWidth = stroke_size;
-							}
 							ctx.fillStyle = fillStyle;
 							ctx.strokeStyle = strokeStyle;
 							ctx.fillText(shape, letterDrawX, letterDrawY);
@@ -1970,68 +1924,10 @@ class Text_editor_class {
 								ctx.fillRect(lineDrawX - 0.25, letterDrawY + (ctx.lineWidth), letterWidth + 0.5, ctx.lineWidth);
 							}
 							characterIndex += letter.length;
-							lineLetterCount += letter.length;
 						}
-
-						
-
-						if (span.text.length === 0) {
-							if (cursorLine === lineIndex && cursorCharacter === lineLetterCount) {
-								const lineStart = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset);
-								const textDirectionOffset = drawOffsetLeft + characterOffsets[0] + (lineIndex === 0 ? (boundary === 'dynamic' ? 5 : 2) : 0);
-								const letterWidth = 3;
-								const letterHeight = Math.round(wrapSizes[wrapIndex].size);
-								cursorStartX = (isHorizontalTextDirection ? textDirectionOffset : lineStart) - 0.5;
-								cursorStartY = (isHorizontalTextDirection ? lineStart : textDirectionOffset) - 0.5;
-								cursorSize = isHorizontalTextDirection ? letterHeight : letterWidth;
-							}
-						}
-					}
-
-					// Cursor is before its letter, or after the last letter of line
-					const cursorIndex = cursorCharacter - wrap.start;
-					const isAtEnd = cursorIndex === characterIndex;
-					if (this.selection.isVisible && cursorLine === lineIndex && characterIndex > 0 && cursorIndex >= 0
-						&& (cursorIndex < characterIndex || (isAtEnd && localWrapIndex === line.wraps.length - 1))) {
-						const box = this.get_letter_box(wrap, isAtEnd ? cursorIndex - 1 : cursorIndex, 1);
-						const position = drawOffsetLeft + (box.is_rtl === isAtEnd ? box.left : box.right) - 0.5;
-						const lineStart = Math.round(drawOffsetTop + wrapSizes[wrapIndex].offset) - 0.5;
-						cursorStartX = isHorizontalTextDirection ? position : lineStart;
-						cursorStartY = isHorizontalTextDirection ? lineStart : position;
-						cursorSize = isHorizontalTextDirection ? Math.round(wrapSizes[wrapIndex].size) : box.right - box.left;
-					}
-
-					// Draw cursor
-					if (this.selection.isCursorVisible /*&& this.selection.isBlinkVisible*/ && cursorStartX && this.editingCtx == ctx) {
-						ctx.lineCap = 'butt';
-						ctx.strokeStyle = '#55555577';
-						ctx.lineWidth = 3;
-						ctx.beginPath();
-						ctx.moveTo(cursorStartX, cursorStartY + 1);
-						ctx.lineTo(cursorStartX, cursorStartY + cursorSize - 1);
-						if (cursorSize > 14) {
-							ctx.moveTo(cursorStartX - 3, cursorStartY + 2);
-							ctx.lineTo(cursorStartX + 3, cursorStartY + 2);
-							ctx.moveTo(cursorStartX - 3, cursorStartY + cursorSize - 2);
-							ctx.lineTo(cursorStartX + 3, cursorStartY + cursorSize - 2);
-						}
-						ctx.stroke();
-						ctx.strokeStyle = '#ffffffff';
-						ctx.lineWidth = 1;
-						ctx.beginPath();
-						ctx.moveTo(cursorStartX, cursorStartY + 2);
-						ctx.lineTo(cursorStartX, cursorStartY + cursorSize - 2);
-						if (cursorSize > 14) {
-							ctx.moveTo(cursorStartX - 2, cursorStartY + 2);
-							ctx.lineTo(cursorStartX + 2, cursorStartY + 2);
-							ctx.moveTo(cursorStartX - 2, cursorStartY + cursorSize - 2);
-							ctx.lineTo(cursorStartX + 2, cursorStartY + cursorSize - 2);
-						}
-						ctx.stroke();
 					}
 					wrapIndex++;
 				}
-				lineIndex++;
 			}
 			ctx.direction = oldDirection;
 			if(layer.rotate){
@@ -2042,6 +1938,116 @@ class Text_editor_class {
 		}
 
 		this.hasValueChanged = false;
+	}
+
+	/**
+	 * Draws boxes of selected letters and cursor. Separate from render(), because layer with styles, filters or mask
+	 * is rendered on other canvas, and they must not be applied to selection.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 */
+	render_selection(ctx, layer) {
+		if (!this.lineRenderInfo) return;
+
+		const { start, end, isActiveSideEnd, isCursorVisible } = this.selection;
+		const cursor = isActiveSideEnd ? end : start;
+		const isSelectionEmpty = this.selection.is_empty();
+		const isHorizontal = ['ltr', 'rtl'].includes(layer.params.text_direction);
+		const offsetTop = layer.y + 1;
+		const offsetLeft = layer.x + 1;
+		const isSelected = (line, character) => !isSelectionEmpty
+			&& (start.line < line || (start.line === line && start.character <= character))
+			&& (end.line > line || (end.line === line && end.character > character));
+
+		ctx.save();
+		if (layer.rotate) {
+			ctx.translate(layer.x + layer.width / 2, layer.y + layer.height / 2);
+			ctx.rotate((layer.rotate * Math.PI) / 180);
+			ctx.translate(-layer.x - layer.width / 2, -layer.y - layer.height / 2);
+		}
+		ctx.fillStyle = this.selectionBackgroundColor + '22';
+		ctx.strokeStyle = this.selectionBackgroundColor;
+		ctx.lineWidth = 0.75;
+
+		let cursorPosition = null;
+		let wrapIndex = 0;
+		for (const [lineIndex, line] of this.lineRenderInfo.lines.entries()) {
+			let lineLetterCount = 0;
+			for (const [localWrapIndex, wrap] of line.wraps.entries()) {
+				const wrapSize = this.lineRenderInfo.wrapSizes[wrapIndex];
+				const wrapStart = Math.round(offsetTop + wrapSize.offset);
+				const letterHeight = Math.round(wrapSize.size);
+				let characterIndex = 0;
+				for (const span of wrap.spans) {
+					const glyphs = get_glyphs(span.text, line.text.slice(0, span.start), line.text.slice(span.start + span.text.length));
+					for (const { text: letter } of glyphs) {
+						if (isSelected(lineIndex, lineLetterCount)) {
+							const box = this.get_letter_box(wrap, characterIndex, letter.length);
+							const position = offsetLeft + box.left;
+							const letterWidth = box.right - box.left;
+							const rect = isHorizontal
+								? [position, wrapStart, letterWidth, letterHeight]
+								: [wrapStart, position, letterHeight, letterWidth];
+							ctx.fillRect(...rect);
+							ctx.strokeRect(...rect);
+						}
+						characterIndex += letter.length;
+						lineLetterCount += letter.length;
+					}
+
+					if (span.text.length === 0 && cursor.line === lineIndex && cursor.character === lineLetterCount) {
+						const position = offsetLeft + wrap.characterOffsets[0]
+							+ (lineIndex === 0 ? (layer.params.boundary === 'dynamic' ? 5 : 2) : 0);
+						cursorPosition = {
+							x: (isHorizontal ? position : wrapStart) - 0.5,
+							y: (isHorizontal ? wrapStart : position) - 0.5,
+							size: isHorizontal ? letterHeight : 3,
+						};
+					}
+				}
+
+				// Cursor is before its letter, or after the last letter of line
+				const cursorIndex = cursor.character - wrap.start;
+				const isAtEnd = cursorIndex === characterIndex;
+				if (cursor.line === lineIndex && characterIndex > 0 && cursorIndex >= 0
+					&& (cursorIndex < characterIndex || (isAtEnd && localWrapIndex === line.wraps.length - 1))) {
+					const box = this.get_letter_box(wrap, isAtEnd ? cursorIndex - 1 : cursorIndex, 1);
+					const position = offsetLeft + (box.is_rtl === isAtEnd ? box.left : box.right) - 0.5;
+					cursorPosition = {
+						x: isHorizontal ? position : wrapStart - 0.5,
+						y: isHorizontal ? wrapStart - 0.5 : position,
+						size: isHorizontal ? letterHeight : box.right - box.left,
+					};
+				}
+				wrapIndex++;
+			}
+		}
+
+		if (isCursorVisible && cursorPosition) {
+			this.render_cursor(ctx, cursorPosition);
+		}
+		ctx.restore();
+	}
+
+	render_cursor(ctx, { x, y, size }) {
+		const draw = (color, width, serif) => {
+			ctx.strokeStyle = color;
+			ctx.lineWidth = width;
+			ctx.beginPath();
+			ctx.moveTo(x, y + (width === 3 ? 1 : 2));
+			ctx.lineTo(x, y + size - (width === 3 ? 1 : 2));
+			if (size > 14) {
+				ctx.moveTo(x - serif, y + 2);
+				ctx.lineTo(x + serif, y + 2);
+				ctx.moveTo(x - serif, y + size - 2);
+				ctx.lineTo(x + serif, y + size - 2);
+			}
+			ctx.stroke();
+		};
+		ctx.lineCap = 'butt';
+		draw('#55555577', 3, 3);
+		draw('#ffffffff', 1, 2);
 	}
 }
 
@@ -3131,6 +3137,14 @@ class Text_class extends Base_tools_class {
 			this.selection.width = 0;
 			this.selection.height = 0;
 		}
+	}
+
+	render_overlay(ctx) {
+		const layer = config.layer;
+		if (layer?.type !== 'text' || (layer.width == 0 && layer.height == 0) || !this.Base_layers.is_layer_visible(layer)) {
+			return;
+		}
+		this.get_editor(layer).render_selection(ctx, layer);
 	}
 
 	get_editor(layer) {
