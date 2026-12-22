@@ -882,6 +882,8 @@
     "Wrap At": "换行位置",
     "Wrong dimensions": "尺寸错误",
     "Wrong file type, must be image, PSD or JSON.": "文件类型错误，必须是图像、PSD 或 JSON。",
+    "Wrong file: layers are missing.": "文件错误：图层丢失。",
+    "Wrong id in file": "文件中的 ID 错误",
     "X end": "X 结束",
     "X start": "X 开始",
     "X-Pro II": "X-Pro II",

@@ -882,6 +882,8 @@
     "Wrap At": "Retour à la ligne à",
     "Wrong dimensions": "Mauvaises dimensions",
     "Wrong file type, must be image, PSD or JSON.": "Type de fichier incorrect, doit être une image, un PSD ou un JSON.",
+    "Wrong file: layers are missing.": "Mauvais fichier: des calques sont manquants.",
+    "Wrong id in file": "Mauvais identifiant dans le fichier",
     "X end": "Fin X",
     "X start": "Début X",
     "X-Pro II": "X-Pro II",

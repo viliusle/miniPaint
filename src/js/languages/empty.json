@@ -882,6 +882,8 @@
     "Wrap At": "",
     "Wrong dimensions": "",
     "Wrong file type, must be image, PSD or JSON.": "",
+    "Wrong file: layers are missing.": "",
+    "Wrong id in file": "",
     "X end": "",
     "X start": "",
     "X-Pro II": "",
