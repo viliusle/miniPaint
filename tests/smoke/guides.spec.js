@@ -90,3 +90,28 @@ test('guides are not moved by other tools', async ({ page }) => {
 	expect(await get_guides(page)).toEqual([{ x: null, y: 100 }]);
 	expect(report.errors, 'JS errors').toEqual([]);
 });
+
+test('new file clears guides, undo restores them and redo clears them again', async ({ page }) => {
+	const report = await h.open_app(page);
+	await h.add_test_layers(page);
+	const guides = [{ x: null, y: 100 }, { x: 120, y: null }];
+	await page.evaluate((guides) => {
+		window.AppConfig.guides = guides;
+	}, guides);
+	await page.evaluate(async () => {
+		await window.Layers.Base_gui.modules['file/new'].new_handler({
+			width: 120,
+			height: 80,
+			resolution_type: 'Custom',
+			transparency: false,
+		});
+	});
+	await h.wait_idle(page);
+	expect(await get_guides(page)).toEqual([]);
+
+	await page.evaluate(() => window.State.undo_action());
+	expect(await get_guides(page)).toEqual(guides);
+	await page.evaluate(() => window.State.redo_action());
+	expect(await get_guides(page)).toEqual([]);
+	expect(report.errors, 'JS errors').toEqual([]);
+});
