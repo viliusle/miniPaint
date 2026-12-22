@@ -188,3 +188,36 @@ test('JSON keeps collapsed groups and effects, opens older files', async ({ page
 	await expect(page.locator('#layers .filter')).toHaveCount(2);
 	await finish(page, report);
 });
+
+test('thumbnails scroll under toolbar', async ({ page }) => {
+	const report = await setup(page);
+	await page.setViewportSize({ width: 1400, height: 900 });
+	await page.evaluate(async () => {
+		for (var i = 0; i < 40; i++) {
+			await window.Layers.insert({ name: 'Empty ' + i }, false);
+		}
+	});
+	await h.wait_idle(page);
+	//every canvas is scrolled to the middle of toolbar, element on top there must be from toolbar
+	const result = await page.evaluate(() => {
+		const head = document.querySelector('.layers_head');
+		let scroller = head.parentElement;
+		while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
+			scroller = scroller.parentElement;
+		}
+		const center = (element) => {
+			const box = element.getBoundingClientRect();
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		const canvas = document.querySelectorAll('#layers canvas.layer_thumbnail')[5];
+		scroller.scrollTop += center(canvas).y - center(head).y;
+		const point = center(canvas);
+		return {
+			distance: Math.abs(point.y - center(head).y),
+			covered: head.contains(document.elementFromPoint(point.x, point.y)),
+		};
+	});
+	expect(result.distance).toBeLessThan(3);
+	expect(result.covered).toBe(true);
+	await finish(page, report);
+});

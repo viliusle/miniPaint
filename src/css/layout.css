@@ -651,6 +651,7 @@ body .sp-preview{
 
 .layers_list{
 	margin: 4px -3px 0 -3px;
+	isolation: isolate; /* canvas has z-index, thumbnails must scroll under .layers_head */
 }
 .layers_list button{
 	min-width: 0;
