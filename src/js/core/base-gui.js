@@ -337,16 +337,16 @@ class Base_gui_class {
 	}
 
 	load_translations() {
-		var lang = this.Helper.getCookie('language');
+		var lang = this.Tools_translate.get_saved_language();
 		
 		//load from params
 		var params = this.Helper.get_url_parameters();
 		if(params.lang != undefined){
-			lang = params.lang.replace(/([^a-z]+)/gi, '');
+			lang = this.Tools_translate.normalize_code(params.lang);
 		}
 		
 		if (lang != null && lang != config.LANG) {
-			config.LANG = lang.replace(/([^a-z]+)/gi, '');
+			config.LANG = lang;
 			this.Tools_translate.translate(config.LANG);
 		}
 	}
