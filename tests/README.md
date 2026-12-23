@@ -77,6 +77,8 @@ Spec files:
   (`fixtures/legacy-4.7.1.json`): opened without errors, old layer types migrated, JSON save + open keeps them exactly.
 - **embed.spec.js** - API for pages that show miniPaint in iframe (`window.miniPaint`), with values created in the parent page, and
   `examples/open-edit-save.html`.
+- **touch.spec.js** - phones: pinch zoom and pan in every tool, one finger painting, tap outside of opened panels, header buttons
+  and menu of small screens, handles and size of controls.
 - **layout.spec.js** - keyboard shortcuts (defaults, Photoshop keys of tools, other keyboard layouts, inputs and dialogs, changing them in
   Help > Keyboard Shortcuts), History panel, panels (collapse, order, floating, hidden, width, remembered layout), preview (proportions, navigation, zoom), status bar, themes.
 - **colors.spec.js** - colors panel and color picker dialog: hex input, alpha, exact slider values, swatches, recent colors.

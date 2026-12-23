@@ -11,6 +11,9 @@ var settings_all = [];
 
 const handle_size = 12;
 
+//screen pixels, distance from center of handle where finger can grab it
+const TOUCH_DISTANCE = 22;
+
 /** color of frames and outlines of objects (layers), see draw_selection() */
 export const OBJECT_COLOR = '#1e88e5';
 
@@ -390,6 +393,8 @@ class Base_selection_class {
 			this.selected_obj_positions[drag_type] = {
 				cursor: cursor,
 				path: circle,
+				x: x + dx * block_size,
+				y: y + dy * block_size,
 			};
 		};
 
@@ -425,6 +430,8 @@ class Base_selection_class {
 			this.selected_obj_rotate_position = {
 				cursor: "pointer",
 				path: circle,
+				x: r_x + r_dx * block_size,
+				y: r_y + r_dy * block_size,
 			};
 
 		};
@@ -708,6 +715,15 @@ class Base_selection_class {
 				mainWrapper.style.cursor = "move";
 			}
 
+			if (event_type == 'mousedown' && mouse.is_touch) {
+				const touched = this.find_touched_handle(settings.data, mouse);
+				if (touched != null) {
+					this.mouse_lock = 'selected_object_actions';
+					this.selected_object_drag_type = touched;
+				}
+				return;
+			}
+
 			for (let current_drag_type in this.selected_obj_positions) {
 				const position = this.selected_obj_positions[current_drag_type];
 				if (position.path && this.ctx.isPointInPath(position.path, mouse.x, mouse.y)) {
@@ -741,6 +757,50 @@ class Base_selection_class {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Finger is not as exact as mouse: nearest handle around it.
+	 *
+	 * @param {object} data geometry of selected object
+	 * @param {object} mouse
+	 * @returns {string|null} key of selected_obj_positions or rotate
+	 */
+	find_touched_handle(data, mouse) {
+		var x = mouse.x;
+		var y = mouse.y;
+		var left = data.x;
+		var top = data.y;
+		if (data.rotate != null && data.rotate != 0) {
+			//handles are saved in coordinates of rotated object, center is 0, 0
+			var angle = -data.rotate * Math.PI / 180;
+			var dx = x - data.x - data.width / 2;
+			var dy = y - data.y - data.height / 2;
+			x = dx * Math.cos(angle) - dy * Math.sin(angle);
+			y = dx * Math.sin(angle) + dy * Math.cos(angle);
+			left = -data.width / 2;
+			top = -data.height / 2;
+		}
+		var max_distance = TOUCH_DISTANCE / config.ZOOM;
+		var in_x = (x - left) / data.width;
+		var in_y = (y - top) / data.height;
+		if (in_x > 0 && in_x < 1 && in_y > 0 && in_y < 1) {
+			//small object still must have place for moving
+			max_distance = Math.min(max_distance, Math.max(handle_size / config.ZOOM,
+				Math.min(Math.abs(data.width), Math.abs(data.height)) / 4));
+		}
+		var result = null;
+		for (var [key, position] of [...Object.entries(this.selected_obj_positions), ['rotate', this.selected_obj_rotate_position]]) {
+			if (position == null || !position.path) {
+				continue;
+			}
+			var distance = Math.hypot(position.x - x, position.y - y);
+			if (distance <= max_distance) {
+				max_distance = distance;
+				result = key;
+			}
+		}
+		return result;
 	}
 
 	/**

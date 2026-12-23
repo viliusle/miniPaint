@@ -67,6 +67,7 @@ class Select_tool_class extends Base_tools_class {
 		this.resize_start = null;
 		this.group_positions = null; //start positions of layers, when group is moved
 		this.moving_locked = false; //drag on locked layer
+		this.starting = null; //promise while mousedown() selects layer, start position is not known yet
 
 		var sel_config = {
 			enable_background: false,
@@ -222,7 +223,11 @@ class Select_tool_class extends Base_tools_class {
 			return;
 		}
 
-		this.mousedown(event);
+		var starting = this.starting = this.mousedown(event).finally(() => {
+			if (this.starting === starting) {
+				this.starting = null;
+			}
+		});
 	}
 
 	dragMove(event) {
@@ -327,6 +332,10 @@ class Select_tool_class extends Base_tools_class {
 		if (Math.round(mouse.x - mouse.click_x) != 0 || Math.round(mouse.y - mouse.click_y) != 0) {
 			this.is_click = false;
 		}
+		if (this.starting != null) {
+			//touch: first moves come together with mousedown, see Base_touch_class. Next move has whole distance.
+			return;
+		}
 		if (this.moving_locked) {
 			this.moving_locked = false;
 			this.Base_layers.warn_if_locked(this.get_moved_layers());
@@ -367,10 +376,14 @@ class Select_tool_class extends Base_tools_class {
 		}
 	}
 
-	mouseup(e) {
+	async mouseup(e) {
 		var mouse = this.get_mouse_info(e);
 		if (mouse.click_valid == false || config.mouse_lock === true) {
 			return;
+		}
+		if (this.starting != null) {
+			//short touch: mousedown and mouseup come together
+			await this.starting;
 		}
 		if (this.marquee != null) {
 			this.finish_marquee(e);

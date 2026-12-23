@@ -36,6 +36,7 @@ import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 //screen pixels
 const HANDLE_SIZE = 9;
 const HANDLE_DISTANCE = 12;
+const HANDLE_DISTANCE_TOUCH = 20;
 //limits of result
 const MAX_SIDE = 16384;
 const MAX_PIXELS = 120 * 1000 * 1000;
@@ -1232,10 +1233,19 @@ class Transform_class extends Base_tools_class {
 	 * @returns {{type: string, index: int}} type: handle, point (of warp), surface (of warp), move, rotate
 	 */
 	get_hit(x, y) {
-		var distance = HANDLE_DISTANCE / config.ZOOM;
 		var is_warp = this.get_mode() == 'Warp';
+		var points = is_warp ? this.get_warp_points() : this.get_handles();
+		var distance = HANDLE_DISTANCE / config.ZOOM;
+		if (config.mouse.is_touch) {
+			//small object still must have place for moving
+			var side = Math.min(...[0, 1].map((axis) => {
+				var values = points.map((point) => point[axis]);
+				return Math.max(...values) - Math.min(...values);
+			}));
+			distance = Math.max(distance, Math.min(HANDLE_DISTANCE_TOUCH / config.ZOOM, side / 4));
+		}
 		var nearest = -1;
-		(is_warp ? this.get_warp_points() : this.get_handles()).forEach((point, index) => {
+		points.forEach((point, index) => {
 			var value = Math.hypot(point[0] - x, point[1] - y);
 			if (value < distance) {
 				distance = value;

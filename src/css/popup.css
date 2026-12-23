@@ -357,3 +357,24 @@
 		display: none;
 	}
 }
+
+/* touch screens */
+@media (pointer: coarse){
+	#popups .popup .buttons .button{
+		min-width: 90px;
+		height: 40px;
+	}
+	#popups .popup .close{
+		width: 40px;
+		height: 40px;
+		margin: 0;
+	}
+	#popups .popup .dialog_content input[type="text"],
+	#popups .popup .dialog_content input[type="number"],
+	#popups .popup .dialog_content select{
+		min-height: 36px;
+	}
+	#popups .popup .dialog_content input[type="range"]{
+		height: 32px;
+	}
+}

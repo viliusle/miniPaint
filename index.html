@@ -74,9 +74,6 @@
 		<div class="submenu">
 			<a class="logo" href="#">miniPaint</a>
 			<div class="block attributes" id="action_attributes"></div>
-			<button class="undo_button" id="undo_button" type="button">
-				<span class="sr_only">Undo</span>
-			</button>
 		</div>
 		
 		<div class="sidebar_left" id="tools_container"></div>
@@ -128,11 +125,20 @@
 	</div>
 	<div class="floating_panels" id="floating_panels"></div>
 	<div class="mobile_menu">
-		<button class="left_mobile_menu" id="left_mobile_menu_button" type="button">
-			<span class="sr_only">Toggle Menu</span>
+		<button class="tools_button" id="left_mobile_menu_button" type="button" aria-expanded="false">
+			<span class="sr_only trn">Tools</span>
 		</button>
-		<button class="right_mobile_menu" id="mobile_menu_button" type="button">
-			<span class="sr_only">Toggle Menu</span>
+		<button class="menu_button" id="main_menu_button" type="button" aria-expanded="false">
+			<span class="sr_only trn">Menu</span>
+		</button>
+		<button class="undo_button" id="undo_button" type="button">
+			<span class="sr_only trn">Undo</span>
+		</button>
+		<button class="redo_button" id="redo_button" type="button">
+			<span class="sr_only trn">Redo</span>
+		</button>
+		<button class="panels_button" id="mobile_menu_button" type="button" aria-expanded="false">
+			<span class="sr_only trn">Panels</span>
 		</button>
 	</div>
 	<div class="hidden" id="tmp"></div>

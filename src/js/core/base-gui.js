@@ -222,12 +222,6 @@ class Base_gui_class {
 			this.modules[module][function_name](param);
 		});
 
-		document.getElementById('left_mobile_menu_button').addEventListener('click', function (event) {
-			document.querySelector('.sidebar_left').classList.toggle('active');
-		});
-		document.getElementById('mobile_menu_button').addEventListener('click', function (event) {
-			document.querySelector('.sidebar_right').classList.toggle('active');
-		});
 		window.addEventListener('resize', function (event) {
 			//resize
 			_this.prepare_canvas();

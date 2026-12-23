@@ -111,6 +111,7 @@ class GUI_tools_class {
 					return;
 				}
 				_this.activate_tool(this.id);
+				app.GUI.GUI_panels.close_drawers();
 			});
 
 			//register

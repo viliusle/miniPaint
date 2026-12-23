@@ -34,6 +34,7 @@ class Tools_settings_class {
 		var thick_guides = this.get_setting('thick_guides');
 		var enable_autoresize = this.get_setting('enable_autoresize');
 		var large_tool_icons = this.get_setting('large_tool_icons');
+		var multi_touch_painting = this.get_setting('multi_touch_painting');
 
 		var params = [
 			{name: "transparency", title: "Transparent:", value: transparency},
@@ -53,6 +54,7 @@ class Tools_settings_class {
 			{name: "thick_guides", title: "Thick guides:", value: thick_guides},
 			{name: "enable_autoresize", title: "Enable autoresize:", value: enable_autoresize},
 			{name: "large_tool_icons", title: "Large tool icons:", value: large_tool_icons},
+			{name: "multi_touch_painting", title: "Paint with several fingers:", value: multi_touch_painting},
 		];
 		if (config.safe_search_can_be_disabled === false) {
 			//always on, field would do nothing
@@ -101,6 +103,7 @@ class Tools_settings_class {
 		this.save_setting('thick_guides', params.thick_guides);
 		this.save_setting('enable_autoresize', params.enable_autoresize);
 		this.save_setting('large_tool_icons', params.large_tool_icons);
+		this.save_setting('multi_touch_painting', params.multi_touch_painting);
 
 		//update config
 		if (transparency_changed) {
@@ -156,6 +159,7 @@ class Tools_settings_class {
 			'thick_guides': false,
 			'enable_autoresize': config.enable_autoresize_by_default,
 			'large_tool_icons': false,
+			'multi_touch_painting': false, //otherwise two fingers zoom and move the canvas
 			'status_bar': true,
 			'ruler': false,
 			'grid': false,

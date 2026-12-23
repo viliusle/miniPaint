@@ -178,28 +178,6 @@ body .sp-preview{
 	font-size:15px;
 	font-weight:bold;
 }
-.undo_button {
-	display: none;
-	width: 50px;
-	height: 50px;
-	top: 0;
-	border: 0;
-	outline: none;
-	cursor: pointer;
-	filter: var(--mobile-menu-toggle-filter);
-	background: url(images/icons/undo.svg) no-repeat center center;
-	background-size: auto 25px;
-	margin-left: 10px;
-}
-.undo_button:hover {
-	background-color: transparent;
-}
-@media screen and (max-width: 700px){
-	.undo_button {
-		display: block;
-	}
-}
-
 /* ========== sub-header ==================================================== */
 
 .submenu{
@@ -997,6 +975,14 @@ body .sp-preview{
 	body{
 		padding-top:50px;
 	}
+	.logo{
+		display: none;
+	}
+	.attributes{
+		width: 100%;
+		margin-left: 5px;
+		margin-right: 5px;
+	}
 	.wrapper{
 		top: 50px;
 	}
@@ -1016,7 +1002,8 @@ body .sp-preview{
 	.sidebar_right{
 		position: absolute;
 		height: 100%;
-		right: -210px;
+		width: min(300px, 85vw);
+		right: -320px;
 		background: var(--background);
 	}
 	.sidebar_right.active{
@@ -1598,4 +1585,221 @@ html[dir="rtl"] .status_bar .value{
 html[dir="rtl"] .block h2.toggle:before{
 	right: auto;
 	left: 10px;
+}
+
+/* ========== touch screens ================================================= */
+
+/* sizes for fingers, desktop is not changed */
+@media (pointer: coarse){
+	:root{
+		--touch-size: 36px;
+	}
+
+	/* toolbar */
+	.sidebar_left .item,
+	.large_tool_icons .sidebar_left .item{
+		width: 44px;
+		height: 44px;
+	}
+	.sidebar_left .item:after{
+		background-size: 24px 24px;
+	}
+	#shapes_menu button{
+		padding: 6px;
+	}
+
+	/* top bar */
+	.attributes{
+		height: 46px; /* same for every tool, otherwise canvas moves */
+	}
+	.attributes .ui_number_input input[type="number"],
+	.attributes select,
+	.attributes button.ui_icon_button,
+	.attributes input[type="color"],
+	.attributes .item > button:not(.ui_icon_button),
+	.attributes .more_button{
+		height: var(--touch-size);
+		line-height: normal;
+	}
+	.attributes button.ui_icon_button{
+		min-width: var(--touch-size);
+	}
+	.attributes .more_button{
+		padding: 3px 14px;
+	}
+	.attributes .ui_number_input input[type="number"]{
+		width: 116px;
+	}
+	.ui_number_input{
+		--number-input-arrow-width: 34px;
+	}
+	.ui_number_input > input[type="number"]{
+		padding-right: calc(var(--number-input-arrow-width) * 2 + 5px);
+	}
+	/* arrows side by side, not one above other */
+	.ui_number_input > .increase_number,
+	.ui_number_input > .decrease_number{
+		top: 0;
+		bottom: 0;
+		border-top: none;
+		border-bottom: none;
+	}
+	.ui_number_input > .decrease_number{
+		right: var(--number-input-arrow-width);
+	}
+	.ui_number_input > .increase_number::after,
+	.ui_number_input > .decrease_number::after{
+		border-width: 5px;
+	}
+	.ui_number_input > .increase_number::after{
+		border-top: none;
+	}
+	.ui_number_input > .decrease_number::after{
+		border-bottom: none;
+	}
+
+	/* panels: number has slider next to it, or there is no place for arrows */
+	[data-panel] .ui_number_input > .increase_number,
+	[data-panel] .ui_number_input > .decrease_number{
+		display: none;
+	}
+	[data-panel] .ui_number_input > input[type="number"]{
+		padding-right: 4px;
+	}
+	.block[data-panel] h2{
+		padding-top: 7px;
+		padding-bottom: 7px;
+	}
+	.block[data-panel] h2.toggle:before{
+		top: 15px;
+	}
+	.canvas_preview_details button,
+	.canvas_preview_details input[type="range"],
+	.layer_blending select,
+	.layer_blending input[type="number"],
+	.color_panel .ui_icon_button,
+	.color_panel_top .color_hex,
+	.color_panel_top .ui_color_sample{
+		height: var(--touch-size);
+	}
+	.canvas_preview_details button{
+		min-width: var(--touch-size);
+	}
+	.color_panel_top .ui_color_sample{
+		width: var(--touch-size);
+	}
+	.color_panel_top .ui_icon_button{
+		min-width: 32px;
+	}
+	.color_panel .ui_number_input > input[type="number"]{
+		height: 100%;
+	}
+	.color_channels_mode button{
+		min-height: 32px;
+	}
+	.color_panel .ui_input_group{
+		min-height: 32px;
+	}
+	.color_panel .ui_color_picker_gradient{
+		height: 160px;
+		touch-action: none;
+	}
+	.color_panel .ui_range{
+		touch-action: none;
+	}
+	.history_list .item{
+		padding-top: 8px;
+		padding-bottom: 8px;
+	}
+	.history_list{
+		height: 150px;
+	}
+
+	/* layers */
+	.layers_toolbar button{
+		height: 40px;
+		max-width: 44px;
+	}
+	.layers_list .item{
+		height: 44px;
+	}
+	.layers_list .visibility{
+		width: 36px;
+	}
+	.layers_list .toggle_arrow{
+		width: 28px;
+	}
+	.layers_list .layer_effects{
+		width: 34px;
+	}
+	.layers_list .layer_thumbnail:not(.folder),
+	.layers_list .layer_mask{
+		width: 28px;
+		height: 28px;
+	}
+	.layers_list .layer_actions button{
+		width: 32px;
+	}
+	.layers_list .has_effects .layer_actions{
+		right: 39px;
+	}
+	.layers_list .locked .layer_name,
+	.layers_list .locked_by_group .layer_name{
+		margin-inline-end: 32px;
+	}
+	.layers_list .filter{
+		height: var(--touch-size);
+	}
+	.layers_list .filter .delete{
+		width: var(--touch-size);
+	}
+
+	/* status bar */
+	.status_bar,
+	.status_bar button{
+		height: 32px;
+	}
+	.status_bar > *{
+		padding: 2px 12px;
+	}
+}
+/* low screen, e.g. phone in landscape: two columns that are scrolled, more of them would cover the canvas */
+@media (pointer: coarse) and (max-height: 600px){
+	.sidebar_left{
+		writing-mode: horizontal-tb;
+		width: 108px;
+		align-content: flex-start;
+	}
+}
+/* more fields fit in the bar, e.g. size of brush. Arrows are in popup. */
+@media (pointer: coarse) and (max-width: 700px){
+	.attributes > .item select{
+		max-width: 100px;
+	}
+	.attributes > .item .ui_number_input input[type="number"]{
+		width: 56px;
+		padding-right: 4px;
+	}
+	.attributes > .item .increase_number,
+	.attributes > .item .decrease_number{
+		display: none;
+	}
+}
+/* bigger menu bar, on small screens menu has one button */
+@media (pointer: coarse) and (min-width: 701px){
+	body{
+		padding-top: 40px;
+	}
+	.wrapper{
+		top: 40px;
+	}
+}
+/* touched button would stay highlighted */
+@media (hover: none){
+	.sidebar_left .item:not(.active):hover{
+		background-color: var(--area-background-color);
+	}
+	.layers_toolbar button:hover{
+		background: none;
+	}
 }

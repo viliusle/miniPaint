@@ -47,6 +47,8 @@ class GUI_menu_class {
 		document.body.addEventListener('mousedown', (event) => { return this.on_mouse_down_body(event); }, true);
 		document.body.addEventListener('touchstart', (event) => { return this.on_mouse_down_body(event); }, true);
 		window.addEventListener('resize', (event) => { return this.on_resize_window(event); }, true);
+		this.menuButton = document.getElementById('main_menu_button');
+		this.menuButton.addEventListener('click', () => { return this.toggle_menu(); });
 		
 		document.body.classList.add('loaded');
 		
@@ -114,12 +116,39 @@ class GUI_menu_class {
 		return app.GUI.modules[definition.target.split('.')[0]].is_checked(definition.parameter);
 	}
 
+	/**
+	 * small screens: whole menu is opened with one button, each level covers previous one and has link back to it
+	 */
+	is_compact() {
+		return app.GUI.GUI_panels.is_small_screen();
+	}
+
+	is_open() {
+		return this.dropdownStack.length > 0 || this.menuContainer.classList.contains('open');
+	}
+
+	toggle_menu() {
+		const is_open = !this.menuContainer.classList.contains('open');
+		this.close_menu();
+		this.menuContainer.classList.toggle('open', is_open);
+		this.menuButton.setAttribute('aria-expanded', is_open);
+		if (is_open) {
+			app.GUI.GUI_panels.close_drawers();
+		}
+	}
+
+	close_menu() {
+		this.close_child_dropdowns(0);
+		this.menuContainer.classList.remove('open');
+		this.menuButton.setAttribute('aria-expanded', false);
+	}
+
 	on_mouse_down_body(event) {
 		const target = event.touches && event.touches.length > 0 ? event.touches[0].target : event.target;
 
 		// Clicked outside of menu; close dropdowns.
-		if (target && !this.menuContainer.contains(target)) {
-			this.close_child_dropdowns(0);
+		if (target && !this.menuContainer.contains(target) && !this.menuButton.contains(target)) {
+			this.close_menu();
 		}
 	}
 
@@ -144,7 +173,7 @@ class GUI_menu_class {
 	on_key_down_menu(event) {
 		const key = event.key;
 		const activeElement = document.activeElement;
-		const isEscape = ['Esc', 'Escape'].includes(key) && this.dropdownStack.length > 0;
+		const isEscape = ['Esc', 'Escape'].includes(key) && this.is_open();
 
 		if (isEscape) {
 			// Only closes menu, tools do not get this key.
@@ -156,7 +185,7 @@ class GUI_menu_class {
 			const menuParent = activeElement.closest('ul');
 			if (linkLevel === 0) {
 				if (isEscape) {
-					this.close_child_dropdowns(0);
+					this.close_menu();
 				}
 				else if (['Right', 'ArrowRight'].includes(event.key)) {
 					let nextLink = menuParent.querySelector(`[data-index="${ linkIndex + 1 }"]`);
@@ -259,7 +288,7 @@ class GUI_menu_class {
 					opener.focus();
 				}
 				else if (event.key === 'Tab') {
-					this.close_child_dropdowns(0);
+					this.close_menu();
 				}
 			}
 		}
@@ -269,19 +298,24 @@ class GUI_menu_class {
 		const target = event.target.closest('a');
 
 		// Any link in the menu is clicked.
-		if (target && target.tagName === 'A') {
+		if (target && target.classList.contains('menu_back')) {
+			this.close_child_dropdowns(this.dropdownStack.length - 1);
+		} else if (target && target.tagName === 'A') {
 			const hasPopup = target.getAttribute('aria-haspopup') === 'true';			
 			if (hasPopup) {
 				this.toggle_dropdown(target, event.isTrusted);
 			} else {
 				this.trigger_link(target);
 			}
-		} else {
+		} else if (!this.is_compact()) {
 			this.close_child_dropdowns(0);
 		}
 	}
 
 	on_resize_window(event) {
+		if (this.menuContainer.classList.contains('open') && !this.is_compact()) {
+			this.close_menu();
+		}
 		if (this.dropdownStack.length > 0) {
 			this.position_dropdowns();
 		}
@@ -315,7 +349,7 @@ class GUI_menu_class {
 		let definition = children[index];
 
 		// Close the dropdown
-		this.close_child_dropdowns(0);
+		this.close_menu();
 
 		// Emit callback events for triggered links
 		if (definition.target) {
@@ -353,6 +387,13 @@ class GUI_menu_class {
 		dropdownElement.tabIndex = 0;
 		dropdownElement.setAttribute('aria-labelledby', 'main_menu_' + level + '_' + index);
 		let dropdownTemplate = '';
+		if (this.is_compact()) {
+			dropdownTemplate += `
+				<li>
+					<a class="menu_back" data-level="${ level + 1 }" data-index="-1" role="menuitem" tabindex="-1" href="javascript:void(0)"><span class="name">${ opener.querySelector('.name').innerHTML }</span></a>
+				</li>
+			`.trim();
+		}
 		for (let i = 0; i < children.length; i++) {
 			dropdownTemplate += this.generate_menu_dropdown_item_template(children[i], level + 1, i);
 		}
@@ -365,7 +406,7 @@ class GUI_menu_class {
 		}
 
 		if (focusAfterCreation) {
-			dropdownElement.querySelector('a').focus();
+			dropdownElement.querySelector('a[data-index="0"]').focus();
 		}
 
 		this.dropdownStack.push({
@@ -381,6 +422,14 @@ class GUI_menu_class {
 	position_dropdowns() {
 		const vw = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
 		const vh = Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0);
+
+		if (this.is_compact()) {
+			//position is in css
+			for (const { element } of this.dropdownStack) {
+				element.removeAttribute('style');
+			}
+			return;
+		}
 
 		let topNavHeight = 0;
 		for (let level = 0; level < this.dropdownStack.length; level++) {

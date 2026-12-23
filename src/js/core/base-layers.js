@@ -239,7 +239,8 @@ class Base_layers_class {
 					this.Base_gui.GUI_preview.zoom_data.y,
 					config.ZOOM / this.last_zoom
 				);
-			} else if (this.Base_gui.GUI_preview.zoom_data.move_pos != null) {
+			}
+			if (this.Base_gui.GUI_preview.zoom_data.move_pos != null) {
 				//move visible window
 				var pos = this.Base_gui.GUI_preview.zoom_data.move_pos;
 				var pos_global = zoomView.toScreen(pos);

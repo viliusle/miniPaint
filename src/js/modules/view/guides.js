@@ -32,6 +32,7 @@ class View_guides_class {
 		this.Helper = new Helper_class();
 
 		this.HIT_DISTANCE = 4; //screen pixels
+		this.HIT_DISTANCE_TOUCH = 10;
 		this.SNAP_DISTANCE = 6; //screen pixels
 		this.drag = null;
 		this.block_up_event = false;
@@ -422,7 +423,7 @@ class View_guides_class {
 	 */
 	find_guide(event) {
 		var world = this.get_world_position(event);
-		var max_distance = this.HIT_DISTANCE / config.ZOOM;
+		var max_distance = (event.pointerType == 'touch' ? this.HIT_DISTANCE_TOUCH : this.HIT_DISTANCE) / config.ZOOM;
 		var result = null;
 		for (var i = 0; i < config.guides.length; i++) {
 			var guide = config.guides[i];

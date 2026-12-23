@@ -21,6 +21,9 @@ class Edit_undo_class {
 		document.querySelector('#undo_button').addEventListener('click', function (event) {
 			_this.Base_state.undo();
 		});
+		document.querySelector('#redo_button').addEventListener('click', function (event) {
+			_this.Base_state.redo();
+		});
 	}
 
 	undo() {

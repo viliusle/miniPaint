@@ -10,6 +10,7 @@ const MIN_DISTANCE = 3;
 
 //screen pixels, distance from center of point where it can be grabbed
 const POINT_DISTANCE = 8;
+const POINT_DISTANCE_TOUCH = 16;
 
 //browser sends mouse events after touch, ms
 const TOUCH_DELAY = 700;
@@ -249,7 +250,8 @@ class Base_shape_class extends Base_tools_class {
 		}
 		var points = this.get_points(layer);
 		var distance = (key) => Math.hypot(points[key].x - position.x, points[key].y - position.y);
-		return Object.keys(points).filter((key) => distance(key) <= POINT_DISTANCE / config.ZOOM)
+		var max_distance = (config.mouse.is_touch ? POINT_DISTANCE_TOUCH : POINT_DISTANCE) / config.ZOOM;
+		return Object.keys(points).filter((key) => distance(key) <= max_distance)
 			.sort((a, b) => distance(a) - distance(b))[0];
 	}
 

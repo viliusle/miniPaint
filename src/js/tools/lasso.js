@@ -7,6 +7,7 @@ import Selection_class from './selection.js';
 import * as Mask from './../libs/selection-mask.js';
 
 const CLOSE_DISTANCE = 8; //screen px, click near first point closes polygon
+const CLOSE_DISTANCE_TOUCH = 20;
 
 /**
  * Lasso selection tool.
@@ -205,7 +206,7 @@ class Lasso_class extends Base_tools_class {
 	is_near_first(point) {
 		var first = this.points[0];
 		return this.points.length > 2
-			&& Math.hypot(first.x - point.x, first.y - point.y) * config.ZOOM <= CLOSE_DISTANCE;
+			&& Math.hypot(first.x - point.x, first.y - point.y) * config.ZOOM <= (config.mouse.is_touch ? CLOSE_DISTANCE_TOUCH : CLOSE_DISTANCE);
 	}
 
 	get_path(points, closed) {

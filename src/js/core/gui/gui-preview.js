@@ -489,6 +489,38 @@ class GUI_preview_class {
 	}
 
 	/**
+	 * @returns {object} document coordinates at this position in page, including not yet rendered moves
+	 */
+	get_page_position(page_x, page_y) {
+		var area = this.get_visible_area();
+		return {
+			x: area.x + (page_x - this.GUI.canvas_offset.x) / config.ZOOM,
+			y: area.y + (page_y - this.GUI.canvas_offset.y) / config.ZOOM,
+		};
+	}
+
+	/**
+	 * zooms and moves canvas so, that point of document is at this position in page, see Base_touch_class
+	 *
+	 * @param {number} zoom
+	 * @param {{x: number, y: number}} world point of document
+	 * @param {number} page_x
+	 * @param {number} page_y
+	 */
+	set_view(zoom, world, page_x, page_y) {
+		//smaller steps than zoom() has: they are visible when image is zoomed out
+		zoom = Math.round(zoom * 1000) / 1000;
+		if (zoom != config.ZOOM) {
+			config.ZOOM = zoom;
+			this.zoom();
+		}
+		this.move_view(
+			world.x - (page_x - this.GUI.canvas_offset.x) / config.ZOOM,
+			world.y - (page_y - this.GUI.canvas_offset.y) / config.ZOOM
+		);
+	}
+
+	/**
 	 * moves visible area, it stays inside of document
 	 */
 	move_view(x, y) {

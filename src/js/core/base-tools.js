@@ -90,7 +90,7 @@ class Base_tools_class {
 
 		//no page scroll while painting with finger, for browsers without touch-action
 		document.addEventListener('touchmove', function (event) {
-			if (event.target.id === "canvas_minipaint" && !$('.scroll').has($(event.target)).length)
+			if (event.cancelable && event.target.id === "canvas_minipaint" && !$('.scroll').has($(event.target)).length)
 				event.preventDefault();
 		}, {passive: false});
 
@@ -133,6 +133,7 @@ class Base_tools_class {
 			this.mouse_valid = true;
 		}
 
+		var is_touch = event.pointerType == 'touch';
 		if (event.pointerType == 'mouse') {
 			//whole pixels, same as in mouse events
 			event = { pageX: Math.floor(event.pageX), pageY: Math.floor(event.pageY) };
@@ -162,6 +163,7 @@ class Base_tools_class {
 			click_valid: this.mouse_click_valid,
 			is_drag: this.is_drag,
 			speed_average: this.speed_average,
+			is_touch: is_touch, //finger: handles have larger area
 		};
 
 		if (eventType === 'pointermove') {

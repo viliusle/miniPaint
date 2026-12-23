@@ -33,6 +33,7 @@ class GUI_history_class {
 		});
 		this.GUI.GUI_panels.on_change(() => this.update());
 		this.render_history();
+		this.update_buttons();
 	}
 
 	/**
@@ -43,8 +44,17 @@ class GUI_history_class {
 			this.render_request = requestAnimationFrame(() => {
 				this.render_request = null;
 				this.render_history();
+				this.update_buttons();
 			});
 		}
+	}
+
+	/**
+	 * undo and redo buttons of small screens
+	 */
+	update_buttons() {
+		document.getElementById('undo_button').setAttribute('aria-disabled', !app.State.can_undo());
+		document.getElementById('redo_button').setAttribute('aria-disabled', !app.State.can_redo());
 	}
 
 	render_history() {

@@ -50,6 +50,10 @@ class GUI_panels_class {
 		for (var name of PANELS) {
 			this.elements[name] = document.querySelector('[data-panel="' + name + '"]');
 		}
+		this.drawers = {
+			left: { button: document.getElementById('left_mobile_menu_button'), element: document.querySelector('.sidebar_left') },
+			right: { button: document.getElementById('mobile_menu_button'), element: this.sidebar },
+		};
 		this.layout = this.load();
 		this.apply();
 		this.set_events();
@@ -181,6 +185,30 @@ class GUI_panels_class {
 		return window.innerWidth <= SMALL_SCREEN;
 	}
 
+	//small screens: toolbar and panels are hidden, buttons in header open one of them
+
+	/**
+	 * @param {string} name left or right
+	 */
+	toggle_drawer(name) {
+		for (var key in this.drawers) {
+			var { button, element } = this.drawers[key];
+			var is_open = key == name && !element.classList.contains('active');
+			element.classList.toggle('active', is_open);
+			button.setAttribute('aria-expanded', is_open);
+		}
+	}
+
+	/**
+	 * @returns {boolean} false if there was nothing to close
+	 */
+	close_drawers() {
+		var is_open = this.is_small_screen()
+			&& Object.values(this.drawers).some(({ element }) => element.classList.contains('active'));
+		this.toggle_drawer(null);
+		return is_open;
+	}
+
 	/**
 	 * shows current layout
 	 */
@@ -277,6 +305,10 @@ class GUI_panels_class {
 
 	set_events() {
 		this.canvas_size = this.get_canvas_size();
+
+		for (let name in this.drawers) {
+			this.drawers[name].button.addEventListener('click', () => this.toggle_drawer(name));
+		}
 
 		for (let name of PANELS) {
 			let title = this.elements[name].querySelector('h2');

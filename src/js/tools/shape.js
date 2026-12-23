@@ -125,6 +125,7 @@ class Shape_class extends Base_tools_class {
 
 	async choose(name) {
 		this.close_menu();
+		app.GUI.GUI_panels.close_drawers();
 		if (config.TOOL.name == name) {
 			//same as with other shapes: next one is new
 			app.GUI.GUI_object.deselect();

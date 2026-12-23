@@ -310,6 +310,8 @@ test('positions between frames are used', async ({ page }) => {
 
 test('two fingers paint two strokes in one history step', async ({ page }) => {
 	const report = await setup(page);
+	//without this setting two fingers zoom, see touch.spec.js
+	await page.evaluate(() => window.Layers.Base_gui.Tools_settings.save_setting('multi_touch_painting', true));
 	const before = await activate(page, 'brush', { size: 10 });
 	const at = await get_position(page);
 	const session = await page.context().newCDPSession(page);

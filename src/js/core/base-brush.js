@@ -27,7 +27,7 @@ class Base_brush_class extends Base_tools_class {
 	constructor() {
 		super();
 		this.inputs = new Map(); //pointer id => input, strokes that are painted now
-		this.multi_touch = false; //true: each finger paints own stroke
+		this.multi_touch = false; //true: each finger can paint own stroke, see Base_touch_class.is_multi_touch_tool()
 		this.last_point = null; //end of previous stroke, start of line with Shift + click
 		this.Brush_presets = new Brush_presets_class();
 	}

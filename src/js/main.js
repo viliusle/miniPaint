@@ -23,6 +23,7 @@ import Base_search_class from './core/base-search.js';
 import Base_selection_mask_class from './core/base-selection-mask.js';
 import Base_document_file_class from './core/base-document-file.js';
 import Base_embed_class from './core/base-embed.js';
+import Base_touch_class from './core/base-touch.js';
 import Base_shortcuts_class from './core/base-shortcuts.js';
 import File_open_class from './modules/file/open.js';
 import File_save_class from './modules/file/save.js';
@@ -33,6 +34,9 @@ app.Embed = new Base_embed_class();
 window.miniPaint = app.Embed;
 
 window.addEventListener('load', function (e) {
+	// Before everything that listens to touches
+	new Base_touch_class();
+
 	// Initiate app
 	var Layers = new Base_layers_class();
 	var Base_tools = new Base_tools_class(true);

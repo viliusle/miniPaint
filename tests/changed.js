@@ -69,7 +69,8 @@ const LIB_SPECS = {
 	'core/gui/gui-layers': ['layers-panel', 'group', 'lock', 'mask', 'layer-masks-select', 'selected-layers', 'style', 'adjustment', 'layout'],
 	'core/gui/gui-panels': ['layout'],
 	'core/gui/gui-status-bar': ['layout'],
-	'core/gui/gui-menu': ['layout', 'menu has targets'],
+	'core/gui/gui-menu': ['layout', 'touch', 'menu has targets'],
+	'core/base-touch': ['touch', 'brush'],
 };
 
 function parse_args(argv) {
