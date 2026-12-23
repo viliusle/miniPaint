@@ -572,6 +572,31 @@ test('color to alpha: thresholds make near colors transparent and far colors opa
 	expect(report.errors).toEqual([]);
 });
 
+test('color to alpha: transparency threshold does not shift colors', async ({ page }) => {
+	const report = await setup(page, [{ width: 10, height: 10, draw: `
+		ctx.fillStyle = '#c89664';
+		ctx.fillRect(0, 0, 10, 10);` }]);
+	const pixels = await change_layer(page, 'tools/color_to_alpha', 'save', { color: '#ffffff', transparency: 30, opacity: 100 });
+	//same color as with threshold 0, only alpha is lower
+	const expected = [165, 82, 0, 112];
+	pixels[5].forEach((value, i) => expect(Math.abs(value - expected[i])).toBeLessThanOrEqual(2));
+	expect(report.errors).toEqual([]);
+});
+
+test('color to alpha: keep original colors changes only alpha', async ({ page }) => {
+	const report = await setup(page, [{ width: 20, height: 10, draw: `
+		['#ff8080', '#000000'].forEach((color, i) => {
+			ctx.fillStyle = color;
+			ctx.fillRect(i * 10, 0, 10, 10);
+		});` }]);
+	const pixels = await change_layer(page, 'tools/color_to_alpha', 'save',
+		{ color: '#ffffff', transparency: 0, opacity: 100, keep_colors: true });
+	const expected = [255, 128, 128, 127];
+	pixels[5].forEach((value, i) => expect(Math.abs(value - expected[i])).toBeLessThanOrEqual(2));
+	expect(pixels[15]).toEqual(BLACK);
+	expect(report.errors).toEqual([]);
+});
+
 test('replace color: shades keep lightness, alpha is multiplied', async ({ page }) => {
 	const report = await setup(page, [{ width: 50, height: 10, draw: `
 		['#ff0000', '#800000', '#000000', '#ffffff', 'rgba(255, 0, 0, 0.5)'].forEach((color, i) => {

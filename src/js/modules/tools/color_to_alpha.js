@@ -35,6 +35,7 @@ class Tools_colorToAlpha_class {
 				{name: "color", title: "Color:", value: config.COLOR, type: 'color'},
 				{name: "transparency", title: "Transparency threshold:", value: 0, range: [0, 100], comment: '%'},
 				{name: "opacity", title: "Opacity threshold:", value: 100, range: [0, 100], comment: '%'},
+				{name: "keep_colors", title: "Keep original colors:", value: false},
 			],
 			on_finish: function (params) {
 				return _this.save(params);
@@ -44,7 +45,7 @@ class Tools_colorToAlpha_class {
 	}
 
 	/**
-	 * @param {object} params color, transparency and opacity thresholds in %
+	 * @param {object} params color, transparency and opacity thresholds in %, keep_colors - change only alpha
 	 */
 	save(params) {
 		return apply_pixel_effect_to_layer((data) => this.change(data, params), { description: 'Color to Alpha' });
@@ -68,6 +69,7 @@ class Tools_colorToAlpha_class {
 			}
 			//smallest opacity that still can give this pixel
 			var opacity = 0;
+			var opacity_distance = 0;
 			for (var c = 0; c < 3; c++) {
 				var difference = pixels[i + c] - removed[c];
 				var distance = Math.abs(difference);
@@ -82,11 +84,17 @@ class Tools_colorToAlpha_class {
 				else {
 					channel = (distance - transparency) / (limit - transparency);
 				}
-				opacity = Math.max(opacity, channel);
+				if (channel > opacity) {
+					opacity = channel;
+					opacity_distance = distance;
+				}
 			}
-			if (opacity > 0) {
+			if (opacity > 0 && !params.keep_colors) {
+				//part of distance below transparency threshold does not count, otherwise colors would be shifted too far
+				var scale = transparency / opacity_distance;
+				scale += (1 - scale) / opacity;
 				for (var c = 0; c < 3; c++) {
-					pixels[i + c] = removed[c] + (pixels[i + c] - removed[c]) / opacity;
+					pixels[i + c] = removed[c] + (pixels[i + c] - removed[c]) * scale;
 				}
 			}
 			pixels[i + 3] = Math.round(pixels[i + 3] * opacity);
