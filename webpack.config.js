@@ -15,7 +15,10 @@ module.exports = {
 	resolve: {
 		extensions: ['.js', '.css'],
 		alias: {
-			Utilities: path.resolve(__dirname, './../node_modules/')
+			Utilities: path.resolve(__dirname, './../node_modules/'),
+			// Use the external-wasm build of onnxruntime-web WebGPU (wasmPaths is set in ai-worker.js),
+			// the bundled build embeds a 28 MB wasm that EdgeOne Makers rejects (25 MiB single file limit).
+			'onnxruntime-web/webgpu$': path.resolve(__dirname, 'node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs'),
 		}
 	},
 	module: {

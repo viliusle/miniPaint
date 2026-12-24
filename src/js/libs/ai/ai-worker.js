@@ -25,6 +25,8 @@ const TILE_PADDING = 16;
 ort.env.logLevel = 'error';
 //more threads need cross origin isolated page
 ort.env.wasm.numThreads = 1;
+// wasm is not bundled into dist/ (too big for EdgeOne), it is loaded from our CDN:
+ort.env.wasm.wasmPaths = 'https://jsd.dusays.com/npm/onnxruntime-web@1.31.1/dist/';
 
 var session = null; //{url, object, provider}
 var gpu_failed = false;
