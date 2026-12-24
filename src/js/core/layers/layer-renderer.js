@@ -30,13 +30,13 @@ class Layers_renderer_class {
 	/**
 	 * Renders objects based on the provided layers. Layers whose group is also in the list are rendered as part of group.
 	 * @param {canvas.context} ctx - Main canvas context where it needs to be rendered
-	 * @param {canvas} tempCanvas - A temporary canvas which is a copy of the original canvas, but will be used if there will be needed to isolate an effect from others
+	 * @param {canvas} tempCanvas - Not used
 	 * @param {Object[]} layers - Array of layers
-	 * @param {Function} prepare - An optional function to prepare temporary and main canvases before the render if needed
+	 * @param {Function} prepare - An optional function to prepare canvas before the render if needed
 	 * @param {Function} shouldSkip - An optional boolean function for skipping those layers which are not needed to be rendered
 	 */
 	render_objects(ctx, tempCanvas, layers, prepare, shouldSkip) {
-		this.render_items(ctx, tempCanvas, this.get_render_items(layers), prepare, shouldSkip);
+		this.render_items(ctx, this.get_render_items(layers), prepare, shouldSkip);
 	}
 
 	/**
@@ -79,126 +79,57 @@ class Layers_renderer_class {
 	/**
 	 * renders layers from get_render_items(), other parameters are same as in render_objects()
 	 */
-	render_items(ctx, tempCanvas, layers, prepare, shouldSkip) {
-		// Temporary canvas is needed only for clip masking. If not provided, shared one is created when needed.
-		let tempCtx = null;
-		let group_opened = false;
-		const get_temp_ctx = () => {
-			if (tempCtx == null) {
-				if (tempCanvas == null) {
-					tempCanvas = this.get_temp_canvas("clip", Math.max(1, config.WIDTH), Math.max(1, config.HEIGHT));
-				}
-				tempCtx = tempCanvas.getContext("2d");
-			}
-			return tempCtx;
-		};
-		// Prepare the temporary canvas if needed
+	render_items(ctx, layers, prepare, shouldSkip) {
 		prepare && prepare();
-		
+
 		for (var i = layers.length - 1; i >= 0; i--) {
 			var layer = layers[i];
-			const nextLayer = layers[i - 1];
 
-			// If the previous layer has clip masking effect and the current one is not the other end of the pair,
-			// then render the temporary canvas for clip masking on top of the current.
-			
+			// Layers clipped to this layer (source-atop) are rendered together with it
+			let first = i;
+			while (!this.layers.is_adjustment(layer) && layers[first - 1]?.composition === "source-atop") {
+				first--;
+			}
+			const clipped = layers.slice(first, i);
+			if (clipped.length > 0 && (layer.visible == false || layer.type == null)) {
+				// There is nothing to clip to, so they are not visible too
+				i = first;
+				continue;
+			}
+
 			// Skip the layer if not needed to be rendered
 			if (shouldSkip && shouldSkip(layer)) {
 				continue;
 			}
 
-			// Styles are drawn around this layer together with layers clipped to it
-			if (nextLayer?.composition === "source-atop" && layer.composition !== "source-atop"
-					&& layer.visible != false && this.layers.style_renderer.has_styles(layer)) {
-				let first = i;
-				while (first > 0 && layers[first - 1].composition === "source-atop") {
-					first--;
+			if (clipped.length > 0) {
+				if (layer.composition === "source-atop") {
+					// Only clipped layers are rendered, without layer below them: first one replaces it
+					layer = Object.assign({}, layer, { composition: "source-over" });
 				}
-				this.layers.style_renderer.render_styled_clip_group(ctx, layer,
-					layers.slice(first, i).filter((item) => !shouldSkip || !shouldSkip(item)));
+				this.render_clip_group(ctx, layer, clipped.filter((item) => !shouldSkip || !shouldSkip(item)));
 				i = first;
 				continue;
 			}
-
-			// Adjustment layers clipped to this layer change only this layer
-			const clipped = this.get_clipped_adjustments(layers, i);
-			if (clipped.length > 0) {
-				this.render_clipped_adjustments(ctx, layer, clipped.filter((item) => !shouldSkip || !shouldSkip(item)));
-				i -= clipped.length;
-				continue;
-			}
 			if (this.layers.is_adjustment(layer)) {
-				// Inside of clip masking group it changes only the group, which is in temporary canvas
-				const in_group = tempCtx != null && group_opened;
-				this.render_object(in_group ? tempCtx : ctx, layer);
-				if (in_group && nextLayer?.composition !== "source-atop") {
-					ctx.save();
-					ctx.globalAlpha = 1;
-					ctx.globalCompositeOperation = "source-over";
-					ctx.drawImage(tempCanvas, 0, 0);
-					ctx.restore();
-					tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
-					group_opened = false;
-				}
+				this.render_object(ctx, layer);
 				continue;
 			}
 
 			// Group whose layers are blended with everything below it
-			if (this.layers.is_pass_through(layer) && nextLayer?.composition !== "source-atop") {
+			if (this.layers.is_pass_through(layer)) {
 				this.render_pass_through(ctx, layer);
 				continue;
 			}
 
-			// If the layer or next layer has clip masking effect (source-atop).
-			// If there are such layers, this will make sure that layers will be rendered
-			// in an isolated temporary canvas
-			if (
-				layer.composition === "source-atop" ||
-				(nextLayer && nextLayer.composition === "source-atop")
-			) {
-				// Apply the effect in a isolated temporary canvas
-				get_temp_ctx();
-				tempCtx.globalAlpha = layer.opacity / 100;
-				tempCtx.globalCompositeOperation = this.layers.get_composition(layer);
-
-				// If the next layer has the clip masking effect then
-				// isolated the shadow filter from temporary canvas and keep that in the original canvas
-				if (nextLayer?.composition === "source-atop") {
-					group_opened = true;
-					// Render the layer
-					this.render_object(ctx, layer);
-					// Then remove the shadow (if it exists) from the render process in the temporary canvas
-					const filters = layer.filters.filter((filter) => {
-						return filter.name !== "shadow";
-					});
-					this.render_object(tempCtx, {
-						...layer,
-						filters,
-					});
-				} else {
-					// If we are in this condition, then it means this is the last layer of clipped layers pair.
-					// Render clipped layers on the temporary canvas
-					this.render_object(tempCtx, layer);
-					
-					// Render the clipped layers on top of the current canvas
-					ctx.restore();
-					ctx.drawImage(tempCanvas, 0, 0);
-
-					
-					// Prepare canvas to since we called restore
-					prepare && prepare();
-					// Clear temporary canvas 
-					tempCtx.globalCompositeOperation = null;
-					tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
-					group_opened = false;
-				}
-			} else {
-				ctx.globalAlpha = layer.opacity / 100;
-				ctx.globalCompositeOperation = this.layers.get_composition(layer);
-				this.render_object(ctx, layer);
+			if (layer.composition === "source-atop") {
+				// Clipped layer without layer below it
+				continue;
 			}
+			ctx.globalAlpha = layer.opacity / 100;
+			ctx.globalCompositeOperation = this.layers.get_composition(layer);
+			this.render_object(ctx, layer);
 		}
-
 	}
 
 	/**
@@ -343,7 +274,6 @@ class Layers_renderer_class {
 				render_layers(ctx, layers);
 			}
 			else {
-				//saved state is restored and saved again during render, one stays at the end
 				this.render_objects(ctx, null, layers, () => ctx.save());
 				ctx.restore();
 			}
@@ -413,7 +343,7 @@ class Layers_renderer_class {
 		const items = this.get_render_items(layers_sorted);
 		const plan = this.get_render_cache_plan(items);
 		if (plan == null) {
-			this.render_items(ctx, null, items, prepare);
+			this.render_items(ctx, items, prepare);
 			ctx.restore();
 			return null;
 		}
@@ -440,7 +370,7 @@ class Layers_renderer_class {
 		//active layer, with adjustment layers clipped to it
 		ctx.save();
 		if (plan.active.length > 1) {
-			this.render_items(ctx, null, plan.active, prepare);
+			this.render_items(ctx, plan.active, prepare);
 			ctx.restore();
 		}
 		else if (is_group(plan.active[0])) {
@@ -471,7 +401,7 @@ class Layers_renderer_class {
 			}
 			else {
 				cache.above = { canvas: null, key: null };
-				this.render_items(ctx, null, plan.above, prepare);
+				this.render_items(ctx, plan.above, prepare);
 				ctx.restore();
 			}
 		}
@@ -550,7 +480,7 @@ class Layers_renderer_class {
 			cache_ctx.setTransform(ctx.getTransform());
 			cache_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
 			cache_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
-			this.render_items(cache_ctx, null, layers, () => {
+			this.render_items(cache_ctx, layers, () => {
 				cache_ctx.save();
 			});
 			cache.key = key;
@@ -738,51 +668,43 @@ class Layers_renderer_class {
 	}
 
 	/**
-	 * returns adjustment layers clipped to layer (composition source-atop, directly above it), from bottom to top.
-	 * Empty if there are other kinds of layers clipped to same layer: then they are rendered as clip masking group.
-	 *
-	 * @param {object[]} layers sorted, top layer first
-	 * @param {int} index
-	 * @returns {object[]}
-	 */
-	get_clipped_adjustments(layers, index) {
-		var result = [];
-		if (this.layers.is_adjustment(layers[index]) || layers[index].composition === 'source-atop') {
-			return result;
-		}
-		for (var i = index - 1; i >= 0 && layers[i].composition === 'source-atop'; i--) {
-			if (!this.layers.is_adjustment(layers[i])) {
-				return [];
-			}
-			result.push(layers[i]);
-		}
-		return result;
-	}
-
-	/**
-	 * renders layer separately, changes it with its clipped adjustment layers, then draws result with opacity and
-	 * composition of layer
+	 * Renders layer separately, then layers clipped to it (composition source-atop) inside of its pixels, and draws
+	 * result with opacity, composition and shadow of layer.
 	 *
 	 * @param {CanvasRenderingContext2D} ctx document coordinates
 	 * @param {object} layer
-	 * @param {object[]} adjustments
+	 * @param {object[]} clipped top first
 	 */
-	render_clipped_adjustments(ctx, layer, adjustments) {
-		if (layer.visible == false || layer.type == null) {
+	render_clip_group(ctx, layer, clipped) {
+		if (this.layers.style_renderer.has_styles(layer)) {
+			this.layers.style_renderer.render_styled_clip_group(ctx, layer, clipped);
 			return;
 		}
-		var width = ctx.canvas.width;
-		var height = ctx.canvas.height;
-		var canvas = this.get_temp_canvas('adjustment', width, height);
+		//shadow is around the result, nothing is clipped to it
+		var is_shadow = (name) => /shadow$/.test(name);
+		var shadows = layer.filters.filter((filter) => is_shadow(filter.name));
+		var base = layer;
+		if (shadows.length > 0) {
+			base = Object.assign({}, layer, { filters: layer.filters.filter((filter) => !is_shadow(filter.name)) });
+		}
+		//pixels outside of canvas can have visible shadow
+		var margin = this.layers.filter_renderer.get_filters_margin({ filters: shadows }) || 0;
+		var canvas = this.get_temp_canvas('clip', ctx.canvas.width + margin * 2, ctx.canvas.height + margin * 2);
 		var temp_ctx = canvas.getContext('2d');
-		temp_ctx.setTransform(ctx.getTransform());
+		temp_ctx.setTransform(new DOMMatrix().translateSelf(margin, margin).multiplySelf(ctx.getTransform()));
 		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
 		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
 		temp_ctx.save();
-		this.render_object(temp_ctx, layer);
+		this.render_object(temp_ctx, base);
 		temp_ctx.restore();
-		for (var adjustment of adjustments) {
-			this.render_object(temp_ctx, adjustment);
+		for (var item of clipped.slice().reverse()) {
+			temp_ctx.save();
+			if (!this.layers.is_adjustment(item)) {
+				temp_ctx.globalAlpha = item.opacity / 100;
+				temp_ctx.globalCompositeOperation = 'source-atop';
+			}
+			this.render_object(temp_ctx, item);
+			temp_ctx.restore();
 		}
 
 		ctx.save();
@@ -790,7 +712,9 @@ class Layers_renderer_class {
 		ctx.filter = 'none';
 		ctx.globalAlpha = layer.opacity / 100;
 		ctx.globalCompositeOperation = this.layers.get_composition(layer);
-		ctx.drawImage(canvas, 0, 0);
+		this.layers.filter_renderer.apply_render_filters(ctx, layer, 'render_pre', is_shadow);
+		ctx.drawImage(canvas, -margin, -margin);
+		this.layers.filter_renderer.apply_render_filters(ctx, layer, 'render_post', is_shadow);
 		ctx.restore();
 	}
 

@@ -543,17 +543,13 @@ class Base_layers_class {
 		this.ctx_preview.save();
 		this.ctx_preview.clearRect(0, 0, w, h);
 
-		const newCanvas = this.create_new_canvas(this.ctx_preview);
-		newCanvas.getContext("2d").scale(w / config.WIDTH, h / config.HEIGHT);
-		for (const ctx of [this.ctx_preview, newCanvas.getContext("2d")]) {
-			//small images are enlarged, show their real pixels
-			ctx.imageSmoothingEnabled = w < config.WIDTH;
-			ctx.imageSmoothingQuality = "medium";
-		}
+		//small images are enlarged, show their real pixels
+		this.ctx_preview.imageSmoothingEnabled = w < config.WIDTH;
+		this.ctx_preview.imageSmoothingQuality = "medium";
 		this.renderer.is_screen_render = true;
 		this.filter_renderer.filter_cache_view = "preview";
 		try {
-			this.render_objects(this.ctx_preview, newCanvas, layers, () => {
+			this.render_objects(this.ctx_preview, null, layers, () => {
 				this.ctx_preview.save();
 				//prepare scale
 				this.ctx_preview.scale(w / config.WIDTH, h / config.HEIGHT);
@@ -1043,7 +1039,6 @@ class Base_layers_class {
 	 * @param {boolean} is_preview Optional
 	 */
 	convert_layers_to_canvas(ctx, layer_id = null, is_preview = true) {
-		const newCanvas = this.create_new_canvas(ctx);
 		let layers_sorted = this.get_sorted_layers();
 		let selected = null;
 		if (layer_id != null) {
@@ -1056,7 +1051,7 @@ class Base_layers_class {
 			const siblings = this.get_siblings(layer);
 			layers_sorted = layers_sorted.filter((item) => siblings.includes(item) || selected.includes(item));
 		}
-		this.render_objects(ctx, newCanvas, layers_sorted, ()=>{
+		this.render_objects(ctx, null, layers_sorted, ()=>{
 			ctx.save();
 		}, (value) => {
 			if (value.visible == false || value.type == null) {
