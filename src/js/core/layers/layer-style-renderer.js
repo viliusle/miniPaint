@@ -226,8 +226,7 @@ class Layer_style_renderer_class {
 		ctx.globalCompositeOperation = this.layers.get_composition(layer);
 		this.layers.filter_renderer.render_filtered(ctx, layer, clipped, (target_ctx) => {
 			this.render_styled(target_ctx, layer, (styled_ctx) => {
-				//saved state is restored and saved again during render, one stays at the end
-				this.layers.renderer.render_items(styled_ctx, null, [...clipped, base], () => styled_ctx.save());
+				this.layers.renderer.render_items(styled_ctx, [...clipped, base], () => styled_ctx.save());
 				styled_ctx.restore();
 			}, true);
 		});
