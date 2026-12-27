@@ -920,6 +920,11 @@ const menuDefinition = [
 						ellipsis: true,
 						target: 'effects/dot_screen.dot_screen'
 					},
+					{
+						name: 'Scribble',
+						ellipsis: true,
+						target: 'effects/scribble.scribble'
+					},
 				]
 			},
 			{

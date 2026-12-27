@@ -55,6 +55,7 @@ const EFFECTS = {
 	'effects/common/invert': ['invert', { value: 100 }, CSS],
 	//result is random, or starts at corner of area: only other pixels are compared
 	'effects/grains': ['save', { level: 30 }, { random: true }],
+	'effects/scribble': ['save', { density: 40, chaos: 50, length: 200, line_width: 0.6, detail: 50, ink: '#111111', paper: '#ffffff', transparent: false, seed: 1 }, { random: true }],
 	'effects/vintage': ['save', { level: 50 }, { random: true }],
 	'image/vibrance': ['save', { level: 0.5 }],
 };

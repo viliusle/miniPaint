@@ -63,7 +63,7 @@ multi-selection, align and distribute, raster/text/vector layers, merge, flatten
 
 **Effects**: effect browser with previews and search. Blur and sharpen: gaussian blur, lens blur, motion blur, zoom 
 blur, tilt shift, sharpen, unsharp mask. Noise: add noise, denoise. Color: brightness, contrast, saturate, hue rotate, 
-grayscale, sepia, negative, black and white, gradient map, heatmap. Stylize: edge, emboss, pencil, blueprint, solarize, oil, swirl, mosaic, hexagonal pixelate, dot screen. Photo filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii, vintage, vignette.
+grayscale, sepia, negative, black and white, gradient map, heatmap. Stylize: edge, emboss, pencil, blueprint, solarize, oil, swirl, mosaic, hexagonal pixelate, dot screen, scribble. Photo filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii, vintage, vignette.
 
 **Tools**: move/select, selection tools, brush, pencil, eraser, magic eraser, fill, gradient, color picker, text (with 
 right-to-left support), 20+ shapes (line, arrow, rectangle, ellipse, polygon, star, bezier curve, callout...) with 
