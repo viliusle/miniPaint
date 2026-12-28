@@ -47,6 +47,7 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
 
 **Files**: open images, directories, URLs, data URLs, webcam, drag and drop, paste (Ctrl+V), Photoshop files (PSD open 
 and save, with layers), save to the same file (Ctrl+S, in browsers with File System Access API), quick save/load, 
+autosave and recovery of unsaved work (File > Recover Unsaved Work), 
 export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), print. Free image search.
 
 **Edit**: undo/redo with history panel, cut, copy, paste, fill.

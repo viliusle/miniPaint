@@ -563,6 +563,30 @@ class Base_layers_class {
 		this.ctx_preview.restore();
 	}
 
+	/**
+	 * @param {int} max_size
+	 * @returns {HTMLCanvasElement} small image of whole document
+	 */
+	create_thumbnail(max_size) {
+		var scale = Math.min(1, max_size / Math.max(config.WIDTH, config.HEIGHT));
+		var canvas = document.createElement("canvas");
+		canvas.width = Math.max(1, Math.round(config.WIDTH * scale));
+		canvas.height = Math.max(1, Math.round(config.HEIGHT * scale));
+		var ctx = canvas.getContext("2d");
+		ctx.imageSmoothingQuality = "medium";
+		this.filter_renderer.filter_cache_view = "thumbnail";
+		try {
+			this.render_objects(ctx, null, this.get_sorted_layers(), () => {
+				ctx.save();
+				ctx.scale(canvas.width / config.WIDTH, canvas.height / config.HEIGHT);
+			}, (layer) => layer.visible == false || layer.type == null);
+		}
+		finally {
+			this.filter_renderer.filter_cache_view = "main";
+		}
+		return canvas;
+	}
+
 	//adjustment layers
 
 	/**

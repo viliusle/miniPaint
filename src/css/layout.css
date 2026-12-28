@@ -1424,6 +1424,88 @@ body.picking_color #canvas_minipaint{
 	min-height: 1.5em;
 }
 
+/* unsaved work was found, see core/gui/gui-recovery.js */
+.recovery_notice{
+	position: fixed;
+	bottom: 40px;
+	left: 50%;
+	transform: translateX(-50%);
+	/* above canvas and panels, below menu and dialogs */
+	z-index: 55;
+	box-sizing: border-box;
+	width: 440px;
+	max-width: calc(100vw - 20px);
+	padding: 10px 12px;
+	color: var(--text-color);
+	background-color: var(--section-background-color);
+	border: 1px solid var(--border-color);
+	border-radius: 6px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.recovery_head{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-weight: bold;
+}
+.recovery_list{
+	max-height: 40vh;
+	overflow-y: auto;
+}
+.recovery_row{
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+.recovery_preview{
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 72px;
+	height: 54px;
+	background-color: #ffffff;
+	border-radius: 2px;
+	overflow: hidden;
+}
+.recovery_preview img{
+	max-width: 100%;
+	max-height: 100%;
+}
+.recovery_info{
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.recovery_name{
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.recovery_time{
+	font-size: 0.9em;
+	color: var(--text-color-muted);
+}
+.recovery_notice button{
+	flex: none;
+	min-height: var(--touch-size, 0);
+	padding: 5px 10px;
+	color: var(--text-color);
+	background-color: var(--button-background-color);
+	border: 1px solid var(--border-color);
+	border-radius: 3px;
+	cursor: pointer;
+}
+.recovery_notice button:hover{
+	background-color: var(--background-color-hover);
+}
+.recovery_notice .recovery_close{
+	padding: 0 8px;
+	background: none;
+	border: none;
+	font-size: 18px;
+}
+
 /* files are dragged over the window */
 body.drop_active::after{
 	content: "";

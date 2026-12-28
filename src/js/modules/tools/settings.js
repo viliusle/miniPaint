@@ -1,3 +1,4 @@
+import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
@@ -29,6 +30,7 @@ class Tools_settings_class {
 		var guides = this.get_setting('guides');
 		var safe_search = this.get_setting('safe_search');
 		var exit_confirm = this.get_setting('exit_confirm');
+		var autosave = this.get_setting('autosave');
 		var default_units = this.get_setting('default_units');
 		var resolution = this.get_setting('resolution');
 		var thick_guides = this.get_setting('thick_guides');
@@ -51,6 +53,7 @@ class Tools_settings_class {
 			{name: "guides", title: "Enable guides:", value: guides},
 			{name: "safe_search", title: "Safe search:", value: safe_search},
 			{name: "exit_confirm", title: "Exit confirmation:", value: exit_confirm},
+			{name: "autosave", title: "Autosave:", value: autosave},
 			{name: "thick_guides", title: "Thick guides:", value: thick_guides},
 			{name: "enable_autoresize", title: "Enable autoresize:", value: enable_autoresize},
 			{name: "large_tool_icons", title: "Large tool icons:", value: large_tool_icons},
@@ -97,6 +100,7 @@ class Tools_settings_class {
 			this.save_setting('safe_search', params.safe_search);
 		}
 		this.save_setting('exit_confirm', params.exit_confirm);
+		this.save_setting('autosave', params.autosave);
 		this.save_setting('default_units', params.default_units);
 		this.save_setting('default_units_short', this.default_units_config[params.default_units]);
 		this.save_setting('resolution', parseInt(params.resolution));
@@ -116,6 +120,9 @@ class Tools_settings_class {
 		this.Base_gui.set_large_tool_icons(this.get_setting('large_tool_icons'));
 		this.Base_gui.GUI_status_bar.update_units();
 		
+		//saves document or deletes its copy
+		app.Autosave.schedule(0);
+
 		//finish
 		this.Base_gui.prepare_canvas();
 		config.need_render = true;
@@ -153,6 +160,7 @@ class Tools_settings_class {
 			'guides': true,
 			'safe_search': true,
 			'exit_confirm': true,
+			'autosave': true,
 			'default_units': Object.keys(this.default_units_config)[0],
 			'default_units_short': Object.values(this.default_units_config)[0],
 			'resolution': 72,

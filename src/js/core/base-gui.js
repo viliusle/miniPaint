@@ -232,7 +232,7 @@ class Base_gui_class {
 		//confirmation on exit, setting is read on exit: it can be changed in Tools > Settings
 		window.addEventListener('beforeunload', function (e) {
 			var exit_confirm = _this.Tools_settings.get_setting('exit_confirm');
-			if(exit_confirm &&app.DocumentFile.has_unsaved_changes() && (config.layers.length > 1 || _this.Base_layers.is_layer_empty(config.layer.id) == false)){
+			if (exit_confirm && app.DocumentFile.has_unsaved_work()) {
 				e.preventDefault();
 				e.returnValue = '';
 			}

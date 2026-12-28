@@ -35,6 +35,7 @@ class Base_state_class {
 		this.action_history_index = 0;
 		this.action_history_max = 50;
 		this.queue = null; // running undo, redo or go_to()
+		this.running_actions = 0; // actions that are changing document now
 	}
 
 	/**
@@ -43,6 +44,7 @@ class Base_state_class {
 	on_history_change() {
 		app.DocumentFile.update_title();
 		app.GUI.GUI_history.update();
+		app.Autosave.schedule();
 	}
 
 	/**
@@ -79,11 +81,14 @@ class Base_state_class {
 			return { status: 'aborted', reason: new Error('Aborted - layer is locked') };
 			//no-translate END
 		}
+		this.running_actions++;
 		try {
 			await action.do();
 		} catch (error) {
 			// Action aborted. This is usually expected behavior as actions throw errors if they shouldn't run.
 			return { status: 'aborted', reason: error };
+		} finally {
+			this.running_actions--;
 		}
 		// Remove all redo actions from history
 		if (this.action_history_index < this.action_history.length) {

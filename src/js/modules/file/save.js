@@ -1214,9 +1214,12 @@ class File_save_class {
 	
 	
 	/**
-	 * exports all layers to JSON
+	 * all data of current document. Pixels are not copied: they are never changed in place.
+	 *
+	 * @returns {object} {info, user_fonts, layers, images}, images: [{id, link, width, height, mask}] of layers that have
+	 *     pixels or mask, link is null if there is only mask
 	 */
-	export_as_json() {
+	get_document_data() {
 		//get date
 		var today = new Date();
 		var yyyy = today.getFullYear();
@@ -1229,8 +1232,8 @@ class File_save_class {
 		var today = yyyy + '-' + mm + '-' + dd;
 
 		//data
-		var export_data = {};
-		export_data.info = {
+		var data = {};
+		data.info = {
 			width: config.WIDTH,
 			height: config.HEIGHT,
 			about: 'Image data with multi-layers. Can be opened using miniPaint - '
@@ -1242,10 +1245,10 @@ class File_save_class {
 		};
 
 		//fonts
-		export_data.user_fonts = config.user_fonts;
+		data.user_fonts = config.user_fonts;
 
 		//layers
-		export_data.layers = [];
+		data.layers = [];
 		for (var i in config.layers) {
 			var layer = {};
 			for (var j in config.layers[i]) {
@@ -1261,42 +1264,55 @@ class File_save_class {
 
 				layer[j] = config.layers[i][j];
 			}
-			export_data.layers.push(layer);
+			data.layers.push(layer);
 		}
 
 		//image data
-		export_data.data = [];
-		for (var i in config.layers) {
-			if (config.layers[i].type != 'image' && config.layers[i].mask != null) {
-				//only mask: adjustment, text, vector or group layer
-				export_data.data.push({
-					id: config.layers[i].id,
-					data: null,
-					mask: config.layers[i].mask.toDataURL("image/png"),
+		data.images = [];
+		for (var layer of config.layers) {
+			//adjustment, text, vector or group layer can have only mask
+			var is_image = layer.type == 'image';
+			if (is_image || layer.mask != null) {
+				data.images.push({
+					id: layer.id,
+					link: is_image ? layer.link : null,
+					width: is_image ? layer.width_original : null,
+					height: is_image ? layer.height_original : null,
+					mask: layer.mask || null,
 				});
 			}
-			if (config.layers[i].type != 'image')
-				continue;
+		}
+		return data;
+	}
 
-			var canvas = document.createElement('canvas');
-			canvas.width = config.layers[i].width_original;
-			canvas.height = config.layers[i].height_original;
-			this.disable_canvas_smooth(canvas.getContext("2d"));
+	/**
+	 * exports all layers to JSON
+	 */
+	export_as_json() {
+		var { images, ...export_data } = this.get_document_data();
 
-			canvas.getContext('2d').drawImage(config.layers[i].link, 0, 0);
-
-			var data_tmp = canvas.toDataURL("image/png");
+		//image data
+		export_data.data = [];
+		for (var image of images) {
 			var image_data = {
-				id: config.layers[i].id,
-				data: data_tmp,
+				id: image.id,
+				data: null,
 			};
-			if (config.layers[i].mask != null) {
+			if (image.link != null) {
+				var canvas = document.createElement('canvas');
+				canvas.width = image.width;
+				canvas.height = image.height;
+				this.disable_canvas_smooth(canvas.getContext("2d"));
+				canvas.getContext('2d').drawImage(image.link, 0, 0);
+				image_data.data = canvas.toDataURL("image/png");
+				canvas.width = 1;
+				canvas.height = 1;
+			}
+			if (image.mask != null) {
 				//layer mask: PNG, alpha = mask
-				image_data.mask = config.layers[i].mask.toDataURL("image/png");
+				image_data.mask = image.mask.toDataURL("image/png");
 			}
 			export_data.data.push(image_data);
-			canvas.width = 1;
-			canvas.height = 1;
 		}
 
 		return JSON.stringify(export_data, null, "\t");

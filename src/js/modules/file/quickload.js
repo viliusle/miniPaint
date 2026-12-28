@@ -1,6 +1,6 @@
-import config from './../../config.js';
-import Base_layers_class from './../../core/base-layers.js';
-import File_open_class from './open.js';
+import app from './../../app.js';
+import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import { quicksave_writer } from './../../libs/document-store.js';
 
 /** 
  * manages files / quick-load
@@ -9,20 +9,25 @@ import File_open_class from './open.js';
  */
 class File_quickload_class {
 
-	constructor() {
-		this.Base_layers = new Base_layers_class();
-		this.File_open = new File_open_class();
-	}
-
-	quickload() {
-		//load image data
-		var json = localStorage.getItem('quicksave_data');
-		if (json == '' || json == null) {
-			//nothing was found
-			return false;
+	async quickload() {
+		try {
+			//saving can be still running
+			await quicksave_writer.queue;
+			if (await app.FileOpen.load_stored_document(quicksave_writer.id, null, 'quick_load', 'Quick Load') != null) {
+				return;
+			}
+			//saved by older version
+			var json = localStorage.getItem('quicksave_data');
+			if (json == '' || json == null) {
+				alertify.warning('There is no quick save yet.');
+				return;
+			}
+			await app.FileOpen.load_json(json);
 		}
-
-		this.File_open.load_json(json);
+		catch (error) {
+			console.warn(error);
+			alertify.error('Quick save could not be loaded.');
+		}
 	}
 
 }

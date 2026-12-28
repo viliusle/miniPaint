@@ -10,6 +10,7 @@ import Tools_settings_class from './../tools/settings.js';
 import GUI_tools_class from "../../core/gui/gui-tools";
 import { validate_parents } from './../../libs/layer-groups.js';
 import { can_pick_files, pick_open_files } from './../../libs/file-access.js';
+import { read_document } from './../../libs/document-store.js';
 import {
 	get_files, get_html_image, get_text_image, get_text_svg, read_directories,
 } from './../../libs/data-transfer.js';
@@ -810,8 +811,11 @@ class File_open_class {
 	/**
 	 * @param {string|object} data
 	 * @param {object|null} document_file where to save it later, see app.DocumentFile
+	 * @param {string} action_id
+	 * @param {string} action_name
+	 * @returns {Promise<boolean>} true if document was replaced
 	 */
-	async load_json(data, document_file = null) {
+	async load_json(data, document_file = null, action_id = 'open_json_file', action_name = 'Open JSON File') {
 		//older versions had boolean here, other websites can still use it
 		document_file = document_file || null;
 		var json;
@@ -951,7 +955,50 @@ class File_open_class {
 			}
 		}
 
-		await this.load_document(json, 'open_json_file', 'Open JSON File', document_file);
+		return await this.load_document(json, action_id, action_name, document_file);
+	}
+
+	/**
+	 * replaces current document with the one saved in browser, see libs/document-store.js
+	 *
+	 * @param {string} id
+	 * @param {object|null} document_file
+	 * @param {string} action_id
+	 * @param {string} action_name
+	 * @returns {Promise<object|null>} saved record, null if there is no such document
+	 */
+	async load_stored_document(id, document_file, action_id, action_name) {
+		var saved = await read_document(id);
+		if (saved == null) {
+			return null;
+		}
+		var { record, blobs } = saved;
+		var bitmaps = [];
+		var decode = async (image_id) => {
+			if (image_id == null) {
+				return null;
+			}
+			var bitmap = await createImageBitmap(blobs.get(image_id));
+			bitmaps.push(bitmap);
+			return bitmap;
+		};
+		try {
+			var json = JSON.parse(record.json);
+			json.data = [];
+			for (var item of record.images) {
+				json.data.push({ id: item.id, data: await decode(item.data), mask: await decode(item.mask) });
+			}
+			//pixels are copied there
+			if (!await this.load_json(json, document_file, action_id, action_name)) {
+				//no-translate BEGIN
+				throw new Error('Saved document could not be opened');
+				//no-translate END
+			}
+		}
+		finally {
+			bitmaps.forEach((bitmap) => bitmap.close());
+		}
+		return record;
 	}
 
 	/**
@@ -961,6 +1008,7 @@ class File_open_class {
 	 * @param {string} action_id
 	 * @param {string} action_name
 	 * @param {object|null} document_file where to save it later, see app.DocumentFile
+	 * @returns {Promise<boolean>} true if document was replaced
 	 */
 	async load_document(json, action_id, action_name, document_file = null) {
 		validate_ids(json);
@@ -1032,10 +1080,11 @@ class File_open_class {
 			}),
 			new app.Actions.Prepare_canvas_action('do')
 		);
-		await app.State.do_action(
+		const result = await app.State.do_action(
 			new app.Actions.Bundle_action(action_id, action_name, actions)
 		);
 		app.DocumentFile.mark_saved(document_file);
+		return result.status == 'completed';
 	}
 
 	/**

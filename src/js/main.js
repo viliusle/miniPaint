@@ -22,6 +22,7 @@ import Base_state_class from './core/base-state.js';
 import Base_search_class from './core/base-search.js';
 import Base_selection_mask_class from './core/base-selection-mask.js';
 import Base_document_file_class from './core/base-document-file.js';
+import Base_autosave_class from './core/base-autosave.js';
 import Base_embed_class from './core/base-embed.js';
 import Base_touch_class from './core/base-touch.js';
 import Base_shortcuts_class from './core/base-shortcuts.js';
@@ -48,6 +49,7 @@ window.addEventListener('load', function (e) {
 	var Selection = new Base_selection_mask_class();
 	var Document_file = new Base_document_file_class();
 	var Shortcuts = new Base_shortcuts_class();
+	var Autosave = new Base_autosave_class();
 
 	// Register singletons in app module
 	app.Actions = Actions;
@@ -55,6 +57,7 @@ window.addEventListener('load', function (e) {
 	app.FileOpen = File_open;
 	app.FileSave = File_save;
 	app.DocumentFile = Document_file;
+	app.Autosave = Autosave;
 	app.GUI = GUI;
 	app.Layers = Layers;
 	app.State = Base_state;
@@ -75,5 +78,6 @@ window.addEventListener('load', function (e) {
 	// Render all
 	GUI.init();
 	Layers.init();
+	Autosave.init();
 	app.Embed.set_ready();
 }, false);

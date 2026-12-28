@@ -80,6 +80,10 @@ const menuDefinition = [
 			{
 				name: 'Quick Load',
 				target: 'file/quickload.quickload'
+			},
+			{
+				name: 'Recover Unsaved Work',
+				target: 'file/recover.recover'
 			}
 		]
 	},

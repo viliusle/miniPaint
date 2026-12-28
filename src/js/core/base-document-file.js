@@ -97,6 +97,8 @@ class Base_document_file_class {
 			file.saved_action = action;
 		}
 		this.update_title();
+		//copy is not needed anymore
+		app.Autosave.schedule(0);
 	}
 
 	/**
@@ -121,6 +123,13 @@ class Base_document_file_class {
 		}
 		var action = this.get_last_change();
 		return action == null || action !== this.file.saved_action;
+	}
+
+	/**
+	 * @returns {boolean} true if something would be lost on exit, false also if document is empty
+	 */
+	has_unsaved_work() {
+		return this.has_unsaved_changes() && (config.layers.length > 1 || !app.Layers.is_layer_empty(config.layer.id));
 	}
 
 	update_title() {

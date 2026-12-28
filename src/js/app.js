@@ -8,6 +8,7 @@ export default {
 	FileOpen: null,
 	FileSave: null,
 	DocumentFile: null,
+	Autosave: null,
 	Embed: null,
 	Actions: null,
 	Selection: null,

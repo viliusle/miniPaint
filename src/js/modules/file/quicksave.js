@@ -1,7 +1,6 @@
-import config from './../../config.js';
-import File_save_class from './save.js';
-import Dialog_class from './../../libs/popup.js';
+import app from './../../app.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import { quicksave_writer } from './../../libs/document-store.js';
 
 /** 
  * manages files / quick-save
@@ -10,19 +9,30 @@ import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.j
  */
 class File_quicksave_class {
 
-	constructor() {
-		this.POP = new Dialog_class();
-		this.File_save = new File_save_class();
-	}
-
-	quicksave() {
-		//save image data
-		var data_json = this.File_save.export_as_json();
-		if (data_json.length > 5000000) {
-			alertify.error('Sorry, image is too big, max 5 MB.');
-			return false;
+	async quicksave() {
+		try {
+			await app.DocumentFile.show_progress(
+				() => quicksave_writer.write(app.FileSave.get_document_data())
+			);
 		}
-		localStorage.setItem('quicksave_data', data_json);
+		catch (error) {
+			console.warn(error);
+			if (error?.name == 'QuotaExceededError') {
+				alertify.error('There is not enough space in browser storage.');
+			}
+			else {
+				alertify.error('Document could not be saved in browser.');
+			}
+			return;
+		}
+		try {
+			//older versions saved it here
+			localStorage.removeItem('quicksave_data');
+		}
+		catch (error) {
+			//no storage
+		}
+		alertify.success('Saved');
 	}
 
 }
