@@ -36,6 +36,10 @@ class Tools_colorToAlpha_class {
 				{name: "transparency", title: "Transparency threshold:", value: 0, range: [0, 100], comment: '%'},
 				{name: "opacity", title: "Opacity threshold:", value: 100, range: [0, 100], comment: '%'},
 				{name: "keep_colors", title: "Keep original colors:", value: false},
+				{
+					title: "Tip:",
+					html: '<span class="trn">To keep the original pixels, use a mask instead: Select → Color Range, then Layer → Mask → Add Mask: Hide.</span>',
+				},
 			],
 			on_finish: function (params) {
 				return _this.save(params);

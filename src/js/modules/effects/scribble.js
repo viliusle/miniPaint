@@ -19,6 +19,7 @@ class Effects_scribble_class extends Base_effect_class {
 			{name: "paper", title: "Paper color:", value: '#ffffff', type: 'color'},
 			{name: "transparent", title: "Transparent paper:", value: false},
 			{name: "seed", title: "Variation:", value: 1, range: [1, 100]},
+			{title: "Tip:", html: '<span class="trn">Works best after removing the background.</span>'},
 		]);
 		this.Helper = new Helper_class();
 	}
