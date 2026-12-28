@@ -4,7 +4,8 @@ import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import Layer_mask_class, { NO_POSITION } from './mask.js';
 import { get_default_data, curve_function, get_auto_levels, compile_adjustment, apply_adjustment, HUE_RANGES,
-	hue_range_weight } from './../../libs/adjustments.js';
+	hue_range_weight, get_gradient_colors, get_valid_stops, parse_hex } from './../../libs/adjustments.js';
+import { parse_cube } from './../../libs/cube-lut.js';
 import { rgb_to_hsl, hsl_to_rgb } from './../../libs/hsl.js';
 import { Live_histogram, CHANNEL_TITLES, CHANNEL_COLORS } from './../../libs/live-histogram.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
@@ -15,11 +16,35 @@ const TITLES = {
 	hue_saturation: 'Hue / Saturation',
 	exposure: 'Exposure',
 	color_balance: 'Color Balance',
+	brightness_contrast: 'Brightness / Contrast',
+	vibrance: 'Vibrance',
+	black_white: 'Black and White',
+	channel_mixer: 'Channel Mixer',
+	selective_color: 'Selective Color',
+	gradient_map: 'Gradient Map',
+	color_lookup: 'Color Lookup (LUT)',
 };
 
 //select value in Hue / Saturation dialog -> color range key
 const RANGE_TITLES = { 'Master': 'master', 'Reds': 'reds', 'Yellows': 'yellows', 'Greens': 'greens', 'Cyans': 'cyans',
 	'Blues': 'blues', 'Magentas': 'magentas' };
+
+const INK_TITLES = { 'Reds': 'reds', 'Yellows': 'yellows', 'Greens': 'greens', 'Cyans': 'cyans', 'Blues': 'blues',
+	'Magentas': 'magentas', 'Whites': 'whites', 'Neutrals': 'neutrals', 'Blacks': 'blacks' };
+const OUTPUT_TITLES = { 'Red': 'red', 'Green': 'green', 'Blue': 'blue', 'Gray': 'gray' };
+
+//Kinds with several groups of same sliders. name: select that switches between them, titles: value of select -> key of
+//data with values of sliders ('master' - data itself). First one is selected when dialog is opened.
+const SECTIONS = {
+	levels: { name: 'channel', titles: CHANNEL_TITLES },
+	curves: { name: 'channel', titles: CHANNEL_TITLES },
+	hue_saturation: { name: 'range', titles: RANGE_TITLES },
+	channel_mixer: { name: 'output', titles: OUTPUT_TITLES },
+	selective_color: { name: 'range', titles: INK_TITLES },
+};
+
+//checkboxes that belong to data itself, not to selected section
+const FLAGS = ['colorize', 'monochrome', 'absolute'];
 
 //eyedroppers of Levels dialog
 const LEVELS_PICKERS = { black: 'Black point', gray: 'Gray point', white: 'White point' };
@@ -31,6 +56,10 @@ const PICK_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'
 const CURVE_PADDING = 8;
 const CURVE_SIZE = 256 + CURVE_PADDING * 2;
 const POINT_DISTANCE = 10;
+
+//gradient editor: gradient is 256 px wide, with padding on each side, markers of colors are below it
+const GRADIENT_HEIGHT = 24;
+const GRADIENT_MARKER = 14;
 
 /**
  * Layer > Adjustment Layer: layers that change colors of everything below them, without changing pixels (see
@@ -62,6 +91,34 @@ class Layer_adjustment_class {
 
 	color_balance() {
 		return this.add('color_balance');
+	}
+
+	brightness_contrast() {
+		return this.add('brightness_contrast');
+	}
+
+	vibrance() {
+		return this.add('vibrance');
+	}
+
+	black_white() {
+		return this.add('black_white');
+	}
+
+	channel_mixer() {
+		return this.add('channel_mixer');
+	}
+
+	selective_color() {
+		return this.add('selective_color');
+	}
+
+	gradient_map() {
+		return this.add('gradient_map');
+	}
+
+	color_lookup() {
+		return this.add('color_lookup');
 	}
 
 	/**
@@ -218,35 +275,44 @@ class Layer_adjustment_class {
 		var finished = false;
 		//changed copy, channels are edited separately
 		var data = JSON.parse(JSON.stringify(options.data));
-		var channel = 'rgb';
-		var range = 'master';
+		//old data can be without some values
+		for (var [key, value] of Object.entries(get_default_data(kind))) {
+			if (data[key] === undefined) {
+				data[key] = value;
+			}
+		}
+		if (kind == 'gradient_map') {
+			data.stops = get_valid_stops(data.stops);
+		}
+		var sections = SECTIONS[kind] || null;
+		var section = sections != null ? Object.values(sections.titles)[0] : 'master';
 		var preview = true;
 		var histogram = null;
 		var curve_editor = null;
+		var gradient_editor = null;
 		var picker = new Canvas_picker();
 		var popup_el = null;
 
 		//new object each time: it is used to detect changes
 		var get_result = () => JSON.parse(JSON.stringify(data));
 		//object that has values of sliders
-		var get_values = () => {
-			if (kind == 'levels') {
-				return data[channel];
-			}
-			if (kind == 'hue_saturation' && range != 'master') {
-				return data[range];
-			}
-			return data;
-		};
+		var get_values = () => section == 'master' ? data : data[section];
 		var draw = () => {
 			if (kind == 'levels') {
-				histogram.draw_canvas(popup_el.querySelector('#adjustment_histogram'), channel);
+				histogram.draw_canvas(popup_el.querySelector('#adjustment_histogram'), section);
 			}
 			else if (kind == 'curves') {
 				curve_editor.draw();
 			}
 			else if (kind == 'hue_saturation') {
-				draw_hue_bar(popup_el.querySelector('#adjustment_hue_bar'), data, range);
+				draw_hue_bar(popup_el.querySelector('#adjustment_hue_bar'), data, section);
+			}
+			else if (kind == 'gradient_map') {
+				gradient_editor.draw();
+			}
+			else if (kind == 'color_lookup') {
+				//name is from file
+				popup_el.querySelector('#adjustment_lut_name').textContent = data.name;
 			}
 		};
 		var changed = () => {
@@ -259,28 +325,44 @@ class Layer_adjustment_class {
 			draw();
 		};
 		//shows values of other channel or color range
-		var select = (name, value) => {
-			if (name == 'range') {
-				range = value;
-			}
-			else {
-				channel = value;
-			}
-			var input = popup_el.querySelector('#pop_data_' + name);
-			var titles = name == 'range' ? RANGE_TITLES : CHANNEL_TITLES;
-			input.value = Object.keys(titles).find((title) => titles[title] == value);
+		var select = (value) => {
+			section = value;
+			popup_el.querySelector('#pop_data_' + sections.name).value = Object.keys(sections.titles)
+				.find((title) => sections.titles[title] == value);
 			_this.set_inputs(get_values());
 			draw();
 		};
-		var update_range_input = () => {
-			if (kind != 'hue_saturation') {
+		var update_section_input = () => {
+			if (kind == 'hue_saturation') {
+				//color ranges are not used with colorize
+				if (data.colorize && section != 'master') {
+					select('master');
+				}
+				popup_el.querySelector('#pop_data_range').disabled = data.colorize === true;
+			}
+			else if (kind == 'channel_mixer') {
+				//gray is the only output of monochrome, and is not used without it
+				if (data.monochrome != (section == 'gray')) {
+					select(data.monochrome ? 'gray' : 'red');
+				}
+				var input = popup_el.querySelector('#pop_data_output');
+				input.disabled = data.monochrome === true;
+				input.querySelector('option[value="Gray"]').hidden = data.monochrome !== true;
+			}
+		};
+		var load_lut = async (file) => {
+			try {
+				var lut = parse_cube(await file.text());
+			}
+			catch {
+				alertify.error('LUT file could not be read. Only .cube files are supported.');
 				return;
 			}
-			//color ranges are not used with colorize
-			if (data.colorize && range != 'master') {
-				select('range', 'master');
+			if (finished || !popup_el.isConnected) {
+				return;
 			}
-			popup_el.querySelector('#pop_data_range').disabled = data.colorize === true;
+			Object.assign(data, lut, { name: file.name.replace(/\.cube$/i, '') });
+			changed();
 		};
 		//eyedropper buttons
 		var set_picking = (mode) => {
@@ -311,12 +393,12 @@ class Layer_adjustment_class {
 						alertify.message('Color ranges are not used with Colorize.');
 						return;
 					}
-					select('range', HUE_RANGES[Math.round(hue * 6) % 6]);
+					select(HUE_RANGES[Math.round(hue * 6) % 6]);
 				}
 			});
 		};
 
-		var params = this.get_params(kind, get_values());
+		var params = this.get_params(kind, get_values(), data);
 		params.push({ name: 'preview', title: 'Preview:', value: true });
 		params.push({ title: '', html: '<button type="button" class="button trn" id="adjustment_reset">Reset</button>' });
 
@@ -335,17 +417,38 @@ class Layer_adjustment_class {
 				if (kind == 'curves') {
 					curve_editor = new Curve_editor(popup.el.querySelector('#adjustment_curve'),
 						popup.el.querySelector('#adjustment_info'), {
-							get_channel: () => channel,
+							get_channel: () => section,
 							get_data: () => data,
-							draw_histogram: (ctx) => histogram.draw(ctx, channel, 256, 256),
+							draw_histogram: (ctx) => histogram.draw(ctx, section, 256, 256),
 							on_change: changed,
 						});
+				}
+				if (kind == 'gradient_map') {
+					gradient_editor = new Gradient_editor(popup.el.querySelector('#adjustment_gradient'), {
+						get_stops: () => data.stops,
+						on_select: (color) => _this.set_inputs({ stop_color: color }),
+						on_change: changed,
+					});
+				}
+				if (kind == 'color_lookup') {
+					var file_input = popup.el.querySelector('#adjustment_lut_file');
+					popup.el.querySelector('#adjustment_lut_load').addEventListener('click', () => file_input.click());
+					file_input.addEventListener('change', () => {
+						if (file_input.files.length > 0) {
+							load_lut(file_input.files[0]);
+						}
+						//same file can be selected again
+						file_input.value = '';
+					});
 				}
 				popup.el.querySelector('#adjustment_reset').addEventListener('click', () => {
 					data = get_default_data(kind);
 					_this.set_inputs(data);
 					_this.set_inputs(get_values());
-					update_range_input();
+					update_section_input();
+					if (gradient_editor != null) {
+						gradient_editor.select(0);
+					}
 					changed();
 				});
 				var auto = popup.el.querySelector('#adjustment_auto');
@@ -361,34 +464,42 @@ class Layer_adjustment_class {
 						set_picking(button.classList.contains('active') ? null : button.dataset.pick);
 					});
 				}
-				update_range_input();
+				update_section_input();
 				draw();
 			},
 			on_change: function (params) {
-				if (params.channel != undefined && CHANNEL_TITLES[params.channel] != channel) {
-					//other channel selected: show its values
-					select('channel', CHANNEL_TITLES[params.channel]);
-					return;
-				}
-				if (params.range != undefined && RANGE_TITLES[params.range] != range) {
-					select('range', RANGE_TITLES[params.range]);
+				if (sections != null && sections.titles[params[sections.name]] != section) {
+					//other channel or range selected: show its values
+					select(sections.titles[params[sections.name]]);
 					return;
 				}
 				if (params.preview !== undefined && params.preview !== preview) {
 					//without adjustment
 					preview = params.preview;
-					options.on_preview(preview ? get_result() : get_default_data(kind));
+					//default curves change nothing
+					options.on_preview(preview ? get_result() : get_default_data('curves'));
 					return;
 				}
-				if (kind == 'hue_saturation' && params.colorize !== undefined && params.colorize !== data.colorize) {
-					data.colorize = params.colorize;
-					update_range_input();
+				var old_section = section;
+				for (var flag of FLAGS) {
+					if (data[flag] !== undefined && params[flag] !== undefined && params[flag] !== data[flag]) {
+						data[flag] = params[flag];
+						update_section_input();
+					}
+				}
+				if (section != old_section) {
+					//params are values of other section
+					changed();
+					return;
 				}
 				var values = get_values();
 				for (var name in values) {
-					if (params[name] !== undefined && name != 'colorize') {
+					if (params[name] !== undefined && !FLAGS.includes(name)) {
 						values[name] = params[name];
 					}
+				}
+				if (gradient_editor != null) {
+					gradient_editor.set_color(params.stop_color);
 				}
 				changed();
 			},
@@ -414,14 +525,22 @@ class Layer_adjustment_class {
 	 * returns dialog parameters
 	 *
 	 * @param {string} kind
-	 * @param {object} values
+	 * @param {object} values values of sliders, of first section
+	 * @param {object} data all values
 	 * @returns {object[]}
 	 */
-	get_params(kind, values) {
+	get_params(kind, values, data) {
+		//values can be from any file and are written into HTML
 		var range = (name, title, min, max, step) => ({
-			name: name, title: title + ':', value: values[name], range: [min, max], step: step || 1,
+			name: name, title: title + ':', value: Number(values[name]) || 0, range: [min, max], step: step || 1,
 		});
-		var channel = { name: 'channel', title: 'Channel:', type: 'select', value: 'RGB', values: Object.keys(CHANNEL_TITLES) };
+		var checkbox = (name, title) => ({ name: name, title: title + ':', value: data[name] === true });
+		var color = (name, title, value) => ({ name: name, title: title + ':', type: 'color', value: to_hex(value) });
+		var get_section_select = (title) => {
+			var titles = Object.keys(SECTIONS[kind].titles);
+			return { name: SECTIONS[kind].name, title: title + ':', type: 'select', value: titles[0], values: titles };
+		};
+		var channel = SECTIONS[kind] && SECTIONS[kind].name == 'channel' ? get_section_select('Channel') : null;
 
 		if (kind == 'levels') {
 			var buttons = '<button type="button" class="button trn" id="adjustment_auto">Auto</button>';
@@ -450,13 +569,13 @@ class Layer_adjustment_class {
 		}
 		if (kind == 'hue_saturation') {
 			return [
-				{ name: 'range', title: 'Range:', type: 'select', value: 'Master', values: Object.keys(RANGE_TITLES) },
+				get_section_select('Range'),
 				{ function: () => '<canvas id="adjustment_hue_bar" class="adjustment_hue_bar" width="256" height="26"></canvas>' },
 				{ title: '', html: '<button type="button" class="button trn adjustment_pick" data-pick="range">Pick range</button>' },
 				range('hue', 'Hue', -180, 180),
 				range('saturation', 'Saturation', -100, 100),
 				range('lightness', 'Lightness', -100, 100),
-				{ name: 'colorize', title: 'Colorize:', value: values.colorize },
+				checkbox('colorize', 'Colorize'),
 			];
 		}
 		if (kind == 'exposure') {
@@ -464,6 +583,67 @@ class Layer_adjustment_class {
 				range('exposure', 'Exposure', -5, 5, 0.05),
 				range('offset', 'Offset', -0.5, 0.5, 0.005),
 				range('gamma', 'Gamma', 0.1, 5, 0.01),
+			];
+		}
+		if (kind == 'brightness_contrast') {
+			return [
+				range('brightness', 'Brightness', -150, 150),
+				range('contrast', 'Contrast', -100, 100),
+				checkbox('legacy', 'Legacy'),
+			];
+		}
+		if (kind == 'vibrance') {
+			return [
+				range('vibrance', 'Vibrance', -100, 100),
+				range('saturation', 'Saturation', -100, 100),
+			];
+		}
+		if (kind == 'black_white') {
+			return [
+				range('reds', 'Reds', -200, 300),
+				range('yellows', 'Yellows', -200, 300),
+				range('greens', 'Greens', -200, 300),
+				range('cyans', 'Cyans', -200, 300),
+				range('blues', 'Blues', -200, 300),
+				range('magentas', 'Magentas', -200, 300),
+				checkbox('tint', 'Tint'),
+				color('tint_color', 'Tint color', data.tint_color),
+			];
+		}
+		if (kind == 'channel_mixer') {
+			return [
+				get_section_select('Output channel'),
+				range('red', 'Red', -200, 200),
+				range('green', 'Green', -200, 200),
+				range('blue', 'Blue', -200, 200),
+				range('constant', 'Constant', -200, 200),
+				checkbox('monochrome', 'Monochrome'),
+			];
+		}
+		if (kind == 'selective_color') {
+			return [
+				get_section_select('Range'),
+				range('cyan', 'Cyan', -100, 100),
+				range('magenta', 'Magenta', -100, 100),
+				range('yellow', 'Yellow', -100, 100),
+				range('black', 'Black', -100, 100),
+				checkbox('absolute', 'Absolute'),
+			];
+		}
+		if (kind == 'gradient_map') {
+			return [
+				{ function: () => '<canvas id="adjustment_gradient" class="adjustment_gradient" width="' + CURVE_SIZE
+					+ '" height="' + (GRADIENT_HEIGHT + GRADIENT_MARKER) + '"></canvas>'
+					+ '<div class="trn">Click to add color, double click to remove it.</div>' },
+				color('stop_color', 'Color', data.stops[0][1]),
+				checkbox('reverse', 'Reverse'),
+			];
+		}
+		if (kind == 'color_lookup') {
+			return [
+				{ title: 'File:', html: '<div id="adjustment_lut_name" class="adjustment_lut_name"></div>' },
+				{ title: '', html: '<button type="button" class="button trn" id="adjustment_lut_load">Load .cube file</button>'
+					+ '<input type="file" id="adjustment_lut_file" accept=".cube" hidden>' },
 			];
 		}
 		//color balance
@@ -474,7 +654,7 @@ class Layer_adjustment_class {
 			params.push(range(tone + '_green', 'Magenta - Green', -100, 100));
 			params.push(range(tone + '_blue', 'Yellow - Blue', -100, 100));
 		}
-		params.push({ name: 'preserve_luminosity', title: 'Preserve luminosity:', value: values.preserve_luminosity });
+		params.push(checkbox('preserve_luminosity', 'Preserve luminosity'));
 		return params;
 	}
 
@@ -484,17 +664,22 @@ class Layer_adjustment_class {
 	set_inputs(values) {
 		for (var name in values) {
 			var input = this.POP.el.querySelector('#pop_data_' + name);
-			if (input == null) {
+			if (input == null || (typeof values[name] == 'object')) {
+				//object: values of section with same name as slider
 				continue;
 			}
 			if (input.type == 'checkbox') {
 				input.checked = values[name];
 				continue;
 			}
+			if (input.type == 'color') {
+				$(input.closest('.ui_color_input')).uiColorInput('set_value', to_hex(values[name]));
+				continue;
+			}
 			input.value = values[name];
 			var value_cell = input.parentNode.nextElementSibling;
 			if (value_cell != null) {
-				value_cell.innerHTML = values[name];
+				value_cell.textContent = values[name];
 			}
 		}
 	}
@@ -628,6 +813,13 @@ function draw_hue_bar(canvas, data, range) {
 		ctx.fillRect(x, 11, 1, 4);
 	}
 	ctx.globalAlpha = 1;
+}
+
+/**
+ * returns valid color #rrggbb, black if it was not valid
+ */
+function to_hex(color) {
+	return '#' + parse_hex(color).map((value) => value.toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -835,6 +1027,141 @@ class Curve_editor {
 			ctx.stroke();
 		}
 		this.info.textContent = this.dragged != null ? this.dragged[0] + ' → ' + this.dragged[1] : '';
+	}
+
+}
+
+/**
+ * gradient on canvas: click adds color, drag moves it, double click removes it
+ */
+class Gradient_editor {
+
+	/**
+	 * @param {HTMLCanvasElement} canvas
+	 * @param {object} options
+	 * @param {function} options.get_stops array of [position, color], changed in place
+	 * @param {function} options.on_select called with color of selected stop
+	 * @param {function} options.on_change
+	 */
+	constructor(canvas, options) {
+		this.canvas = canvas;
+		this.options = options;
+		this.selected = options.get_stops()[0];
+		this.is_dragged = false;
+
+		canvas.addEventListener('pointerdown', (event) => this.pointerdown(event));
+		canvas.addEventListener('pointermove', (event) => this.pointermove(event));
+		canvas.addEventListener('pointerup', () => { this.is_dragged = false; });
+		canvas.addEventListener('pointercancel', () => { this.is_dragged = false; });
+		canvas.addEventListener('dblclick', (event) => this.remove(event));
+	}
+
+	select(index) {
+		this.selected = this.options.get_stops()[index];
+		this.options.on_select(this.selected[1]);
+		this.draw();
+	}
+
+	/**
+	 * changes color of selected stop
+	 */
+	set_color(color) {
+		this.selected[1] = to_hex(color);
+	}
+
+	/**
+	 * returns mouse position 0-255
+	 */
+	get_position(event) {
+		var rect = this.canvas.getBoundingClientRect();
+		var x = (event.clientX - rect.left - this.canvas.clientLeft) * CURVE_SIZE / this.canvas.clientWidth;
+		return Math.min(255, Math.max(0, Math.round(x - CURVE_PADDING)));
+	}
+
+	/**
+	 * returns index of nearest stop, -1 if it is too far
+	 */
+	find_stop(position) {
+		var stops = this.options.get_stops();
+		var distances = stops.map((stop) => Math.abs(stop[0] - position));
+		var min_distance = Math.min(...distances);
+		return min_distance <= POINT_DISTANCE ? distances.indexOf(min_distance) : -1;
+	}
+
+	pointerdown(event) {
+		if (event.button != 0) {
+			return;
+		}
+		event.preventDefault();
+		var position = this.get_position(event);
+		var stops = this.options.get_stops();
+		var index = this.find_stop(position);
+		if (index == -1) {
+			var color = get_gradient_colors(stops).subarray(position * 3, position * 3 + 3);
+			index = stops.findIndex((stop) => stop[0] > position);
+			index = index == -1 ? stops.length : index;
+			stops.splice(index, 0, [position, '#' + Array.from(color, (value) => value.toString(16).padStart(2, '0')).join('')]);
+			this.options.on_change();
+		}
+		this.select(index);
+		this.is_dragged = true;
+		this.canvas.setPointerCapture(event.pointerId);
+	}
+
+	pointermove(event) {
+		if (!this.is_dragged) {
+			return;
+		}
+		//stop stays between its neighbours
+		var stops = this.options.get_stops();
+		var index = stops.indexOf(this.selected);
+		var min = index > 0 ? stops[index - 1][0] : 0;
+		var max = index < stops.length - 1 ? stops[index + 1][0] : 255;
+		this.selected[0] = Math.min(max, Math.max(min, this.get_position(event)));
+		this.options.on_change();
+	}
+
+	remove(event) {
+		var stops = this.options.get_stops();
+		var index = this.find_stop(this.get_position(event));
+		if (index == -1 || stops.length <= 2) {
+			return;
+		}
+		stops.splice(index, 1);
+		this.select(0);
+		this.options.on_change();
+	}
+
+	draw() {
+		var ctx = this.canvas.getContext('2d');
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+		ctx.translate(CURVE_PADDING, 0);
+
+		var stops = this.options.get_stops();
+		var colors = get_gradient_colors(stops);
+		for (var x = 0; x < 256; x++) {
+			ctx.fillStyle = 'rgb(' + colors.subarray(x * 3, x * 3 + 3).join(',') + ')';
+			ctx.fillRect(x, 0, 1, GRADIENT_HEIGHT);
+		}
+		for (var stop of stops) {
+			ctx.beginPath();
+			ctx.moveTo(stop[0] + 0.5, GRADIENT_HEIGHT - 3);
+			ctx.lineTo(stop[0] + 6, GRADIENT_HEIGHT + 4);
+			ctx.lineTo(stop[0] + 6, GRADIENT_HEIGHT + GRADIENT_MARKER - 2);
+			ctx.lineTo(stop[0] - 5, GRADIENT_HEIGHT + GRADIENT_MARKER - 2);
+			ctx.lineTo(stop[0] - 5, GRADIENT_HEIGHT + 4);
+			ctx.closePath();
+			ctx.fillStyle = to_hex(stop[1]);
+			ctx.fill();
+			//white line is visible on dark theme and dark colors, selected one is thicker
+			ctx.strokeStyle = '#ffffff';
+			ctx.lineWidth = stop === this.selected ? 4 : 2.5;
+			ctx.stroke();
+			ctx.strokeStyle = '#000000';
+			ctx.lineWidth = stop === this.selected ? 2 : 1;
+			ctx.stroke();
+		}
 	}
 
 }

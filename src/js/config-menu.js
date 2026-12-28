@@ -582,6 +582,11 @@ const menuDefinition = [
 				name: 'Adjustment Layer',
 				children: [
 					{
+						name: 'Brightness / Contrast',
+						ellipsis: true,
+						target: 'layer/adjustment.brightness_contrast'
+					},
+					{
 						name: 'Levels',
 						ellipsis: true,
 						target: 'layer/adjustment.levels'
@@ -592,19 +597,55 @@ const menuDefinition = [
 						target: 'layer/adjustment.curves'
 					},
 					{
-						name: 'Hue / Saturation',
-						ellipsis: true,
-						target: 'layer/adjustment.hue_saturation'
-					},
-					{
 						name: 'Exposure',
 						ellipsis: true,
 						target: 'layer/adjustment.exposure'
 					},
 					{
+						divider: true
+					},
+					{
+						name: 'Vibrance',
+						ellipsis: true,
+						target: 'layer/adjustment.vibrance'
+					},
+					{
+						name: 'Hue / Saturation',
+						ellipsis: true,
+						target: 'layer/adjustment.hue_saturation'
+					},
+					{
 						name: 'Color Balance',
 						ellipsis: true,
 						target: 'layer/adjustment.color_balance'
+					},
+					{
+						name: 'Black and White',
+						ellipsis: true,
+						target: 'layer/adjustment.black_white'
+					},
+					{
+						name: 'Channel Mixer',
+						ellipsis: true,
+						target: 'layer/adjustment.channel_mixer'
+					},
+					{
+						name: 'Selective Color',
+						ellipsis: true,
+						target: 'layer/adjustment.selective_color'
+					},
+					{
+						divider: true
+					},
+					{
+						name: 'Gradient Map',
+						ellipsis: true,
+						target: 'layer/adjustment.gradient_map'
+					},
+					{
+						name: 'Color Lookup (LUT)',
+						ellipsis: true,
+						target: 'layer/adjustment.color_lookup'
 					},
 					{
 						divider: true

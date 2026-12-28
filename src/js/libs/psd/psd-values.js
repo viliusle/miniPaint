@@ -7,7 +7,8 @@
  */
 
 import { PASS_THROUGH } from './../layer-groups.js';
-import { CHANNELS, HUE_RANGES, get_default_data } from './../adjustments.js';
+import { CHANNELS, HUE_RANGES, INK_RANGES, INKS, get_default_data, get_valid_stops } from './../adjustments.js';
+import { parse_cube, create_cube } from './../cube-lut.js';
 
 //PSD blend mode => composition. Modes without exact match are replaced with similar one.
 const BLEND_MODES = {
@@ -45,6 +46,7 @@ const SIMILAR_BLEND_MODES = {
 const COMPOSITIONS = Object.fromEntries(Object.entries(BLEND_MODES).map(([mode, composition]) => [composition, mode]));
 
 const TONES = ['shadows', 'midtones', 'highlights'];
+const INK_KEYS = { cyan: 'c', magenta: 'm', yellow: 'y', black: 'k' };
 const BALANCE_KEYS = { red: 'cyanRed', green: 'magentaGreen', blue: 'yellowBlue' };
 
 /**
@@ -230,22 +232,98 @@ export function adjustment_from_psd(adjustment, warn) {
 		return data;
 	}
 	if (type == 'black & white') {
-		warn('Black & White adjustment');
-		return Object.assign(get_default_data('hue_saturation'), { saturation: -100 });
+		data = get_default_data('black_white');
+		for (let name of HUE_RANGES) {
+			data[name] = adjustment[name] || 0;
+		}
+		data.tint = adjustment.useTint === true;
+		if (adjustment.tintColor) {
+			data.tint_color = color_from_psd(adjustment.tintColor);
+		}
+		return data;
 	}
 	if (type == 'brightness/contrast') {
-		//similar curve
-		warn('Brightness / Contrast adjustment');
-		var brightness = (adjustment.brightness || 0) / 2;
-		var contrast = (adjustment.contrast || 0) / 4;
-		data = get_default_data('curves');
-		data.rgb = [[0, 0], [64, 64 + brightness * 0.75 - contrast], [128, 128 + brightness],
-			[192, 192 + brightness * 0.75 + contrast], [255, 255]]
-			.map(([input, output]) => [input, Math.round(clamp(output, 0, 255))]);
+		return Object.assign(get_default_data('brightness_contrast'), {
+			brightness: adjustment.brightness || 0,
+			contrast: adjustment.contrast || 0,
+			legacy: adjustment.useLegacy === true,
+		});
+	}
+	if (type == 'vibrance') {
+		return Object.assign(get_default_data('vibrance'), {
+			vibrance: adjustment.vibrance || 0,
+			saturation: adjustment.saturation || 0,
+		});
+	}
+	if (type == 'channel mixer') {
+		data = get_default_data('channel_mixer');
+		for (let name of ['red', 'green', 'blue', 'gray']) {
+			if (adjustment[name]) {
+				let { red, green, blue, constant } = adjustment[name];
+				data[name] = { red, green, blue, constant };
+			}
+		}
+		data.monochrome = adjustment.monochrome === true;
 		return data;
+	}
+	if (type == 'selective color') {
+		data = get_default_data('selective_color');
+		for (let name of INK_RANGES) {
+			for (let ink of INKS) {
+				data[name][ink] = (adjustment[name] && adjustment[name][INK_KEYS[ink]]) || 0;
+			}
+		}
+		data.absolute = adjustment.mode == 'absolute';
+		return data;
+	}
+	if (type == 'gradient map') {
+		return gradient_map_from_psd(adjustment, warn);
+	}
+	if (type == 'color lookup' && adjustment.lut3DFileData && adjustment.lutFormat == 'cube') {
+		try {
+			data = Object.assign(get_default_data('color_lookup'), parse_cube(new TextDecoder().decode(adjustment.lut3DFileData)));
+			data.name = String(adjustment.name || adjustment.lut3DFileName || data.name).replace(/\.cube$/i, '');
+			return data;
+		}
+		catch {
+			//skipped, with warning
+		}
 	}
 	warn('some adjustment layers (skipped)');
 	return null;
+}
+
+function gradient_map_from_psd(adjustment, warn) {
+	var data = get_default_data('gradient_map');
+	data.reverse = adjustment.reverse === true;
+	var stops = (adjustment.colorStops || []).slice().sort((a, b) => a.location - b.location);
+	if (adjustment.gradientType == 'noise' || stops.length == 0) {
+		warn('noise gradients');
+		return data;
+	}
+	if ((adjustment.opacityStops || []).some((stop) => stop.opacity < 1)) {
+		warn('transparent colors of Gradient Map');
+	}
+	data.stops = [];
+	stops.forEach((stop, i) => {
+		var color = color_from_psd(stop.color);
+		data.stops.push([Math.round(stop.location * 255), color]);
+		//middle color is not in the middle: it becomes one more stop
+		var next = stops[i + 1];
+		var midpoint = stop.midpoint == null ? 0.5 : stop.midpoint;
+		if (next && Math.abs(midpoint - 0.5) > 0.01) {
+			var from = parse_color(color);
+			var to = parse_color(color_from_psd(next.color));
+			data.stops.push([
+				Math.round((stop.location + (next.location - stop.location) * midpoint) * 255),
+				color_from_psd({ r: (from.r + to.r) / 2, g: (from.g + to.g) / 2, b: (from.b + to.b) / 2 }),
+			]);
+		}
+	});
+	if (data.stops.length == 1) {
+		data.stops.push([255, data.stops[0][1]]);
+	}
+	return data;
 }
 
 //values are stored as 32 bit floats
@@ -255,9 +333,10 @@ function round(value) {
 
 /**
  * @param {object} data layer.data of adjustment layer
+ * @param {function} warn
  * @returns {object}
  */
-export function adjustment_to_psd(data) {
+export function adjustment_to_psd(data, warn) {
 	if (data.kind == 'levels') {
 		return {
 			type: 'levels',
@@ -319,6 +398,70 @@ export function adjustment_to_psd(data) {
 			}
 		}
 		return result;
+	}
+	var get_integer = (value) => Math.round(Number(value) || 0);
+	if (data.kind == 'brightness_contrast') {
+		var contrast = get_integer(data.contrast);
+		if (data.legacy !== true && contrast < -50) {
+			//limit of Photoshop
+			warn('low contrast of Brightness / Contrast');
+			contrast = -50;
+		}
+		return { type: 'brightness/contrast', brightness: get_integer(data.brightness), contrast: contrast,
+			useLegacy: data.legacy === true };
+	}
+	if (data.kind == 'vibrance') {
+		return { type: 'vibrance', vibrance: get_integer(data.vibrance), saturation: get_integer(data.saturation) };
+	}
+	if (data.kind == 'black_white') {
+		var result = { type: 'black & white', useTint: data.tint === true, tintColor: color_to_psd(data.tint_color) };
+		for (let name of HUE_RANGES) {
+			result[name] = get_integer(data[name]);
+		}
+		return result;
+	}
+	if (data.kind == 'channel_mixer') {
+		var result = { type: 'channel mixer', monochrome: data.monochrome === true };
+		for (let name of ['red', 'green', 'blue', 'gray']) {
+			var output = data[name] || {};
+			result[name] = { red: get_integer(output.red), green: get_integer(output.green), blue: get_integer(output.blue),
+				constant: get_integer(output.constant) };
+		}
+		return result;
+	}
+	if (data.kind == 'selective_color') {
+		var result = { type: 'selective color', mode: data.absolute === true ? 'absolute' : 'relative' };
+		for (let name of INK_RANGES) {
+			result[name] = {};
+			for (let ink of INKS) {
+				result[name][INK_KEYS[ink]] = get_integer(data[name] && data[name][ink]);
+			}
+		}
+		return result;
+	}
+	if (data.kind == 'gradient_map') {
+		return {
+			type: 'gradient map',
+			name: 'Custom',
+			gradientType: 'solid',
+			reverse: data.reverse === true,
+			dither: false,
+			smoothness: 0, //linear
+			colorStops: get_valid_stops(data.stops).map(([position, color]) => ({ color: color_to_psd(color), location: position / 255, midpoint: 0.5 })),
+			opacityStops: [{ opacity: 1, location: 0, midpoint: 0.5 }, { opacity: 1, location: 1, midpoint: 0.5 }],
+		};
+	}
+	if (data.kind == 'color_lookup') {
+		var name = String(data.name || 'LUT');
+		return {
+			type: 'color lookup',
+			lookupType: '3dlut',
+			name: name,
+			dither: false,
+			lutFormat: 'cube',
+			lut3DFileData: new TextEncoder().encode(create_cube(data)),
+			lut3DFileName: name + '.cube',
+		};
 	}
 	throw new Error('Unknown adjustment: ' + data.kind);
 }

@@ -237,6 +237,19 @@ test('adjustment values survive save and open', async ({ page }) => {
 			{ kind: 'exposure', exposure: 0.75, offset: 0.02, gamma: 1.2 },
 			{ kind: 'color_balance', shadows_red: 10, shadows_green: -20, shadows_blue: 30, midtones_red: -40, midtones_green: 50,
 				midtones_blue: -60, highlights_red: 70, highlights_green: -80, highlights_blue: 90, preserve_luminosity: false },
+			{ kind: 'brightness_contrast', brightness: 40, contrast: -30, legacy: false },
+			{ kind: 'brightness_contrast', brightness: -20, contrast: 60, legacy: true },
+			{ kind: 'vibrance', vibrance: 60, saturation: -15 },
+			{ kind: 'black_white', reds: 10, yellows: -20, greens: 130, cyans: 40, blues: 50, magentas: 60, tint: true, tint_color: '#c0a080' },
+			{ kind: 'channel_mixer', red: { red: 80, green: 30, blue: -10, constant: 5 }, green: { red: 0, green: 100, blue: 0, constant: 0 },
+				blue: { red: 20, green: 0, blue: 70, constant: -8 }, gray: { red: 40, green: 40, blue: 20, constant: 0 }, monochrome: false },
+			{ kind: 'channel_mixer', red: { red: 100, green: 0, blue: 0, constant: 0 }, green: { red: 0, green: 100, blue: 0, constant: 0 },
+				blue: { red: 0, green: 0, blue: 100, constant: 0 }, gray: { red: 50, green: 70, blue: -20, constant: 3 }, monochrome: true },
+			Object.assign({ kind: 'selective_color' }, Object.fromEntries(['reds', 'yellows', 'greens', 'cyans', 'blues', 'magentas', 'whites',
+				'neutrals', 'blacks'].map((name, i) => [name, { cyan: i * 10, magenta: 5 - i * 5, yellow: i, black: 40 - i * 10 }])), { absolute: true }),
+			{ kind: 'gradient_map', stops: [[0, '#102030'], [90, '#c04020'], [255, '#fff0a0']], reverse: true },
+			{ kind: 'color_lookup', name: 'Look', size: 2, table: btoa(String.fromCharCode(...[0, 0, 40, 255, 20, 0, 0, 200, 30, 230, 255, 0,
+				10, 0, 255, 255, 0, 200, 0, 255, 255, 255, 240, 220])), curve: null },
 		];
 		for (var data of list) {
 			await window.Layers.insert({ name: data.kind, type: 'adjustment', color: null, data: data,
@@ -246,9 +259,24 @@ test('adjustment values survive save and open', async ({ page }) => {
 	await h.wait_idle(page);
 	const read = () => page.evaluate(() => window.AppConfig.layers.filter((layer) => layer.type == 'adjustment').map((layer) => layer.data));
 	const before = await read();
-	expect(before.length).toBe(6);
+	expect(before.length).toBe(15);
 	await round_trip(page);
 	expect(await read()).toEqual(before);
+	await finish(page, report);
+});
+
+test('gradient map with midpoints, broken LUT', async ({ page }) => {
+	const report = await setup(page);
+	const color = (value) => ({ r: value, g: value, b: value });
+	await open(page, make_psd({ children: [
+		{ name: 'Image', left: 0, top: 0, imageData: image(40, 30, [100, 150, 200, 255]) },
+		{ name: 'Map', adjustment: { type: 'gradient map', gradientType: 'solid', opacityStops: [], colorStops: [
+			{ color: color(0), location: 0, midpoint: 0.2 }, { color: color(200), location: 1, midpoint: 0.5 }] } },
+		{ name: 'Broken', adjustment: { type: 'color lookup', lutFormat: 'cube', lut3DFileData: new TextEncoder().encode('LUT_3D_SIZE 9') } },
+	] }));
+	expect(await page.evaluate(() => window.__layer('Map').data.stops)).toEqual([[0, '#000000'], [51, '#646464'], [255, '#c8c8c8']]);
+	expect(await page.evaluate(() => window.__layer('Broken') == null)).toBe(true);
+	expect((await alerts(page, 'warning')).join()).toContain('adjustment layers');
 	await finish(page, report);
 });
 

@@ -3,11 +3,14 @@
  * Called for every rendered frame, so pixels should stay on GPU. Formulas must match adjustments.js.
  */
 
-import { compile_adjustment, apply_adjustment, BLEND_MODES } from './adjustments.js';
+import { compile_adjustment, apply_adjustment, BLEND_MODES, COLOR_CHANGES } from './adjustments.js';
 import { create_canvas } from './layer-image.js';
 
 //bigger images are processed in tiles
 const TILE_SIZE = 4096;
+
+//3D table of colors is stored in 2D texture as squares, one for each blue value, 8 in a row
+const TABLE_COLUMNS = 8;
 
 const VERTEX_SHADER = `
 attribute vec2 position;
@@ -32,6 +35,14 @@ uniform vec3 hsl;
 uniform bool use_ranges;
 uniform vec3 ranges[6]; //hue, saturation multiplier, lightness of color ranges
 uniform bool preserve_luminosity;
+uniform int color_change; //0 - none, others: COLOR_CHANGES in adjustments.js
+uniform vec4 color_values[9];
+uniform bool use_tint;
+uniform vec3 tint;
+uniform bool absolute;
+uniform sampler2D table;
+uniform float table_size;
+uniform vec2 table_pixels; //size of texture
 
 float luminosity(vec3 c) {
 	return dot(c, vec3(0.3, 0.59, 0.11));
@@ -83,6 +94,76 @@ vec3 hsl_to_rgb(float h, float s, float l) {
 	float chroma = (1.0 - abs(2.0 * l - 1.0)) * s;
 	vec3 k = mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0);
 	return l + chroma * (clamp(abs(k - 3.0) - 1.0, 0.0, 1.0) - 0.5);
+}
+vec3 table_color(vec3 cell) {
+	float row = floor(cell.b / 8.0);
+	vec2 square = vec2(cell.b - row * 8.0, row);
+	return texture2D(table, (square * table_size + cell.rg + 0.5) / table_pixels).rgb;
+}
+vec3 sample_table(vec3 c) {
+	vec3 position = clamp(c, 0.0, 1.0) * (table_size - 1.0);
+	vec3 cell = min(floor(position), table_size - 2.0);
+	vec3 part = position - cell;
+	float x = max3(part);
+	float n = min3(part);
+	float middle = max(min(part.r, part.g), min(max(part.r, part.g), part.b));
+	vec3 corner_1 = vec3(equal(part, vec3(x)));
+	vec3 corner_2 = vec3(notEqual(part, vec3(n)));
+	return table_color(cell) * (1.0 - x) + table_color(cell + corner_1) * (x - middle)
+		+ table_color(cell + corner_2) * (middle - n) + table_color(cell + 1.0) * n;
+}
+vec3 change_color(vec3 c) {
+	if (color_change == 2) { //vibrance
+		float strength = color_values[0].x * (1.0 - color_saturation(c));
+		float multiplier = (1.0 + (strength > 0.0 ? strength * 1.5 : strength)) * (1.0 + color_values[0].y);
+		float l = luminosity(c);
+		return set_luminosity(l + (c - l) * multiplier, l);
+	}
+	if (color_change == 4) { //channel_mixer
+		vec4 v = vec4(c, 1.0);
+		return clamp(vec3(dot(v, color_values[0]), dot(v, color_values[1]), dot(v, color_values[2])), 0.0, 1.0);
+	}
+	if (color_change == 5) { //gradient_map
+		float position = clamp(luminosity(c), 0.0, 1.0) * 255.0;
+		float index = min(floor(position), 254.0);
+		return mix(texture2D(table, vec2((index + 0.5) / 256.0, 0.5)).rgb, texture2D(table, vec2((index + 1.5) / 256.0, 0.5)).rgb,
+			position - index);
+	}
+	if (color_change == 6) { //color_lookup
+		return sample_table(c);
+	}
+	float x = max3(c);
+	float n = min3(c);
+	float middle = max(min(c.r, c.g), min(max(c.r, c.g), c.b));
+	float high = x - middle;
+	float low = middle - n;
+	float weights[9];
+	weights[0] = c.r == x ? high : 0.0;
+	weights[1] = c.b == n ? low : 0.0;
+	weights[2] = c.g == x ? high : 0.0;
+	weights[3] = c.r == n ? low : 0.0;
+	weights[4] = c.b == x ? high : 0.0;
+	weights[5] = c.g == n ? low : 0.0;
+	weights[6] = clamp(n * 2.0 - 1.0, 0.0, 1.0);
+	weights[7] = clamp(1.0 - abs(x - 0.5) - abs(n - 0.5), 0.0, 1.0);
+	weights[8] = clamp(1.0 - x * 2.0, 0.0, 1.0);
+	if (color_change == 1) { //black_white
+		float gray = n;
+		for (int i = 0; i < 6; i++) {
+			gray += weights[i] * color_values[i].x;
+		}
+		gray = clamp(gray, 0.0, 1.0);
+		return use_tint ? set_luminosity(tint, gray) : vec3(gray);
+	}
+	//selective_color
+	vec3 sum = c;
+	for (int i = 0; i < 9; i++) {
+		vec3 ink = color_values[i].rgb;
+		vec3 change = (-1.0 - ink) * color_values[i].a - ink;
+		if (!absolute) change *= 1.0 - c;
+		sum += clamp(change, -c, 1.0 - c) * weights[i];
+	}
+	return clamp(sum, 0.0, 1.0);
 }
 float hard_light(float b, float s) {
 	return s <= 0.5 ? b * 2.0 * s : b + (2.0 * s - 1.0) - b * (2.0 * s - 1.0);
@@ -160,6 +241,9 @@ void main() {
 		}
 		color = change_lightness(color, hsl.z);
 	}
+	if (color_change != 0) {
+		color = change_color(color);
+	}
 	if (preserve_luminosity) {
 		color = set_luminosity(color, luminosity(old));
 	}
@@ -213,7 +297,8 @@ class Renderer {
 
 		this.uniforms = {};
 		for (var name of ['image', 'lut', 'mask', 'use_mask', 'mask_color', 'opacity', 'mode', 'hsl_mode', 'hsl', 'use_ranges', 'ranges',
-			'preserve_luminosity']) {
+			'preserve_luminosity', 'color_change', 'color_values', 'use_tint', 'tint', 'absolute', 'table', 'table_size',
+			'table_pixels']) {
 			this.uniforms[name] = gl.getUniformLocation(program, name);
 		}
 		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -223,7 +308,7 @@ class Renderer {
 		gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
 		gl.disable(gl.BLEND);
-		['image', 'lut', 'mask'].forEach((name, unit) => {
+		['image', 'lut', 'mask', 'table'].forEach((name, unit) => {
 			gl.activeTexture(gl.TEXTURE0 + unit);
 			gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -235,6 +320,41 @@ class Renderer {
 			gl.uniform1i(this.uniforms[name], unit);
 		});
 		this.lut = null;
+		this.table = null;
+	}
+
+	/**
+	 * uploads table of gradient_map (256 colors) or color_lookup (3D table)
+	 */
+	set_table(type, table) {
+		if (this.table === table) {
+			return;
+		}
+		var { size, data } = table;
+		var is_3d = type == 'color_lookup';
+		var width = is_3d ? size * TABLE_COLUMNS : size;
+		var height = is_3d ? size * Math.ceil(size / TABLE_COLUMNS) : 1;
+		var pixels = new Uint8Array(width * height * 4);
+		for (var i = 0; i < data.length / 3; i++) {
+			var target = i;
+			if (is_3d) {
+				var blue = Math.floor(i / (size * size));
+				var x = i % size + (blue % TABLE_COLUMNS) * size;
+				var y = Math.floor(i / size) % size + Math.floor(blue / TABLE_COLUMNS) * size;
+				target = x + y * width;
+			}
+			pixels[target * 4] = data[i * 3];
+			pixels[target * 4 + 1] = data[i * 3 + 1];
+			pixels[target * 4 + 2] = data[i * 3 + 2];
+			pixels[target * 4 + 3] = 255;
+		}
+		var gl = this.gl;
+		gl.activeTexture(gl.TEXTURE3);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+		gl.uniform1f(this.uniforms.table_size, size);
+		gl.uniform2f(this.uniforms.table_pixels, width, height);
+		this.table = table;
 	}
 
 	set_program(program, options) {
@@ -253,6 +373,19 @@ class Renderer {
 			gl.uniform1i(uniforms.use_ranges, hsl.ranges != null ? 1 : 0);
 			if (hsl.ranges != null) {
 				gl.uniform3fv(uniforms.ranges, hsl.ranges);
+			}
+		}
+		var color = program.color;
+		gl.uniform1i(uniforms.color_change, color == null ? 0 : COLOR_CHANGES.indexOf(color.type) + 1);
+		if (color != null) {
+			gl.uniform4fv(uniforms.color_values, color.values);
+			gl.uniform1i(uniforms.use_tint, color.tint != null ? 1 : 0);
+			if (color.tint != null) {
+				gl.uniform3fv(uniforms.tint, color.tint);
+			}
+			gl.uniform1i(uniforms.absolute, color.absolute ? 1 : 0);
+			if (color.table != null) {
+				this.set_table(color.type, color.table);
 			}
 		}
 		gl.uniform1i(uniforms.preserve_luminosity, program.preserve_luminosity ? 1 : 0);
@@ -366,7 +499,7 @@ export function fill_color(ctx, color, options) {
 		for (var i = 0; i < 256; i++) {
 			lut.set([color[0], color[1], color[2], 255], i * 4);
 		}
-		fill_program = { key: key, lut: lut, hsl: null, preserve_luminosity: false };
+		fill_program = { key: key, lut: lut, hsl: null, color: null, preserve_luminosity: false };
 	}
 	run_program(ctx, fill_program, options.mode, options);
 }
@@ -450,5 +583,5 @@ function get_identity() {
 	for (var i = 0; i < lut.length; i++) {
 		lut[i] = i % 4 == 3 ? 255 : i >> 2;
 	}
-	return { lut: lut, hsl: null, preserve_luminosity: false };
+	return { lut: lut, hsl: null, color: null, preserve_luminosity: false };
 }

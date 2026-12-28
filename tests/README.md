@@ -53,7 +53,8 @@ Spec files:
   changes transform the mask, JSON save/open, duplicate, merge, render cache. Document state of all tests
   includes layer masks.
 - **adjustment.spec.js** - adjustment layers: formulas, WebGL result against CPU reference for every kind and blend mode,
-  dialogs with live preview and one history step, masks, clipping to layer below, merge, flatten, render cache, JSON.
+  dialogs with live preview and one history step, masks, clipping to layer below, merge, flatten, render cache, JSON,
+  LUT files (.cube).
   Also Image > Levels / Curves on pixels of a layer, and their live histogram.
 - **blend-modes.spec.js** - blend modes that canvas does not have (Linear burn, Divide...): layers, groups, clipping and
   styles against per-pixel reference, render cache, dialog, merge.

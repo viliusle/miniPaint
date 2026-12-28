@@ -48,6 +48,7 @@ const LIB_SPECS = {
 	'libs/psd/': ['psd'],
 	'libs/ai/': ['ai'],
 	'libs/adjustments': ['adjustment', 'blend-modes'],
+	'libs/cube-lut': ['adjustment', 'psd'],
 	'libs/live-histogram': ['adjustment'],
 	'libs/filters/': ['filters', 'effect-area', 'filter-cache'],
 	'libs/filter-cache': ['filter-cache', 'render'],

@@ -1412,6 +1412,17 @@ canvas{
 	margin: 0 auto;
 	border: 1px solid var(--border-color);
 }
+#popups .adjustment_gradient{
+	display: block;
+	margin: 0 auto;
+	cursor: pointer;
+	touch-action: none;
+}
+#popups .adjustment_lut_name{
+	max-width: 220px;
+	min-height: 1.5em;
+	overflow-wrap: anywhere;
+}
 #popups .adjustment_pick.active{
 	outline: 2px solid #419147;
 	outline-color: var(--background-color-active);

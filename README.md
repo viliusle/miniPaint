@@ -25,8 +25,9 @@ Everything happens on your computer. Images are never uploaded to a server, and 
 
 Version 5 is the biggest update in miniPaint's history: much of the editor has been rewritten.
 
-- **Non-destructive editing**: layer masks, adjustment layers (Levels, Curves, Hue/Saturation, Exposure, Color Balance),
-  clipping, layer groups with their own blend mode and opacity.
+- **Non-destructive editing**: layer masks, adjustment layers (Levels, Curves, Brightness/Contrast, Exposure, Vibrance,
+  Hue/Saturation, Color Balance, Black and White, Channel Mixer, Selective Color, Gradient Map, LUT files), clipping, 
+  layer groups with their own blend mode and opacity.
 - **Layer styles**: drop shadow, inner shadow, outer and inner glow, bevel and emboss, stroke, color and gradient 
   overlay, copy and paste of styles.
 - **Real selections**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, select subject (AI), with 

@@ -7,7 +7,10 @@ const path = require('path');
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers.js');
 
-const KINDS = ['levels', 'curves', 'hue_saturation', 'exposure', 'color_balance'];
+const KINDS = ['levels', 'curves', 'hue_saturation', 'exposure', 'color_balance', 'brightness_contrast', 'vibrance', 'black_white',
+	'channel_mixer', 'selective_color', 'gradient_map', 'color_lookup'];
+//default values of these kinds change colors
+const REPLACING_KINDS = ['black_white', 'gradient_map'];
 
 //values that change colors a lot
 const SAMPLES = {
@@ -18,19 +21,44 @@ const SAMPLES = {
 		blues: { hue: 40, saturation: -50, lightness: 30 } },
 	exposure: { exposure: 0.8, offset: 0.02, gamma: 1.2 },
 	color_balance: { shadows_red: 60, midtones_green: -40, highlights_blue: 80, preserve_luminosity: true },
+	brightness_contrast: { brightness: 60, contrast: 50 },
+	vibrance: { vibrance: 80, saturation: -30 },
+	black_white: { reds: 90, yellows: -20, greens: 140, blues: 60, tint: true },
+	channel_mixer: { red: { red: 20, green: 90, blue: -30, constant: 10 }, blue: { red: 50, green: 0, blue: 60, constant: -5 } },
+	selective_color: { reds: { cyan: 60, magenta: -40, yellow: 20, black: 10 }, greens: { cyan: -80, magenta: 50, yellow: 0, black: -30 },
+		blues: { cyan: 0, magenta: 0, yellow: 90, black: 0 }, whites: { cyan: 0, magenta: 0, yellow: 50, black: 20 },
+		neutrals: { cyan: 30, magenta: 0, yellow: -30, black: 0 }, blacks: { cyan: -40, magenta: 0, yellow: 0, black: -50 } },
+	gradient_map: { stops: [[0, '#201040'], [100, '#e04010'], [110, '#10c0c0'], [255, '#ffffc0']] },
 };
+
+/**
+ * text of .cube file
+ *
+ * @param {int} size
+ * @param {function} change (r, g, b) => [r, g, b], 0-1
+ */
+function make_cube(size, change) {
+	var lines = ['# comment', 'TITLE "Test"', 'LUT_3D_SIZE ' + size];
+	for (var i = 0; i < size ** 3; i++) {
+		lines.push(change(...[i % size, Math.floor(i / size) % size, Math.floor(i / size ** 2)].map((v) => v / (size - 1))).join(' '));
+	}
+	return lines.join('\r\n');
+}
 
 /**
  * CPU reference from source file, in node
  */
 function load_reference() {
-	var code = ['hsl.js', 'adjustments.js'].map((file) =>
+	var code = ['hsl.js', 'adjustments.js', 'cube-lut.js'].map((file) =>
 		fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'js', 'libs', file), 'utf8')).join('\n');
 	code = code.replace(/^import .*$/gm, '');
 	code = code.replace(/^export /gm, '');
-	return new Function(code + '\nreturn { get_default_data, compile_adjustment, apply_adjustment, curve_function, count_histogram, BLEND_MODES, HUE_RANGES };')();
+	//both files have it
+	code = code.replace(/^function clamp\(value\) \{[^}]*\}/m, '');
+	return new Function(code + '\nreturn { get_default_data, compile_adjustment, apply_adjustment, curve_function, count_histogram, BLEND_MODES, HUE_RANGES, INK_RANGES, parse_cube, create_cube };')();
 }
 const reference = load_reference();
+SAMPLES.color_lookup = reference.parse_cube(make_cube(17, (r, g, b) => [g * g, 1 - r, Math.sqrt(b) * 0.8 + r * 0.2]));
 
 function get_data(kind, values) {
 	return Object.assign(reference.get_default_data(kind), values || SAMPLES[kind]);
@@ -101,7 +129,7 @@ function adjusted(pixels, data, options) {
 }
 
 test('math: defaults change nothing, known values', () => {
-	for (var kind of KINDS) {
+	for (var kind of KINDS.filter((kind) => !REPLACING_KINDS.includes(kind))) {
 		expect(reference.compile_adjustment(reference.get_default_data(kind)), kind).toBe(null);
 	}
 	var pixel = (data, color) => Array.from(adjusted(color.concat(255), data)).slice(0, 3);
@@ -145,6 +173,83 @@ test('math: defaults change nothing, known values', () => {
 	var balanced = pixel(get_data('color_balance', { midtones_red: 50 }), [120, 120, 120]);
 	expect(balanced[0]).toBeGreaterThan(130);
 	expect(Math.abs(luminosity(balanced) - 120)).toBeLessThan(1.5);
+
+	expect(pixel(get_data('brightness_contrast', { brightness: 50 }), [0, 128, 255])).toEqual([0, 153, 255]);
+	var contrast = pixel(get_data('brightness_contrast', { contrast: 50 }), [60, 128, 200]);
+	expect(contrast[0]).toBeLessThan(55);
+	expect(contrast[1]).toBe(128);
+	expect(contrast[2]).toBeGreaterThan(205);
+	expect(pixel(get_data('brightness_contrast', { brightness: 50, legacy: true }), [0, 100, 255])).toEqual([50, 150, 255]);
+
+	//dull colors change more than saturated, brightness stays, grays do not change
+	var spread = (c) => Math.max(...c) - Math.min(...c);
+	var vibrance = get_data('vibrance', { vibrance: 100 });
+	expect(spread(pixel(vibrance, [140, 120, 110])) / 30).toBeGreaterThan(2);
+	expect(spread(pixel(vibrance, [220, 60, 40])) / 180).toBeLessThan(1.5);
+	expect(Math.abs(luminosity(pixel(vibrance, [140, 120, 110])) - luminosity([140, 120, 110]))).toBeLessThan(1.5);
+	expect(pixel(vibrance, [90, 90, 90])).toEqual([90, 90, 90]);
+	expect(spread(pixel(get_data('vibrance', { saturation: -100 }), [220, 60, 40]))).toBe(0);
+
+	expect(pixel(get_data('black_white', {}), [255, 0, 0])).toEqual([102, 102, 102]);
+	expect(pixel(get_data('black_white', {}), [255, 255, 0])).toEqual([153, 153, 153]);
+	expect(pixel(get_data('black_white', { reds: 300 }), [77, 77, 77])).toEqual([77, 77, 77]);
+	expect(spread(pixel(get_data('black_white', { tint: true }), [128, 128, 128]))).toBeGreaterThan(20);
+
+	var mixer = { red: { red: 0, green: 0, blue: 100, constant: 0 }, blue: { red: 100, green: 0, blue: 0, constant: 20 } };
+	expect(pixel(get_data('channel_mixer', mixer), [100, 150, 200])).toEqual([200, 150, 151]);
+	expect(pixel(get_data('channel_mixer', { monochrome: true }), [100, 50, 200])).toEqual([100, 100, 100]);
+
+	//relative: percents of ink that is in color
+	var ink = (range, values, absolute = false) => get_data('selective_color', { [range]: { cyan: 0, magenta: 0, yellow: 0, black: 0, ...values },
+		absolute: absolute });
+	expect(pixel(ink('reds', { magenta: -100 }), [255, 0, 0])).toEqual([255, 255, 0]);
+	expect(pixel(ink('reds', { cyan: 100 }), [255, 0, 0])).toEqual([255, 0, 0]);
+	expect(pixel(ink('reds', { cyan: 100 }, true), [255, 0, 0])).toEqual([0, 0, 0]);
+	expect(pixel(ink('reds', { cyan: 100 }, true), [0, 0, 255])).toEqual([0, 0, 255]);
+	expect(pixel(ink('whites', { yellow: 40 }, true), [255, 255, 255])).toEqual([255, 255, 153]);
+	expect(pixel(ink('blacks', { black: -100 }, true), [0, 0, 0])).toEqual([255, 255, 255]);
+
+	var map = get_data('gradient_map', { stops: [[255, '#ffffff'], [0, '#000000'], [128, '#ff0000']] });
+	expect(pixel(map, [128, 128, 128])).toEqual([255, 0, 0]);
+	expect(pixel(map, [64, 64, 64])).toEqual([128, 0, 0]);
+	expect(pixel({ ...map, reverse: true }, [255, 255, 255])).toEqual([0, 0, 0]);
+	//broken file: default colors
+	expect(pixel({ kind: 'gradient_map', stops: 'x' }, [0, 0, 0])).toEqual([0x1d, 0x1a, 0x5c]);
+	expect(reference.compile_adjustment({ kind: 'color_lookup', size: 33, table: 'AAAA', curve: '?' })).toBe(null);
+});
+
+test('LUT files', () => {
+	const pixel = (lut, color) => Array.from(adjusted(color.concat(255), get_data('color_lookup', lut))).slice(0, 3);
+	const near = (a, b) => a.forEach((value, i) => expect(Math.abs(value - b[i]), a + ' / ' + b).toBeLessThanOrEqual(1));
+
+	//order of channels: red changes first
+	let lut = reference.parse_cube(make_cube(5, (r, g, b) => [b, r, g]));
+	expect([lut.name, lut.size, lut.curve]).toEqual(['Test', 5, null]);
+	near(pixel(lut, [10, 100, 201]), [201, 10, 100]);
+	expect(reference.parse_cube(reference.create_cube(lut))).toEqual(lut);
+	near(pixel(reference.parse_cube(make_cube(33, (r, g, b) => [r, g, b])), [13, 99, 240]), [13, 99, 240]);
+	//reduced
+	lut = reference.parse_cube(make_cube(72, (r, g, b) => [1 - r, g, b]));
+	expect(lut.size).toBe(65);
+	near(pixel(lut, [30, 99, 240]), [225, 99, 240]);
+
+	//curves only
+	lut = reference.parse_cube('LUT_1D_SIZE 3\n0 1 0\n0.2 0.5 0.5\n1 0 1\n');
+	expect(lut.table).toBe(null);
+	near(pixel(lut, [128, 55, 77]), [52, 200, 77]);
+	expect(reference.parse_cube(reference.create_cube(lut))).toEqual({ ...lut, name: '' });
+	//curves, then table
+	lut = reference.parse_cube('LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n1 1 1\n0 0 0\n' + make_cube(2, (r, g, b) => [g, r, b]).split('\r\n').slice(3).join('\n'));
+	near(pixel(lut, [10, 60, 200]), [195, 245, 55]);
+	near(pixel(reference.parse_cube(reference.create_cube(lut)), [10, 60, 200]), [195, 245, 55]);
+	//domain
+	lut = reference.parse_cube('DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\n' + make_cube(2, (r, g, b) => [r, g, b]));
+	near(pixel(lut, [200, 100, 0]), [100, 50, 0]);
+
+	for (const text of ['', 'abc', 'LUT_3D_SIZE 2\n0 0 0', 'LUT_3D_SIZE 1\n0 0 0', 'LUT_3D_SIZE 100000', 'LUT_1D_SIZE 2\n0 0 x\n1 1 1',
+		'LUT_1D_SIZE 2\nDOMAIN_MAX 0 0 0\n0 0 0\n1 1 1', 'LUT_1D_SIZE x\n0 0 0']) {
+		expect(() => reference.parse_cube(text), text).toThrow();
+	}
 });
 
 for (const kind of KINDS) {
@@ -161,6 +266,30 @@ for (const kind of KINDS) {
 		expect(report.errors).toEqual([]);
 	});
 }
+
+//other branches of shader
+const VARIANTS = {
+	'brightness_contrast, legacy': get_data('brightness_contrast', { brightness: -30, contrast: 40, legacy: true }),
+	'vibrance, less': get_data('vibrance', { vibrance: -80, saturation: 60 }),
+	'black_white, no tint': get_data('black_white', {}),
+	'channel_mixer, monochrome': get_data('channel_mixer', { gray: { red: 90, green: -40, blue: 60, constant: 5 }, monochrome: true }),
+	'selective_color, absolute': get_data('selective_color', { ...SAMPLES.selective_color, absolute: true }),
+	'color_lookup, 65 and curve': get_data('color_lookup', { ...reference.parse_cube(make_cube(65, (r, g, b) => [b, r * g, 1 - g])),
+		curve: reference.parse_cube('LUT_1D_SIZE 3\n0 0.1 0\n0.7 0.5 0.4\n1 0.9 1').curve }),
+};
+
+test('WebGL equals CPU reference: variants, one after another', async ({ page }) => {
+	const report = await setup(page);
+	const before = await get_pixels(page);
+	await insert(page, get_data('levels'));
+	for (const [name, data] of [...Object.entries(VARIANTS), ['gradient_map', get_data('gradient_map')], ['color_lookup', get_data('color_lookup')]]) {
+		await page.evaluate((data) => { window.AppConfig.layer.data = data; }, data);
+		const after = await get_pixels(page);
+		expect(max_difference(before, after), name).toBeGreaterThan(20);
+		expect(max_difference(after, adjusted(before, data)), name).toBeLessThanOrEqual(1);
+	}
+	expect(report.errors).toEqual([]);
+});
 
 test('semi transparent pixels, blend modes, opacity', async ({ page }) => {
 	const report = await setup(page);
@@ -380,6 +509,171 @@ test('hue / saturation dialog: color ranges, pick range, colorize', async ({ pag
 	expect(report.errors).toEqual([]);
 	//message about white (gray) color is not error
 	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+/**
+ * changes slider or select of dialog
+ */
+function set_input(page, name, value) {
+	return page.evaluate(({ name, value }) => {
+		var input = document.querySelector('#pop_data_' + name);
+		input.value = value;
+		input.dispatchEvent(new Event('input'));
+		input.dispatchEvent(new Event('change'));
+	}, { name, value });
+}
+const get_layer_data = (page) => page.evaluate(() => window.AppConfig.layer.data);
+
+test('channel mixer and selective color dialogs: sections keep own values', async ({ page }) => {
+	const report = await setup(page);
+	const before = await h.wait_idle(page);
+	await run_target(page, 'layer/adjustment.channel_mixer');
+	expect(await page.inputValue('#pop_data_red')).toBe('100');
+	await set_input(page, 'green', 30);
+	await page.selectOption('#pop_data_output', 'Blue');
+	expect(await page.inputValue('#pop_data_blue')).toBe('100');
+	expect(await page.inputValue('#pop_data_green')).toBe('0');
+	await set_input(page, 'constant', -20);
+	await page.locator('#pop_data_monochrome').check();
+	expect(await page.inputValue('#pop_data_output')).toBe('Gray');
+	expect(await page.locator('#pop_data_output').isDisabled()).toBe(true);
+	expect(await page.inputValue('#pop_data_red')).toBe('40');
+	expect((await get_layer_data(page)).monochrome).toBe(true);
+	await set_input(page, 'red', 70);
+	await page.locator('#pop_data_monochrome').uncheck();
+	expect(await page.inputValue('#pop_data_output')).toBe('Red');
+	expect(await get_layer_data(page)).toEqual({ kind: 'channel_mixer', red: { red: 100, green: 30, blue: 0, constant: 0 },
+		green: { red: 0, green: 100, blue: 0, constant: 0 }, blue: { red: 0, green: 0, blue: 100, constant: -20 },
+		gray: { red: 70, green: 40, blue: 20, constant: 0 }, monochrome: false });
+	await page.locator('#adjustment_reset').click();
+	expect(await get_layer_data(page)).toEqual(reference.get_default_data('channel_mixer'));
+	expect(await page.inputValue('#pop_data_red')).toBe('100');
+	await set_input(page, 'green', 50);
+	const after = await confirm(page);
+	expect(after.history - before.history).toBe(1);
+	await h.check_undo_redo(page, before, after);
+
+	await run_target(page, 'layer/adjustment.selective_color');
+	await set_input(page, 'cyan', 40);
+	await page.selectOption('#pop_data_range', 'Neutrals');
+	expect(await page.inputValue('#pop_data_cyan')).toBe('0');
+	await set_input(page, 'black', -30);
+	await page.locator('#pop_data_absolute').check();
+	const data = await get_layer_data(page);
+	expect([data.reds.cyan, data.neutrals.black, data.absolute]).toEqual([40, -30, true]);
+	await confirm(page);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('colorize does not copy values of color range', async ({ page }) => {
+	await setup(page);
+	await run_target(page, 'layer/adjustment.hue_saturation');
+	await set_input(page, 'hue', 20);
+	await page.selectOption('#pop_data_range', 'Blues');
+	await set_input(page, 'saturation', -80);
+	await page.locator('#pop_data_colorize').check();
+	const data = await get_layer_data(page);
+	expect([data.hue, data.saturation, data.blues.saturation]).toEqual([20, 0, -80]);
+});
+
+test('gradient map dialog: add, move, remove, change color', async ({ page }) => {
+	const report = await setup(page);
+	const before_pixels = await get_pixels(page);
+	await run_target(page, 'layer/adjustment.gradient_map');
+	const box = await page.locator('#adjustment_gradient').boundingBox();
+	const at = (x) => [box.x + 8 + x + 0.5, box.y + 10];
+	const stops = async () => (await get_layer_data(page)).stops;
+
+	await page.mouse.move(...at(100));
+	await page.mouse.down();
+	await page.mouse.move(...at(140), { steps: 3 });
+	await page.mouse.up();
+	let result = await stops();
+	expect(result.length).toBe(3);
+	expect(Math.abs(result[1][0] - 140)).toBeLessThanOrEqual(1);
+	expect(await page.inputValue('#pop_data_stop_color')).toBe(result[1][1]);
+
+	//color of selected stop, with color picker dialog
+	await page.locator('#pop_data_stop_color').click();
+	await page.evaluate(() => {
+		var input = document.querySelector('#dialog_color_hex');
+		input.value = '#12ab34';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+	});
+	await page.locator('#popups .popup [data-id="popup_ok"]').last().click();
+	expect((await stops())[1][1]).toBe('#12ab34');
+
+	//other stop is selected: its color is shown, nothing changes
+	await page.mouse.click(...at(0));
+	expect(await page.inputValue('#pop_data_stop_color')).toBe('#1d1a5c');
+	expect((await stops())[1][1]).toBe('#12ab34');
+	await page.locator('#pop_data_reverse').check();
+	expect((await get_layer_data(page)).reverse).toBe(true);
+	await page.locator('#pop_data_preview').uncheck();
+	await h.wait_idle(page);
+	expect(max_difference(before_pixels, await get_pixels(page)), 'preview off').toBe(0);
+	await page.locator('#pop_data_preview').check();
+
+	await page.mouse.dblclick(...at(140));
+	expect((await stops()).length).toBe(2);
+	await page.mouse.dblclick(...at(255));
+	expect((await stops()).length, 'last 2 colors stay').toBe(2);
+	await confirm(page);
+	expect(max_difference(before_pixels, await get_pixels(page))).toBeGreaterThan(20);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('black and white dialog, LUT dialog, JSON', async ({ page }) => {
+	const report = await setup(page);
+	await run_target(page, 'layer/adjustment.black_white');
+	await set_input(page, 'reds', 120);
+	await page.locator('#pop_data_tint').check();
+	expect(await get_layer_data(page)).toEqual(get_data('black_white', { reds: 120, tint: true }));
+	await confirm(page);
+	await page.evaluate(() => window.State.undo_action());
+	await h.wait_idle(page);
+
+	const before = await h.wait_idle(page);
+	const before_pixels = await get_pixels(page);
+	await run_target(page, 'layer/adjustment.color_lookup');
+	const load = (name, text) => page.locator('#adjustment_lut_file').setInputFiles({ name: name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+	await load('<b>Look</b>.cube', make_cube(17, (r, g, b) => [g * g, 1 - r, Math.sqrt(b) * 0.8 + r * 0.2]));
+	await expect(page.locator('#adjustment_lut_name')).toHaveText('<b>Look</b>');
+	await load('Broken.cube', 'LUT_3D_SIZE 4');
+	await expect.poll(() => h.get_alert_errors(page)).toEqual(['LUT file could not be read. Only .cube files are supported.']);
+	await expect(page.locator('#adjustment_lut_name')).toHaveText('<b>Look</b>');
+	const after = await confirm(page);
+	const pixels = await get_pixels(page);
+	expect(max_difference(pixels, adjusted(before_pixels, get_data('color_lookup')))).toBeLessThanOrEqual(1);
+	await h.check_undo_redo(page, before, after);
+
+	await page.evaluate(async () => {
+		var json = window.Layers.Base_gui.modules['file/save'].export_as_json();
+		await window.Layers.Base_gui.modules['file/open'].load_json(json);
+	});
+	expect((await h.wait_idle(page)).document.pixels).toBe(after.document.pixels);
+	expect(report.errors).toEqual([]);
+});
+
+test('file with HTML in values of adjustment is safe', async ({ page }) => {
+	const report = await setup(page);
+	const payload = '"><img src=x onerror="window.__xss=1">';
+	for (const data of [
+		{ kind: 'vibrance', vibrance: payload, saturation: payload },
+		{ kind: 'black_white', reds: payload, tint: true, tint_color: payload },
+		{ kind: 'gradient_map', stops: [[payload, payload], [255, payload]], reverse: payload },
+		{ kind: 'color_lookup', name: payload, size: payload, table: payload, curve: payload },
+	]) {
+		await insert(page, data);
+		await run_target(page, 'layer/adjustment.edit');
+		await expect(page.locator('#adjustment_reset')).toBeVisible();
+		await page.locator('#popups [data-id="popup_cancel"]').click();
+	}
+	expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+	expect(report.errors).toEqual([]);
 });
 
 test('curves dialog: add, move, remove point', async ({ page }) => {

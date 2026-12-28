@@ -10,8 +10,17 @@
  *   be without ranges.
  * - exposure: {exposure, offset, gamma}
  * - color_balance: {shadows_red, shadows_green, shadows_blue, midtones_*, highlights_*, preserve_luminosity}
+ * - brightness_contrast: {brightness, contrast, legacy}, legacy - linear, dark and light colors are cut off
+ * - vibrance: {vibrance, saturation}
+ * - black_white: {reds, yellows, greens, cyans, blues, magentas, tint, tint_color}, brightness of each hue in percents
+ * - channel_mixer: {red, green, blue, gray, monochrome}, each output channel {red, green, blue, constant} in percents
+ * - selective_color: {reds, ... magentas, whites, neutrals, blacks, absolute}, each {cyan, magenta, yellow, black}
+ * - gradient_map: {stops, reverse}, stops: array of [position 0-255, '#rrggbb'], brightness selects color
+ * - color_lookup: {name, size, table, curve}, colors from LUT file, see libs/cube-lut.js. table: size * size * size RGB
+ *   colors, red changes first, curve: 256 RGB colors, applied before table. Both are base64 or null.
  *
- * compile_adjustment() turns data into a small program: lookup tables + HSL change + luminosity restore. Same
+ * compile_adjustment() turns data into a small program: lookup tables + HSL change or other color change (see
+ * COLOR_CHANGES) + luminosity restore. Same
  * program is run by WebGL shader (adjustments-gl.js) and by apply_adjustment() here (fallback and reference),
  * so formulas in these 2 files must match.
  */
@@ -24,6 +33,16 @@ export const CHANNELS = ['rgb', 'red', 'green', 'blue'];
 //center fully, then less until 45 degrees: neighbour ranges overlap, weights of all ranges add up to 1.
 export const HUE_RANGES = ['reds', 'yellows', 'greens', 'cyans', 'blues', 'magentas'];
 
+//color ranges of selective_color. Weights of all of them add up to 1, see get_range_weights()
+export const INK_RANGES = [...HUE_RANGES, 'whites', 'neutrals', 'blacks'];
+export const INKS = ['cyan', 'magenta', 'yellow', 'black'];
+
+//types of program.color, position + 1 is number in shader
+export const COLOR_CHANGES = ['black_white', 'vibrance', 'selective_color', 'channel_mixer', 'gradient_map', 'color_lookup'];
+
+//biggest table of color_lookup, colors in each direction
+export const MAX_TABLE_SIZE = 65;
+
 //blend modes of adjusted colors over original colors. Other compositions work as normal.
 export const BLEND_MODES = ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge',
 	'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
@@ -34,7 +53,8 @@ export const CUSTOM_BLEND_MODES = ['linear-burn', 'vivid-light', 'linear-light',
 	'divide'];
 
 /**
- * returns new data that changes nothing
+ * returns new data with default values. It changes nothing, except kinds that always replace colors: black_white and
+ * gradient_map.
  *
  * @param {string} kind
  * @returns {object}
@@ -67,6 +87,36 @@ export function get_default_data(kind) {
 			}
 		}
 		data.preserve_luminosity = true;
+	}
+	else if (kind == 'brightness_contrast') {
+		Object.assign(data, { brightness: 0, contrast: 0, legacy: false });
+	}
+	else if (kind == 'vibrance') {
+		Object.assign(data, { vibrance: 0, saturation: 0 });
+	}
+	else if (kind == 'black_white') {
+		Object.assign(data, { reds: 40, yellows: 60, greens: 40, cyans: 60, blues: 20, magentas: 80, tint: false,
+			tint_color: '#e1d3b3' });
+	}
+	else if (kind == 'channel_mixer') {
+		for (let channel of ['red', 'green', 'blue']) {
+			data[channel] = { red: 0, green: 0, blue: 0, constant: 0 };
+			data[channel][channel] = 100;
+		}
+		data.gray = { red: 40, green: 40, blue: 20, constant: 0 };
+		data.monochrome = false;
+	}
+	else if (kind == 'selective_color') {
+		for (let range of INK_RANGES) {
+			data[range] = { cyan: 0, magenta: 0, yellow: 0, black: 0 };
+		}
+		data.absolute = false;
+	}
+	else if (kind == 'gradient_map') {
+		Object.assign(data, { stops: [[0, '#1d1a5c'], [255, '#ffc04d']], reverse: false });
+	}
+	else if (kind == 'color_lookup') {
+		Object.assign(data, { name: '', size: 0, table: null, curve: null });
 	}
 	else {
 		throw new Error('Unknown adjustment: ' + kind);
@@ -193,6 +243,145 @@ function color_balance_function(data, channel) {
 }
 
 /**
+ * smooth curve, black and white do not change. Legacy: all values are shifted and stretched around the middle.
+ */
+function brightness_contrast_function(data) {
+	var brightness = clamp(number(data.brightness, 0), -150, 150);
+	var contrast = clamp(number(data.contrast, 0), -100, 100);
+	if (data.legacy === true) {
+		var slope = contrast < 0 ? 1 + contrast / 100 : 1 / Math.max(1 - contrast / 100, 1 / 255);
+		return (x) => clamp((x + brightness / 255 - 0.5) * slope + 0.5);
+	}
+	var points = [[0, 0], [64, 64 + brightness * 0.375 - contrast / 4], [128, 128 + brightness / 2],
+		[192, 192 + brightness * 0.375 + contrast / 4], [255, 255]];
+	return curve_function(points.map(([input, output]) => [input, clamp(output, 0, 255)]));
+}
+
+/**
+ * @param {string} color #rrggbb
+ * @returns {int[]} [r, g, b], black if color is not valid
+ */
+export function parse_hex(color) {
+	var match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+	return match ? match.slice(1).map((value) => parseInt(value, 16)) : [0, 0, 0];
+}
+
+/**
+ * @param {Array} stops of gradient_map, can be from any file
+ * @returns {Array} new array of [position 0-255, '#rrggbb'], sorted, at least 2 (default ones if there are less)
+ */
+export function get_valid_stops(stops) {
+	var list = (Array.isArray(stops) ? stops : [])
+		.filter((stop) => Array.isArray(stop) && /^#[0-9a-f]{6}$/i.test(stop[1]))
+		.map((stop) => [clamp(number(stop[0], 0), 0, 255), stop[1]])
+		.sort((a, b) => a[0] - b[0]);
+	return list.length >= 2 ? list : get_default_data('gradient_map').stops;
+}
+
+/**
+ * colors of gradient
+ *
+ * @param {Array} stops [position 0-255, '#rrggbb'], in any order
+ * @param {boolean} [reverse]
+ * @returns {Uint8Array} 256 RGB colors
+ */
+export function get_gradient_colors(stops, reverse = false) {
+	var result = new Uint8Array(256 * 3);
+	var list = get_valid_stops(stops).map(([position, color]) => ({ position: position, color: parse_hex(color) }));
+	for (var i = 0; i < 256; i++) {
+		var after = list.findIndex((stop) => stop.position > i);
+		var from = list[after == -1 ? list.length - 1 : Math.max(0, after - 1)];
+		var to = after == -1 ? from : list[after];
+		var t = from === to ? 0 : clamp((i - from.position) / (to.position - from.position));
+		for (var c = 0; c < 3; c++) {
+			result[(reverse ? 255 - i : i) * 3 + c] = Math.round(from.color[c] + (to.color[c] - from.color[c]) * t);
+		}
+	}
+	return result;
+}
+
+/**
+ * @param {string} text base64
+ * @param {int} length expected count of bytes
+ * @returns {Uint8Array|null} null if data is not valid (it can be from any file)
+ */
+export function decode_bytes(text, length) {
+	if (typeof text != 'string') {
+		return null;
+	}
+	try {
+		var bytes = Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+		return bytes.length == length ? bytes : null;
+	}
+	catch {
+		return null;
+	}
+}
+
+/**
+ * program.color of kinds that need more than one channel to calculate result
+ *
+ * @returns {object|null} {type, values, tint, absolute, table}, null if nothing changes
+ */
+function compile_color(data) {
+	var type = data.kind;
+	//4 values for each of INK_RANGES, all types use the same array
+	var values = new Float32Array(INK_RANGES.length * 4);
+	var result = { type: type, values: values, tint: null, absolute: false, table: null };
+	var percent = (value) => number(value, 0) / 100;
+
+	if (type == 'black_white') {
+		HUE_RANGES.forEach((name, i) => {
+			values[i * 4] = percent(data[name]);
+		});
+		if (data.tint === true) {
+			result.tint = parse_hex(data.tint_color).map((value) => value / 255);
+		}
+		return result;
+	}
+	if (type == 'vibrance') {
+		values.set([clamp(percent(data.vibrance), -1, 1), clamp(percent(data.saturation), -1, 1)]);
+		return values[0] != 0 || values[1] != 0 ? result : null;
+	}
+	if (type == 'channel_mixer') {
+		['red', 'green', 'blue'].forEach((name, i) => {
+			var output = (data.monochrome === true ? data.gray : data[name]) || {};
+			values.set([percent(output.red), percent(output.green), percent(output.blue), percent(output.constant)], i * 4);
+		});
+		var is_identity = values.every((value, i) => value == (i == 0 || i == 5 || i == 10 ? 1 : 0));
+		return is_identity ? null : result;
+	}
+	if (type == 'selective_color') {
+		INK_RANGES.forEach((name, i) => {
+			var inks = data[name] || {};
+			values.set(INKS.map((ink) => clamp(percent(inks[ink]), -1, 1)), i * 4);
+		});
+		result.absolute = data.absolute === true;
+		return values.some((value) => value != 0) ? result : null;
+	}
+	if (type == 'gradient_map') {
+		result.table = { size: 256, data: get_gradient_colors(data.stops, data.reverse === true) };
+		return result;
+	}
+	//color_lookup
+	result.table = get_lookup_table(data);
+	return result.table != null ? result : null;
+}
+
+/**
+ * @param {object} data color_lookup data
+ * @returns {{size: int, data: Uint8Array}|null}
+ */
+export function get_lookup_table(data) {
+	var size = data.size;
+	if (!Number.isInteger(size) || size < 2 || size > MAX_TABLE_SIZE) {
+		return null;
+	}
+	var table = decode_bytes(data.table, size * size * size * 3);
+	return table != null ? { size: size, data: table } : null;
+}
+
+/**
  * values of hue_saturation sliders: hue 0-1 (full circle), saturation and lightness -1 - 1
  */
 function hsl_values(values) {
@@ -228,9 +417,9 @@ export function hue_range_weight(hue, index) {
  * turns adjustment data into program for shader and apply_adjustment()
  *
  * @param {object} data layer.data
- * @returns {{lut: Uint8Array, hsl: object|null, preserve_luminosity: boolean}|null} null if nothing changes.
+ * @returns {{lut: Uint8Array, hsl: object|null, color: object|null, preserve_luminosity: boolean}|null} null if nothing changes.
  *     lut: 256 RGBA values (alpha not used). hsl: {colorize, hue, saturation, lightness, ranges}, ranges is null or
- *     Float32Array of [hue, saturation multiplier, lightness] for each of HUE_RANGES
+ *     Float32Array of [hue, saturation multiplier, lightness] for each of HUE_RANGES. color: see compile_color()
  */
 export function compile_adjustment(data) {
 	if (data == null) {
@@ -238,6 +427,7 @@ export function compile_adjustment(data) {
 	}
 	var functions = [null, null, null];
 	var hsl = null;
+	var color = null;
 	var preserve_luminosity = false;
 
 	if (data.kind == 'levels' || data.kind == 'curves') {
@@ -250,6 +440,9 @@ export function compile_adjustment(data) {
 	}
 	else if (data.kind == 'exposure') {
 		functions.fill(exposure_function(data));
+	}
+	else if (data.kind == 'brightness_contrast') {
+		functions.fill(brightness_contrast_function(data));
 	}
 	else if (data.kind == 'color_balance') {
 		functions = ['red', 'green', 'blue'].map((channel) => color_balance_function(data, channel));
@@ -277,9 +470,16 @@ export function compile_adjustment(data) {
 			}
 		}
 	}
+	else if (COLOR_CHANGES.includes(data.kind)) {
+		color = compile_color(data);
+		var curve = data.kind == 'color_lookup' ? decode_bytes(data.curve, 256 * 3) : null;
+		if (curve != null) {
+			functions = [0, 1, 2].map((c) => (x) => curve[Math.round(x * 255) * 3 + c] / 255);
+		}
+	}
 
 	var lut = new Uint8Array(256 * 4);
-	var changed = hsl != null;
+	var changed = hsl != null || color != null;
 	for (var i = 0; i < 256; i++) {
 		for (var c = 0; c < 3; c++) {
 			var value = functions[c] ? Math.round(functions[c](i / 255) * 255) : i;
@@ -293,7 +493,7 @@ export function compile_adjustment(data) {
 	if (!changed) {
 		return null;
 	}
-	return { lut: lut, hsl: hsl, preserve_luminosity: preserve_luminosity };
+	return { lut: lut, hsl: hsl, color: color, preserve_luminosity: preserve_luminosity };
 }
 
 /**
@@ -536,6 +736,116 @@ function change_lightness(c, lightness) {
 	return c.map((v) => v * (1 + lightness));
 }
 
+/**
+ * how much color belongs to each of INK_RANGES (first 6 are HUE_RANGES)
+ *
+ * @param {number[]} c
+ * @returns {number[]}
+ */
+function get_range_weights(c) {
+	var [r, g, b] = c;
+	var max = Math.max(r, g, b);
+	var min = Math.min(r, g, b);
+	var middle = Math.max(Math.min(r, g), Math.min(Math.max(r, g), b));
+	var high = max - middle;
+	var low = middle - min;
+	return [
+		r == max ? high : 0,
+		b == min ? low : 0,
+		g == max ? high : 0,
+		r == min ? low : 0,
+		b == max ? high : 0,
+		g == min ? low : 0,
+		clamp(min * 2 - 1),
+		clamp(1 - Math.abs(max - 0.5) - Math.abs(min - 0.5)),
+		clamp(1 - max * 2),
+	];
+}
+
+/**
+ * color from table, interpolated between 4 nearest colors (tetrahedral interpolation: grays stay neutral)
+ *
+ * @param {{size: int, data: Uint8Array}} table
+ * @param {number[]} c
+ * @returns {number[]}
+ */
+export function sample_table(table, c) {
+	var { size, data } = table;
+	var position = c.map((v) => clamp(v) * (size - 1));
+	var cell = position.map((v) => Math.min(Math.floor(v), size - 2));
+	var part = position.map((v, i) => v - cell[i]);
+	var max = Math.max(...part);
+	var min = Math.min(...part);
+	var middle = Math.max(Math.min(part[0], part[1]), Math.min(Math.max(part[0], part[1]), part[2]));
+	//if parts are equal, weight of wrong corner is 0
+	var corners = [
+		[[0, 0, 0], 1 - max],
+		[part.map((v) => v == max ? 1 : 0), max - middle],
+		[part.map((v) => v == min ? 0 : 1), middle - min],
+		[[1, 1, 1], min],
+	];
+	var result = [0, 0, 0];
+	for (var [corner, weight] of corners) {
+		var index = (cell[0] + corner[0] + (cell[1] + corner[1] + (cell[2] + corner[2]) * size) * size) * 3;
+		for (var i = 0; i < 3; i++) {
+			result[i] += data[index + i] / 255 * weight;
+		}
+	}
+	return result;
+}
+
+/**
+ * @param {number[]} c
+ * @param {object} color program.color
+ * @returns {number[]}
+ */
+function change_color(c, { type, values, tint, absolute, table }) {
+	if (type == 'vibrance') {
+		//less saturated colors change more
+		var strength = values[0] * (1 - color_saturation(c));
+		var multiplier = (1 + (strength > 0 ? strength * 1.5 : strength)) * (1 + values[1]);
+		var l = luminosity(c);
+		return set_luminosity(c.map((v) => l + (v - l) * multiplier), l);
+	}
+	if (type == 'channel_mixer') {
+		return [0, 4, 8].map((i) => clamp(c[0] * values[i] + c[1] * values[i + 1] + c[2] * values[i + 2] + values[i + 3]));
+	}
+	if (type == 'gradient_map') {
+		var position = clamp(luminosity(c)) * 255;
+		var index = Math.min(Math.floor(position), 254);
+		return [0, 1, 2].map((i) => {
+			var from = table.data[index * 3 + i];
+			return (from + (table.data[index * 3 + 3 + i] - from) * (position - index)) / 255;
+		});
+	}
+	if (type == 'color_lookup') {
+		return sample_table(table, c);
+	}
+	var weights = get_range_weights(c);
+	if (type == 'black_white') {
+		var gray = Math.min(...c);
+		for (var i = 0; i < 6; i++) {
+			gray += weights[i] * values[i * 4];
+		}
+		gray = clamp(gray);
+		return tint != null ? set_luminosity(tint, gray) : [gray, gray, gray];
+	}
+	//selective_color
+	return c.map((v, k) => {
+		var sum = v;
+		for (var i = 0; i < 9; i++) {
+			var ink = values[i * 4 + k];
+			var change = (-1 - ink) * values[i * 4 + 3] - ink;
+			if (!absolute) {
+				//percents of ink that color already has
+				change *= 1 - v;
+			}
+			sum += clamp(change, -v, 1 - v) * weights[i];
+		}
+		return clamp(sum);
+	});
+}
+
 function blend_channel(mode, b, s) {
 	switch (mode) {
 		case 'multiply': return b * s;
@@ -593,7 +903,7 @@ export function apply_adjustment(pixels, program, options = {}) {
 	var mask = options.mask;
 	var lut = program.lut;
 	var mask_color = mask != null && options.mask_color === true;
-	var only_lut = program.hsl == null && !program.preserve_luminosity && mode == 'source-over' && !mask_color;
+	var only_lut = program.hsl == null && program.color == null && !program.preserve_luminosity && mode == 'source-over' && !mask_color;
 
 	for (var i = 0; i < pixels.length; i += 4) {
 		var strength = mask ? opacity * mask[i + 3] / 255 : opacity;
@@ -610,6 +920,9 @@ export function apply_adjustment(pixels, program, options = {}) {
 		var color = [lut[pixels[i] * 4] / 255, lut[pixels[i + 1] * 4 + 1] / 255, lut[pixels[i + 2] * 4 + 2] / 255];
 		if (program.hsl != null) {
 			color = apply_hsl(color, program.hsl);
+		}
+		if (program.color != null) {
+			color = change_color(color, program.color);
 		}
 		if (program.preserve_luminosity) {
 			color = set_luminosity(color, luminosity(old));

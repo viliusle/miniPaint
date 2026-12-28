@@ -56,7 +56,7 @@ class Psd_builder_class {
 		}
 
 		if (app.Layers.is_adjustment(layer)) {
-			result.adjustment = adjustment_to_psd(layer.data);
+			result.adjustment = adjustment_to_psd(layer.data, this.warn);
 			if (layer.mask != null) {
 				result.image_id = ++this.image_count;
 				//outside of mask nothing is changed
