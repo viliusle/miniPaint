@@ -423,9 +423,11 @@ export function get_outline_segments(mask) {
  * @param {number[]} color [r, g, b, a] to compare with
  * @param {int} tolerance 0-255
  * @param {object|null} [seed] {x, y}: only area connected (4 neighbors) to this pixel. Null: all similar pixels.
+ * @param {int} [fuzziness] 0-255, pixels up to this much above tolerance are selected partially: the more different
+ *     color, the less. Ignored when seed is used.
  * @returns {object|null}
  */
-export function from_color(pixels, doc_width, doc_height, color, tolerance, seed) {
+export function from_color(pixels, doc_width, doc_height, color, tolerance, seed, fuzziness = 0) {
 	var count = doc_width * doc_height;
 	var r = color[0], g = color[1], b = color[2], a = color[3];
 	var t = Math.max(0, tolerance);
@@ -437,6 +439,21 @@ export function from_color(pixels, doc_width, doc_height, color, tolerance, seed
 	var mask = create_mask(0, 0, doc_width, doc_height);
 	var data = mask.data;
 
+	if (seed == null && fuzziness > 0) {
+		var end = t + fuzziness + 1; //first difference that is not selected
+		for (var i = 0; i < count; i++) {
+			var k = i * 4;
+			var difference = Math.max(Math.abs(pixels[k] - r), Math.abs(pixels[k + 1] - g),
+				Math.abs(pixels[k + 2] - b), Math.abs(pixels[k + 3] - a));
+			if (difference <= t) {
+				data[i] = 255;
+			}
+			else if (difference < end) {
+				data[i] = Math.round(255 * (end - difference) / (end - t));
+			}
+		}
+		return trim(mask);
+	}
 	if (seed == null) {
 		for (var i = 0; i < count; i++) {
 			if (matches(i)) data[i] = 255;

@@ -433,6 +433,7 @@ class Base_selection_mask_class {
 	 * @param {object} [options.point] {x, y} document pixel
 	 * @param {boolean} [options.contiguous] only area connected to options.point
 	 * @param {int} [options.tolerance] 0-255
+	 * @param {int} [options.fuzziness] 0-255, soft falloff above tolerance, not for contiguous
 	 * @param {boolean} [options.all_layers] sample all visible layers, otherwise active layer
 	 * @param {boolean} [options.anti_aliasing]
 	 * @param {string} [options.mode]
@@ -454,7 +455,7 @@ class Base_selection_mask_class {
 			}
 		}
 		var shape = Mask.from_color(pixels, config.WIDTH, config.HEIGHT, color, options.tolerance || 0,
-			options.contiguous && point ? point : null);
+			options.contiguous && point ? point : null, options.fuzziness || 0);
 		if (options.anti_aliasing) {
 			shape = Mask.soften(shape, config.WIDTH, config.HEIGHT);
 		}

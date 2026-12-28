@@ -46,7 +46,7 @@ class Edit_selection_class {
 	}
 
 	/**
-	 * selects all pixels with color similar to selected color
+	 * selects all pixels with color similar to selected color. Fuzziness: colors above tolerance are selected partially
 	 */
 	color_range() {
 		var settings = {
@@ -54,6 +54,7 @@ class Edit_selection_class {
 			params: [
 				{ name: 'color', title: 'Color:', value: config.COLOR, type: 'color' },
 				{ name: 'tolerance', title: 'Tolerance:', value: 32, range: [0, 255] },
+				{ name: 'fuzziness', title: 'Fuzziness:', value: 0, range: [0, 255] },
 				{ name: 'all_layers', title: 'Sample all layers:', value: true },
 				{ name: 'mode', title: 'Mode:', value: 'Replace', values: ['Replace', 'Add', 'Subtract', 'Intersect'] },
 			],
@@ -62,6 +63,7 @@ class Edit_selection_class {
 				var shape = app.Selection.select_color({
 					color: [rgb.r, rgb.g, rgb.b, 255],
 					tolerance: parseInt(params.tolerance),
+					fuzziness: parseInt(params.fuzziness),
 					all_layers: params.all_layers,
 					anti_aliasing: false,
 					mode: app.Selection.get_event_mode(null, params.mode),

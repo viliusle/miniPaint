@@ -235,6 +235,17 @@ test('color, expand, contract, feather match reference', async ({ page }) => {
 				errors.push(round + ' color global');
 			}
 
+			//fuzziness: selection fades with difference of color
+			var fuzziness = 40 + round * 20;
+			var fuzzy = expected.map((v, i) => {
+				var difference = Math.max(...[0, 1, 2, 3].map((c) => Math.abs(pixels[i * 4 + c] - color[c])));
+				var part = 1 - (difference - tolerance) / (fuzziness + 1);
+				return Math.round(255 * Math.max(0, Math.min(1, part)));
+			});
+			if (JSON.stringify(grid(M.from_color(pixels, W, H, color, tolerance, null, fuzziness))) != JSON.stringify(fuzzy)) {
+				errors.push(round + ' color fuzziness');
+			}
+
 			//contiguous: BFS reference from random matching seed
 			var start = -1;
 			for (var tries = 0; tries < 1000 && start == -1; tries++) {
@@ -466,6 +477,55 @@ test('magic wand, color range, menu modify commands', async ({ page }) => {
 	expect(await value_at(page, 50, 50)).toBe(255);
 	expect(await value_at(page, 280, 180)).toBe(0);
 	const end = await h.wait_idle(page);
+
+	await h.check_undo_redo(page, start, end);
+	expect(report.errors).toEqual([]);
+});
+
+test('color range: fuzziness makes soft layer mask', async ({ page }) => {
+	const report = await h.open_app(page);
+	await page.evaluate(async () => {
+		var canvas = document.createElement('canvas');
+		canvas.width = 30;
+		canvas.height = 10;
+		var ctx = canvas.getContext('2d');
+		['#ffffff', '#cdcdcd', '#000000'].forEach((color, i) => {
+			ctx.fillStyle = color;
+			ctx.fillRect(i * 10, 0, 10, 10);
+		});
+		await window.Layers.insert({ name: 'gray', type: 'image', data: canvas, width: 30, height: 10 });
+		//document must not follow size of layer
+		window.AppConfig.WIDTH = 400;
+		window.AppConfig.HEIGHT = 300;
+		window.AppConfig.COLOR = '#ffffff';
+	});
+	const start = await h.wait_idle(page);
+	await page.evaluate(() => window.Layers.Base_gui.modules['edit/selection'].color_range());
+	await page.locator('#pop_data_fuzziness').waitFor();
+	await page.evaluate(() => {
+		for (var [name, value] of [['tolerance', 0], ['fuzziness', 99]]) {
+			var input = document.getElementById('pop_data_' + name);
+			input.value = value;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+		}
+	});
+	await h.confirm_popups(page);
+	//difference is 50 of 100
+	expect(await value_at(page, 5, 5)).toBe(255);
+	expect(Math.abs(await value_at(page, 15, 5) - 128)).toBeLessThanOrEqual(1);
+	expect(await value_at(page, 25, 5)).toBe(0);
+
+	//only transparency changes, colors stay
+	await page.evaluate(() => window.Layers.Base_gui.modules['layer/mask'].add_hidden());
+	const end = await h.wait_idle(page);
+	const pixels = await page.evaluate(() => {
+		var data = window.Selection.get_document_pixels(window.AppConfig.layer).data;
+		return [5, 15, 25].map((x) => Array.from(data.slice((5 * window.AppConfig.WIDTH + x) * 4, (5 * window.AppConfig.WIDTH + x) * 4 + 4)));
+	});
+	expect(pixels[0][3]).toBe(0);
+	[205, 205, 205, 127].forEach((value, i) => expect(Math.abs(pixels[1][i] - value)).toBeLessThanOrEqual(2));
+	expect(pixels[2]).toEqual([0, 0, 0, 255]);
 
 	await h.check_undo_redo(page, start, end);
 	expect(report.errors).toEqual([]);
