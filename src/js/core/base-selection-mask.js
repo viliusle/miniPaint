@@ -587,9 +587,12 @@ class Base_selection_mask_class {
 		for (var layer of layers) {
 			if (layer.visible === false || layer.type == null) continue;
 			ctx.save();
-			ctx.globalAlpha = layer === quick_mask ? 1 : layer.opacity / 100;
-			ctx.globalCompositeOperation = layer === quick_mask ? 'source-over' : app.Layers.get_composition(layer);
-			app.Layers.render_object(ctx, layer);
+			if (layer === quick_mask) {
+				app.Layers.render_object(ctx, layer);
+			}
+			else {
+				app.Layers.render_composed(ctx, layer);
+			}
 			ctx.restore();
 		}
 		var pixels = ctx.getImageData(0, 0, width, height).data;

@@ -423,7 +423,8 @@ class Base_layers_class {
 	}
 
 	/**
-	 * returns value for globalCompositeOperation, when layer is drawn as one object
+	 * returns composition of layer that is drawn as one object: value for globalCompositeOperation, or one of
+	 * CUSTOM_BLEND_MODES. To draw with it use render_composed().
 	 */
 	get_composition(layer) {
 		return is_group(layer) && (layer.composition == null || layer.composition === PASS_THROUGH)
@@ -611,6 +612,13 @@ class Base_layers_class {
 
 	render_object(ctx, object, is_preview) {
 		return this.renderer.render_object(ctx, object, is_preview);
+	}
+
+	/**
+	 * render_object() with opacity and composition of layer
+	 */
+	render_composed(ctx, layer) {
+		this.renderer.draw_composed(ctx, layer, (target_ctx) => this.renderer.render_object(target_ctx, layer));
 	}
 
 	invalidate_render_cache() {

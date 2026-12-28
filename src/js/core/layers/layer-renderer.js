@@ -4,7 +4,8 @@
  */
 
 import config from "./../../config.js";
-import { adjust_canvas } from "./../../libs/adjustments-gl.js";
+import { adjust_canvas, blend_image } from "./../../libs/adjustments-gl.js";
+import { CUSTOM_BLEND_MODES } from "./../../libs/adjustments.js";
 import { is_group, get_ancestors } from "./../../libs/layer-groups.js";
 
 /**
@@ -164,10 +165,44 @@ class Layers_renderer_class {
 				// Clipped layer without layer below it
 				continue;
 			}
-			ctx.globalAlpha = layer.opacity / 100;
-			ctx.globalCompositeOperation = this.layers.get_composition(layer);
-			this.render_object(ctx, layer);
+			this.draw_composed(ctx, layer, (target_ctx) => this.render_object(target_ctx, layer));
 		}
+	}
+
+	/**
+	 * Draws layer with its opacity and composition. Blend modes that canvas does not have (CUSTOM_BLEND_MODES) are
+	 * drawn on temporary canvas and then blended with pixels of ctx. Use it instead of setting
+	 * globalCompositeOperation from layer. State of ctx (alpha, composition) is changed.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 * @param {function} draw function(ctx) draws layer as one object, on ctx or on temporary canvas of same size
+	 */
+	draw_composed(ctx, layer, draw) {
+		var composition = this.layers.get_composition(layer);
+		var opacity = layer.opacity / 100;
+		if (!CUSTOM_BLEND_MODES.includes(composition)) {
+			ctx.globalAlpha = opacity;
+			ctx.globalCompositeOperation = composition;
+			draw(ctx);
+			return;
+		}
+		var canvas = this.get_temp_canvas("blend", ctx.canvas.width, ctx.canvas.height);
+		var temp_ctx = canvas.getContext("2d");
+		temp_ctx.setTransform(ctx.getTransform());
+		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+		draw(temp_ctx);
+
+		//where both have pixels: blended colors, alpha stays. Then layer is added where canvas is transparent.
+		blend_image(ctx, canvas, { opacity: opacity, mode: composition });
+		ctx.save();
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.filter = "none";
+		ctx.globalAlpha = opacity;
+		ctx.globalCompositeOperation = "destination-over";
+		ctx.drawImage(canvas, 0, 0);
+		ctx.restore();
 	}
 
 	/**
@@ -420,15 +455,11 @@ class Layers_renderer_class {
 				this.render_pass_through(ctx, group, render_layers);
 			}
 			else {
-				ctx.globalAlpha = group.opacity / 100;
-				ctx.globalCompositeOperation = this.layers.get_composition(group);
-				this.render_group(ctx, group, render_layers);
+				this.draw_composed(ctx, group, (target_ctx) => this.render_group(target_ctx, group, render_layers));
 			}
 		}
 		else {
-			ctx.globalAlpha = plan.active[0].opacity / 100;
-			ctx.globalCompositeOperation = plan.active[0].composition;
-			this.render_object(ctx, plan.active[0]);
+			this.draw_composed(ctx, plan.active[0], (target_ctx) => this.render_object(target_ctx, plan.active[0]));
 		}
 		ctx.restore();
 
@@ -720,17 +751,17 @@ class Layers_renderer_class {
 		}
 		ctx.save();
 		ctx.filter = 'none';
-		ctx.globalAlpha = layer.opacity / 100;
-		ctx.globalCompositeOperation = this.layers.get_composition(layer);
-		if (layer.filters.some((filter) => /shadow$/.test(filter.name))) {
-			//shadow is slow, result is cached
-			this.layers.filter_renderer.render_filtered(ctx, layer, clipped,
-				(target_ctx) => this.draw_clip_group(target_ctx, layer, clipped));
-		}
-		else {
-			//other filters are cached when layer itself is rendered
-			this.draw_clip_group(ctx, layer, clipped);
-		}
+		this.draw_composed(ctx, layer, (composed_ctx) => {
+			if (layer.filters.some((filter) => /shadow$/.test(filter.name))) {
+				//shadow is slow, result is cached
+				this.layers.filter_renderer.render_filtered(composed_ctx, layer, clipped,
+					(target_ctx) => this.draw_clip_group(target_ctx, layer, clipped));
+			}
+			else {
+				//other filters are cached when layer itself is rendered
+				this.draw_clip_group(composed_ctx, layer, clipped);
+			}
+		});
 		ctx.restore();
 	}
 

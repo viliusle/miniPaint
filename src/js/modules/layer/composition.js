@@ -6,15 +6,15 @@ import { PASS_THROUGH, is_group } from './../../libs/layer-groups.js';
 import { BLEND_MODES } from './../../libs/adjustments.js';
 
 /*
- * Composition of layer: globalCompositeOperation of canvas, or PASS_THROUGH for group. Sections are in order of other
- * editors: blend modes by what they do, then compositing operations (Porter-Duff).
+ * Composition of layer: globalCompositeOperation of canvas, one of CUSTOM_BLEND_MODES, or PASS_THROUGH for group.
+ * Sections are in order of other editors: blend modes by what they do, then compositing operations (Porter-Duff).
  */
 export const COMPOSITION_SECTIONS = [
 	{ title: null, values: ['source-over'] },
-	{ title: 'Darken', values: ['darken', 'multiply', 'color-burn'] },
+	{ title: 'Darken', values: ['darken', 'multiply', 'color-burn', 'linear-burn'] },
 	{ title: 'Lighten', values: ['lighten', 'screen', 'color-dodge', 'lighter'] },
-	{ title: 'Contrast', values: ['overlay', 'soft-light', 'hard-light'] },
-	{ title: 'Inversion', values: ['difference', 'exclusion'] },
+	{ title: 'Contrast', values: ['overlay', 'soft-light', 'hard-light', 'vivid-light', 'linear-light', 'pin-light', 'hard-mix'] },
+	{ title: 'Inversion', values: ['difference', 'exclusion', 'subtract', 'divide'] },
 	{ title: 'Component', values: ['hue', 'saturation', 'color', 'luminosity'] },
 	{ title: 'Compositing', values: ['source-atop', 'destination-over', 'destination-out', 'xor'] },
 	//canvas clears everything below outside of layer (whole document, or whole group if it is not pass through)
@@ -30,6 +30,7 @@ export const COMPOSITION_TITLES = {
 	'darken': 'Darken',
 	'multiply': 'Multiply',
 	'color-burn': 'Color burn',
+	'linear-burn': 'Linear burn',
 	'lighten': 'Lighten',
 	'screen': 'Screen',
 	'color-dodge': 'Color dodge',
@@ -37,8 +38,14 @@ export const COMPOSITION_TITLES = {
 	'overlay': 'Overlay',
 	'soft-light': 'Soft light',
 	'hard-light': 'Hard light',
+	'vivid-light': 'Vivid light',
+	'linear-light': 'Linear light',
+	'pin-light': 'Pin light',
+	'hard-mix': 'Hard mix',
 	'difference': 'Difference',
 	'exclusion': 'Exclusion',
+	'subtract': 'Subtract',
+	'divide': 'Divide',
 	'hue': 'Hue',
 	'saturation': 'Saturation',
 	'color': 'Color',
@@ -58,7 +65,7 @@ export const COMPOSITION_TITLES = {
 const OLD_COMPOSITIONS = { 'darker': 'darken' };
 
 /**
- * returns composition that browsers support, for layers of files and older versions
+ * returns composition that is supported, for layers of files and older versions
  *
  * @param {string|null} composition
  * @returns {string|null}

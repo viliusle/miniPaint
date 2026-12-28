@@ -319,6 +319,19 @@ test('text stays editable, shapes and filters are saved as pixels', async ({ pag
 	await finish(page, report);
 });
 
+test('blend modes that canvas does not have are kept', async ({ page }) => {
+	const report = await setup(page);
+	const modes = ['linear burn', 'vivid light', 'linear light', 'pin light', 'hard mix', 'subtract', 'divide'];
+	await open(page, make_psd({ children: modes.map((mode) => (
+		{ name: mode, left: 0, top: 0, blendMode: mode, imageData: image(40, 30, [100, 150, 200, 255]) })) }));
+	expect(await page.evaluate((modes) => modes.map((mode) => window.__layer(mode).composition), modes))
+		.toEqual(modes.map((mode) => mode.replace(' ', '-')));
+	expect(await alerts(page, 'warning')).toEqual([]);
+	const psd = readPsd((await save(page)).bytes, { useImageData: true, skipThumbnail: true });
+	expect(psd.children.map((layer) => layer.blendMode)).toEqual(modes);
+	await finish(page, report);
+});
+
 test('features that app does not have are replaced, with warning', async ({ page }) => {
 	const report = await setup(page);
 	const mask = image(20, 30, [0, 0, 0, 255]);

@@ -16,6 +16,7 @@ const BLEND_MODES = {
 	'darken': 'darken',
 	'multiply': 'multiply',
 	'color burn': 'color-burn',
+	'linear burn': 'linear-burn',
 	'lighten': 'lighten',
 	'screen': 'screen',
 	'color dodge': 'color-dodge',
@@ -23,8 +24,14 @@ const BLEND_MODES = {
 	'overlay': 'overlay',
 	'soft light': 'soft-light',
 	'hard light': 'hard-light',
+	'vivid light': 'vivid-light',
+	'linear light': 'linear-light',
+	'pin light': 'pin-light',
+	'hard mix': 'hard-mix',
 	'difference': 'difference',
 	'exclusion': 'exclusion',
+	'subtract': 'subtract',
+	'divide': 'divide',
 	'hue': 'hue',
 	'saturation': 'saturation',
 	'color': 'color',
@@ -32,15 +39,8 @@ const BLEND_MODES = {
 };
 const SIMILAR_BLEND_MODES = {
 	'dissolve': 'source-over',
-	'linear burn': 'color-burn',
 	'darker color': 'darken',
 	'lighter color': 'lighten',
-	'vivid light': 'hard-light',
-	'linear light': 'hard-light',
-	'pin light': 'hard-light',
-	'hard mix': 'hard-light',
-	'subtract': 'difference',
-	'divide': 'color-dodge',
 };
 const COMPOSITIONS = Object.fromEntries(Object.entries(BLEND_MODES).map(([mode, composition]) => [composition, mode]));
 

@@ -218,13 +218,13 @@ class Layer_style_renderer_class {
 			filters: layer.filters.filter((filter) => !/shadow$/.test(filter.name)),
 		});
 		ctx.save();
-		ctx.globalAlpha = layer.opacity / 100;
-		ctx.globalCompositeOperation = this.layers.get_composition(layer);
-		this.layers.filter_renderer.render_filtered(ctx, layer, clipped, (target_ctx) => {
-			this.render_styled(target_ctx, layer, (styled_ctx) => {
-				this.layers.renderer.render_items(styled_ctx, [...clipped, base], () => styled_ctx.save());
-				styled_ctx.restore();
-			}, true);
+		this.layers.renderer.draw_composed(ctx, layer, (composed_ctx) => {
+			this.layers.filter_renderer.render_filtered(composed_ctx, layer, clipped, (target_ctx) => {
+				this.render_styled(target_ctx, layer, (styled_ctx) => {
+					this.layers.renderer.render_items(styled_ctx, [...clipped, base], () => styled_ctx.save());
+					styled_ctx.restore();
+				}, true);
+			});
 		});
 		ctx.restore();
 	}

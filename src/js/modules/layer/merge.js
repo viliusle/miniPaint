@@ -38,16 +38,12 @@ class Layer_merge_class {
 
 		//first layer
 		var previous_id = previous_layer.id;
-		ctx.globalAlpha = previous_layer.opacity / 100;
-		ctx.globalCompositeOperation = this.Base_layers.get_composition(previous_layer);
-		this.Base_layers.render_object(ctx, previous_layer);
+		this.Base_layers.render_composed(ctx, previous_layer);
 
 		//second layer
 		var current_id = config.layer.id;
 		var current_order = config.layer.order;
-		ctx.globalAlpha = config.layer.opacity / 100;
-		ctx.globalCompositeOperation = this.Base_layers.get_composition(config.layer);
-		this.Base_layers.render_object(ctx, config.layer);
+		this.Base_layers.render_composed(ctx, config.layer);
 
 		//create requested layer
 		var params = [];

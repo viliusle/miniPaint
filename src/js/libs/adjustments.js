@@ -27,7 +27,11 @@ export const HUE_RANGES = ['reds', 'yellows', 'greens', 'cyans', 'blues', 'magen
 //blend modes of adjusted colors over original colors. Other compositions work as normal.
 export const BLEND_MODES = ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge',
 	'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity',
-	'lighter'];
+	'lighter', 'linear-burn', 'vivid-light', 'linear-light', 'pin-light', 'hard-mix', 'subtract', 'divide'];
+
+//blend modes that canvas does not have as globalCompositeOperation, see Layers_renderer_class.draw_composed()
+export const CUSTOM_BLEND_MODES = ['linear-burn', 'vivid-light', 'linear-light', 'pin-light', 'hard-mix', 'subtract',
+	'divide'];
 
 /**
  * returns new data that changes nothing
@@ -550,6 +554,14 @@ function blend_channel(mode, b, s) {
 		case 'difference': return Math.abs(b - s);
 		case 'exclusion': return b + s - 2 * b * s;
 		case 'lighter': return Math.min(1, b + s);
+		case 'linear-burn': return Math.max(0, b + s - 1);
+		case 'vivid-light': return s <= 0.5 ? blend_channel('color-burn', b, 2 * s) : blend_channel('color-dodge', b, 2 * s - 1);
+		case 'linear-light': return clamp(b + 2 * s - 1);
+		case 'pin-light': return s <= 0.5 ? Math.min(b, 2 * s) : Math.max(b, 2 * s - 1);
+		//sum of 8 bit values is exactly 1 or at least 1 / 255 less, 0.998 is for float precision
+		case 'hard-mix': return b + s > 0.998 ? 1 : 0;
+		case 'subtract': return Math.max(0, b - s);
+		case 'divide': return s <= 0 ? 1 : Math.min(1, b / s);
 		default: return s;
 	}
 }
