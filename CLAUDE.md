@@ -21,6 +21,7 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **Groups:** never sort by `order`; use `get_sorted_layers()`, `get_siblings()`, `Move_layer_action`. Group geometry is `null`. Use `get_composition()`, `is_layer_visible()`.
 - **Layers panel** (`core/gui/gui-layers.js`): collapsed state (`params.collapsed` of group, `layer.effects_collapsed`) is not undoable, but saved in JSON. Thumbnails are cached by `layer.link`. Icons are css masks, so they have color of text.
 - **Composition:** draw layers with `app.Layers.render_composed()` / `draw_composed()`, never set `globalCompositeOperation` from `layer.composition`: canvas silently ignores `CUSTOM_BLEND_MODES` (Linear burn, Divide...).
+- **Clipping:** `layer.clipped`, separate from `composition` (blend mode of clipped layer, blended only inside of its clip group). `source-atop` is only in old files, `Insert_layer_action` converts it.
 - **Styles:** wrap in `app.Layers.without_styles()` when rendered output becomes the layer's own pixels.
 - **Brushes** extend `Base_brush_class` (`stroke_start/move/end`); no own mouse/touch listeners; don't mix `config.mouse` with stroke points.
 - **Keep CPU and GPU versions in sync:** `adjustments(-gl)`, `distance-field`, `transform-mesh` / `transform-gl`.

@@ -34,7 +34,7 @@ Spec files:
 - **language.spec.js** - language dictionaries are loaded on demand.
 - **render.spec.js** - main canvas rendered with layer cache (`Layers.render_main`) matches direct rendering.
 - **clipping.spec.js** - layers clipped to layer below: same result as one layer with opacity, composition and shadow of the
-  bottom one, on screen and in saved image. Clipped layers as frames of GIF and animation, cache of shadow and mask.
+  bottom one, on screen and in saved image. Merge, old files, clipped layers as frames of GIF and animation, cache of shadow and mask.
 - **gif.spec.js** - saved GIF, decoded by browser: colors and transparency of its frames.
 - **filter-cache.spec.js** - layer filters (blur, shadow...) run only when a layer changes, not on every frame, and the cached
   result matches direct rendering: moving, zoom, opacity, composition, clipping, styles, groups, tool previews.

@@ -619,6 +619,13 @@ body .sp-preview{
 .layers_toolbar .layer_group_add{ --icon: url(images/icons/folder-new.svg); }
 .layers_toolbar .layer_duplicate{ --icon: url(images/icons/layer-duplicate.svg); }
 .layers_toolbar .layer_mask_add{ --icon: url(images/icons/layer-mask.svg); }
+/* layer is clipped */
+.layers_toolbar button[aria-pressed="true"]{
+	background-color: var(--background-color-active);
+	color: var(--text-color-active);
+	border-radius: 4px;
+}
+.layers_toolbar .layer_clip_toggle{ --icon: url(images/icons/layer-clip.svg); }
 .layers_toolbar .layer_raster{ --icon: url(images/icons/layer-raster.svg); }
 .layers_toolbar .layer_up{ --icon: url(images/icons/layer-up.svg); }
 .layers_toolbar .layer_down{ --icon: url(images/icons/layer-down.svg); }
@@ -1809,6 +1816,13 @@ html[dir="rtl"] .block h2.toggle:before{
 	}
 
 	/* layers */
+	/* space is for buttons */
+	.layers_toolbar{
+		gap: 0;
+	}
+	.layers_toolbar .separator{
+		display: none;
+	}
 	.layers_toolbar button{
 		height: 40px;
 		max-width: 44px;

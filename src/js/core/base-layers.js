@@ -44,7 +44,9 @@ var instance = null;
  * - hide_selection_if_active (bool)
  * - opacity (0-100)
  * - order (number) - position among layers of same group, higher is above
- * - composition (string)
+ * - composition (string) - blend mode or other way to combine layer with layers below, see modules/layer/composition.js
+ * - clipped (bool) - layer is visible only inside of pixels of the nearest layer below that is not clipped (same group),
+ *   and is blended only with it and other layers clipped to it. Then composition can be only blend mode.
  * - rotate (int) 0-359
  * - data (various data here)
  * - params (object)
@@ -417,8 +419,8 @@ class Base_layers_class {
 	 * true if layer is group whose layers are blended with everything below it, not only with each other
 	 */
 	is_pass_through(layer) {
-		//layer filters and styles need result of whole group
-		return is_group(layer) && (layer.composition == null || layer.composition === PASS_THROUGH)
+		//layer filters and styles need result of whole group, clipped group is drawn inside of layer below
+		return is_group(layer) && !layer.clipped && (layer.composition == null || layer.composition === PASS_THROUGH)
 			&& layer.filters.length == 0 && !this.has_styles(layer);
 	}
 
@@ -612,6 +614,21 @@ class Base_layers_class {
 
 	render_object(ctx, object, is_preview) {
 		return this.renderer.render_object(ctx, object, is_preview);
+	}
+
+	/**
+	 * Draws layer and layers clipped to it, with opacity and composition of layer
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates
+	 * @param {object} layer
+	 * @param {object[]} clipped top first
+	 */
+	render_clip_group(ctx, layer, clipped) {
+		if (layer.visible == false || layer.type == null) {
+			//nothing to clip to
+			return;
+		}
+		this.renderer.render_clip_group(ctx, layer, clipped);
 	}
 
 	/**

@@ -94,7 +94,7 @@ const shortcutsDefinition = {
 	'layer/move.bottom': ['Ctrl+Shift+['],
 	'layer/adjustment.hue_saturation': ['Ctrl+U'],
 	'layer/adjustment.color_balance': ['Ctrl+B'],
-	'layer/adjustment.clip': ['Ctrl+Alt+G'],
+	'layer/clip.clip': ['Ctrl+Alt+G'],
 	'layer/group.group': ['Ctrl+G'],
 	'layer/group.ungroup': ['Ctrl+Shift+G'],
 	'layer/mask.edit': ['\\'],

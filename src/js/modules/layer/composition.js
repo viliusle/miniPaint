@@ -7,6 +7,7 @@ import { BLEND_MODES } from './../../libs/adjustments.js';
 
 /*
  * Composition of layer: globalCompositeOperation of canvas, one of CUSTOM_BLEND_MODES, or PASS_THROUGH for group.
+ * Clipping is separate property (layer.clipped), so clipped layer also has blend mode.
  * Sections are in order of other editors: blend modes by what they do, then compositing operations (Porter-Duff).
  */
 export const COMPOSITION_SECTIONS = [
@@ -16,7 +17,7 @@ export const COMPOSITION_SECTIONS = [
 	{ title: 'Contrast', values: ['overlay', 'soft-light', 'hard-light', 'vivid-light', 'linear-light', 'pin-light', 'hard-mix'] },
 	{ title: 'Inversion', values: ['difference', 'exclusion', 'subtract', 'divide'] },
 	{ title: 'Component', values: ['hue', 'saturation', 'color', 'luminosity'] },
-	{ title: 'Compositing', values: ['source-atop', 'destination-over', 'destination-out', 'xor'] },
+	{ title: 'Compositing', values: ['destination-over', 'destination-out', 'xor'] },
 	//canvas clears everything below outside of layer (whole document, or whole group if it is not pass through)
 	{ title: 'Compositing: clears outside of layer', values: ['source-in', 'source-out', 'destination-in',
 		'destination-atop', 'copy'] },
@@ -50,7 +51,6 @@ export const COMPOSITION_TITLES = {
 	'saturation': 'Saturation',
 	'color': 'Color',
 	'luminosity': 'Luminosity',
-	'source-atop': 'Clip to layer below',
 	'destination-over': 'Behind',
 	'destination-out': 'Erase below',
 	'xor': 'XOR',
@@ -65,7 +65,7 @@ export const COMPOSITION_TITLES = {
 const OLD_COMPOSITIONS = { 'darker': 'darken' };
 
 /**
- * returns composition that is supported, for layers of files and older versions
+ * returns composition that is supported, for layers of files and older versions (clipping, see Insert_layer_action)
  *
  * @param {string|null} composition
  * @returns {string|null}
@@ -78,19 +78,18 @@ export function normalize_composition(composition) {
 }
 
 /**
- * returns compositions that work on all layers: pass through only for groups, adjustment layers have only blend
- * modes and clipping.
+ * returns compositions that work on all layers: pass through only for groups, adjustment and clipped layers have
+ * only blend modes.
  *
  * @param {object[]} layers
  * @returns {object[]} sections: {title, values}
  */
 export function get_composition_sections(layers) {
 	var sections = COMPOSITION_SECTIONS;
-	if (layers.some((layer) => app.Layers.is_adjustment(layer))) {
-		var allowed = [...BLEND_MODES, 'source-atop'];
+	if (layers.some((layer) => app.Layers.is_adjustment(layer) || layer.clipped)) {
 		sections = sections.map((section) => ({
 			title: section.title,
-			values: section.values.filter((value) => allowed.includes(value)),
+			values: section.values.filter((value) => BLEND_MODES.includes(value)),
 		}));
 	}
 	if (layers.length > 0 && layers.every((layer) => is_group(layer))) {

@@ -138,7 +138,7 @@ test('layers, groups and settings are saved and opened', async ({ page }) => {
 		window.AppConfig.guides = [{ x: 30, y: null }, { x: null, y: 70 }];
 		await insert({ id: 20, name: 'Base ąč 日本', type: 'image', x: 20, y: 30, opacity: 60, composition: 'multiply',
 			data: window.__fill(100, 80, 'rgba(0, 200, 80, 0.7)') });
-		await insert({ id: 21, name: 'Clipped', type: 'image', x: 60, y: 10, composition: 'source-atop', data: window.__fill(100, 60, '#ffff00') });
+		await insert({ id: 21, name: 'Clipped', type: 'image', x: 60, y: 10, composition: 'multiply', clipped: true, data: window.__fill(100, 60, '#ffff00') });
 		await insert({ id: 22, name: 'Hidden', type: 'image', x: 0, y: 0, visible: false, data: window.__fill(50, 50, '#000000') });
 		await insert({ id: 30, name: 'Outer', type: 'group', composition: 'pass-through', color: null, opacity: 80, parent_id: 0,
 			x: null, y: null, width: null, height: null, rotate: null });
@@ -157,7 +157,8 @@ test('layers, groups and settings are saved and opened', async ({ page }) => {
 	expect(psd.children.map((layer) => layer.name)).toEqual(['Background', 'Base ąč 日本', 'Clipped', 'Hidden', 'Outer', 'Rotated']);
 	expect(psd.children[1]).toMatchObject({ left: 20, top: 30, right: 120, bottom: 110, blendMode: 'multiply' });
 	expect(psd.children[1].opacity).toBeCloseTo(0.6, 2);
-	expect(psd.children[2].clipping).toBe(true);
+	expect(psd.children[2]).toMatchObject({ clipping: true, blendMode: 'multiply' });
+	expect(await page.evaluate(() => [window.__layer('Clipped').clipped, window.__layer('Clipped').composition])).toEqual([true, 'multiply']);
 	expect(psd.children[3].hidden).toBe(true);
 	expect(psd.children[4].blendMode).toBe('pass through');
 	expect(psd.children[4].children[0]).toMatchObject({ name: 'Inner', blendMode: 'screen', opened: false });

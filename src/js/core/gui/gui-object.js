@@ -743,12 +743,7 @@ class GUI_object_class {
 		this.last_commit.time = time;
 		var [id, title] = definition.bundle || ['change_layer_details', 'Change Layer Details'];
 		id += '_' + this.last_commit.number;
-		var result = app.State.do_action(new app.Actions.Bundle_action(id, title, actions), { merge_with_history: id });
-		if (definition.key == 'layer_composition') {
-			//clipped layers look different in the list
-			app.GUI.GUI_layers.render_layers();
-		}
-		return result;
+		return app.State.do_action(new app.Actions.Bundle_action(id, title, actions), { merge_with_history: id });
 	}
 
 	/**

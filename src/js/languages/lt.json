@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "Spustelėkite klavišą, kad jį pakeistumėte, tada paspauskite naujus klavišus. „Backspace“ jį pašalina.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "Spustelėkite, kad pridėtumėte tašką, dukart spustelėkite, kad jį pašalintumėte.",
-    "Clip Adjustment Layer": "Apkirpti koregavimo sluoksnį",
     "Clip to layer below": "Apkirpti pagal apatinį sluoksnį",
     "Clone": "Klonuoti",
     "Clone Tool": "Klonų įrankis",
@@ -960,5 +959,6 @@
     "Zoom": "Zoom",
     "Zoom Blur": "Zoom Blur",
     "Zoom in": "Priartinti",
-    "Zoom out": "Nutolinti"
+    "Zoom out": "Nutolinti",
+    "Clip Adjustment Layer": "Apkirpti koregavimo sluoksnį"
 }

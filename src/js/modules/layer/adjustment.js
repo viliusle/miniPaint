@@ -173,25 +173,6 @@ class Layer_adjustment_class {
 	}
 
 	/**
-	 * switches between changing all layers below and only the nearest layer below
-	 */
-	clip() {
-		var layer = this.get_layer();
-		if (layer == null) {
-			return;
-		}
-		return app.State.do_action(
-			new app.Actions.Bundle_action('clip_adjustment_layer', 'Clip Adjustment Layer', [
-				new app.Actions.Refresh_layers_gui_action('undo'),
-				new app.Actions.Update_layer_action(layer.id, {
-					composition: layer.composition === 'source-atop' ? 'source-over' : 'source-atop',
-				}),
-				new app.Actions.Refresh_layers_gui_action('do'),
-			])
-		);
-	}
-
-	/**
 	 * settings of adjustment layer
 	 *
 	 * @param {object} layer
@@ -722,11 +703,11 @@ class Layer_adjustment_class {
 	 */
 	get_adjusted_layers(layer) {
 		var below = this.Base_layers.get_layers_below(layer);
-		if (layer.composition === 'source-atop') {
+		if (layer.clipped) {
 			//only layer it is clipped to
 			var siblings = this.Base_layers.get_siblings(layer);
 			siblings = siblings.slice(siblings.indexOf(layer) + 1);
-			var base = siblings.findIndex((item) => item.composition !== 'source-atop');
+			var base = siblings.findIndex((item) => !item.clipped);
 			below = siblings.slice(0, base + 1);
 			if (base != -1) {
 				below.push(...this.Base_layers.get_group_layers(siblings[base]));

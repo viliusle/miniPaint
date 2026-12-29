@@ -33,6 +33,7 @@ export class Clear_layer_action extends Base_action {
 			visible: true,
 			opacity: 100,
 			composition: null,
+			clipped: false,
 			rotate: 0,
 			data: null,
 			params: {},

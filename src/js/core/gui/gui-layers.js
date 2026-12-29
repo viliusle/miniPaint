@@ -17,6 +17,7 @@ import Layer_group_class from './../../modules/layer/group.js';
 import Layer_style_class from './../../modules/layer/style.js';
 import Layer_lock_class from './../../modules/layer/lock.js';
 import Layer_move_class from './../../modules/layer/move.js';
+import Layer_clip_class from './../../modules/layer/clip.js';
 import Layer_delete_class from './../../modules/layer/delete.js';
 import { STYLE_TITLES } from './../../libs/layer-styles.js';
 import { get_ancestors } from './../../libs/layer-groups.js';
@@ -31,6 +32,7 @@ var template = `
 			<button type="button" class="layer_group_add trn" id="layer_group_add" title="New group"></button>
 			<button type="button" class="layer_duplicate trn" id="layer_duplicate" title="Duplicate layer"></button>
 			<button type="button" class="layer_mask_add trn" id="layer_mask_add" title="Add layer mask"></button>
+			<button type="button" class="layer_clip_toggle trn" id="layer_clipped" title="Clip to layer below" aria-pressed="false"></button>
 			<button type="button" class="layer_raster trn" id="layer_raster" title="Convert layer to raster"></button>
 			<span class="separator"></span>
 			<button type="button" class="layer_up trn" id="layer_up" title="Move layer up"></button>
@@ -70,6 +72,7 @@ class GUI_layers_class {
 		this.Layer_style = new Layer_style_class();
 		this.Layer_lock = new Layer_lock_class();
 		this.Layer_move = new Layer_move_class();
+		this.Layer_clip = new Layer_clip_class();
 		this.Layer_delete = new Layer_delete_class();
 		this.thumbnails = new WeakMap(); //layer.link => small canvas, link is immutable
 		this.type_icons = {}; //layer type => canvas
@@ -112,6 +115,10 @@ class GUI_layers_class {
 			else if (target.id == 'layer_mask_add') {
 				//add layer mask
 				_this.Layer_mask.add();
+			}
+			else if (target.id == 'layer_clipped') {
+				//clip to layer below, or release
+				_this.Layer_clip.clip();
 			}
 			else if (target.id == 'layer_group_add') {
 				//new group
@@ -508,6 +515,7 @@ class GUI_layers_class {
 		var html = '';
 		if (config.layer) {
 			var selected = this.Base_layers.get_selected_layers();
+			document.getElementById('layer_clipped').setAttribute('aria-pressed', this.Layer_clip.is_clipped());
 			for (var layer of this.Base_layers.get_sorted_layers()) {
 				var parents = get_ancestors(config.layers, layer);
 				if (parents.some((group) => this.is_collapsed(group))) {
@@ -541,7 +549,7 @@ class GUI_layers_class {
 		var is_active = layer.id == config.layer.id;
 		var is_group = this.Base_layers.is_group(layer);
 		var is_adjustment = this.Base_layers.is_adjustment(layer);
-		var is_clipped = layer.composition === 'source-atop';
+		var is_clipped = layer.clipped === true;
 		var is_locked = layer.locked === true;
 		var has_mask = this.Base_layers.can_have_mask(layer) && layer.mask != null;
 		//mask of adjustment layer is always edited, show it only on active layer
@@ -722,14 +730,14 @@ class GUI_layers_class {
 	}
 
 	/**
-	 * returns string that changes when layers get or lose mask, it is disabled, or type of layer is changed
+	 * returns string that changes when layers get or lose mask, it is disabled, or type or clipping of layer is changed
 	 */
 	get_list_state() {
-		return config.layers.map((layer) => layer.id + ':' + layer.type + (layer.mask == null ? '' : ':' + layer.mask_enabled)).join(',');
+		return config.layers.map((layer) => layer.id + ':' + layer.type + (layer.clipped ? ':clipped' : '') + (layer.mask == null ? '' : ':' + layer.mask_enabled)).join(',');
 	}
 
 	/**
-	 * pixels, masks or types of layers could be changed without rendering the list (also by undo)
+	 * pixels, masks, types or clipping of layers could be changed without rendering the list (also by undo)
 	 */
 	update_thumbnails() {
 		var container = document.getElementById('layers');

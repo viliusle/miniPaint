@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "Klik op een toets om deze te wijzigen en druk dan op de nieuwe toetsen. Backspace verwijdert hem.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "Klik om een punt toe te voegen, dubbelklik om het te verwijderen.",
-    "Clip Adjustment Layer": "Aanpassingslaag uitknippen",
     "Clip to layer below": "Uitknippen op onderliggende laag",
     "Clone": "Klonen",
     "Clone Tool": "Kloon gereedschap",
@@ -960,5 +959,6 @@
     "Zoom": "Zoomen",
     "Zoom Blur": "Zoomvervaging",
     "Zoom in": "Inzoomen",
-    "Zoom out": "Uitzoomen"
+    "Zoom out": "Uitzoomen",
+    "Clip Adjustment Layer": "Aanpassingslaag uitknippen"
 }

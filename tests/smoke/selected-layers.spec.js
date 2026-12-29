@@ -171,7 +171,7 @@ test('composition list: mixed values, readable names, adjustment layers, old val
 	await h.wait_idle(page);
 	expect(await get(page, 'composition')).toEqual({ A: 'source-over', B: 'screen', C: 'source-over', D: 'source-over' });
 
-	//adjustment layer: only blend modes and clipping, old value of file is replaced
+	//adjustment layer: only blend modes, old value of file is replaced
 	await page.evaluate(async () => {
 		await window.Layers.insert({ name: 'E', type: 'adjustment', data: { kind: 'exposure', exposure: 0, offset: 0, gamma: 1 }, composition: 'darker',
 			x: null, y: null, width: null, height: null, rotate: null });
@@ -180,9 +180,54 @@ test('composition list: mixed values, readable names, adjustment layers, old val
 	expect((await get(page, 'composition')).E).toBe('darken');
 	const values = await options('#layer_composition');
 	expect(values).toContain('multiply');
-	expect(values).toContain('source-atop');
 	expect(values).not.toContain('destination-out');
 	expect(values).not.toContain('pass-through');
+
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('clip selected layers: menu and button in layers panel', async ({ page }) => {
+	const report = await setup(page);
+	const button = page.locator('#layer_clipped');
+	const rows = page.locator('#layers .item.clipped');
+	const all = { A: true, B: true, C: false, D: true };
+	const none = { A: false, B: false, C: false, D: false };
+
+	const before = await h.wait_idle(page);
+	expect(await button.getAttribute('aria-pressed')).toBe('false');
+	await button.click();
+	const after = await h.wait_idle(page);
+	expect(after.history).toBe(before.history + 1);
+	expect(await get(page, 'clipped')).toEqual(all);
+	expect(await button.getAttribute('aria-pressed')).toBe('true');
+	await expect(rows).toHaveCount(3);
+	await h.check_undo_redo(page, before, after);
+
+	//undo also updates the list and button
+	await page.evaluate(() => window.State.undo_action());
+	await h.wait_idle(page);
+	await expect(rows).toHaveCount(0);
+	expect(await button.getAttribute('aria-pressed')).toBe('false');
+
+	//menu: some are clipped - all become clipped, then all are released. Blend mode stays.
+	await page.evaluate(() => {
+		var layer = window.AppConfig.layers.find((item) => item.name == 'B');
+		layer.clipped = true;
+		layer.composition = 'multiply';
+	});
+	await menu(page, 'layer/clip.clip');
+	expect(await get(page, 'clipped')).toEqual(all);
+	await expect(rows).toHaveCount(3);
+	await menu(page, 'layer/clip.clip');
+	expect(await get(page, 'clipped')).toEqual(none);
+	expect((await get(page, 'composition')).B).toBe('multiply');
+
+	//clipped layer has only blend modes
+	await menu(page, 'layer/clip.clip');
+	const values = await page.locator('#layer_composition option').evaluateAll((items) => items.map((item) => item.value));
+	expect(values).toContain('screen');
+	expect(values).not.toContain('destination-out');
 
 	expect(report.errors).toEqual([]);
 	expect(await h.get_alert_errors(page)).toEqual([]);

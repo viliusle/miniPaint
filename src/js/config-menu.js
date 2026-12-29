@@ -567,6 +567,10 @@ const menuDefinition = [
 				target: 'layer/composition.composition'
 			},
 			{
+				name: 'Clip to layer below',
+				target: 'layer/clip.clip'
+			},
+			{
 				name: 'Rename',
 				ellipsis: true,
 				target: 'layer/rename.rename'
@@ -654,10 +658,6 @@ const menuDefinition = [
 						name: 'Edit Adjustment',
 						ellipsis: true,
 						target: 'layer/adjustment.edit'
-					},
-					{
-						name: 'Clip to layer below',
-						target: 'layer/adjustment.clip'
 					}
 				]
 			},

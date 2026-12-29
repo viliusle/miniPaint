@@ -36,14 +36,16 @@ class Layer_merge_class {
 		canvas.height = config.HEIGHT;
 		var ctx = canvas.getContext("2d");
 
-		//first layer
 		var previous_id = previous_layer.id;
-		this.Base_layers.render_composed(ctx, previous_layer);
-
-		//second layer
 		var current_id = config.layer.id;
 		var current_order = config.layer.order;
-		this.Base_layers.render_composed(ctx, config.layer);
+		if (config.layer.clipped && !previous_layer.clipped) {
+			this.Base_layers.render_clip_group(ctx, previous_layer, [config.layer]);
+		}
+		else {
+			this.Base_layers.render_composed(ctx, previous_layer);
+			this.Base_layers.render_composed(ctx, config.layer);
+		}
 
 		//create requested layer
 		var params = [];
@@ -51,6 +53,8 @@ class Layer_merge_class {
 		params.name = config.layer.name + ' + merged';
 		params.order = current_order;
 		params.parent_id = config.layer.parent_id;
+		//layer below stays clipped to the same layer
+		params.clipped = previous_layer.clipped === true;
 		params.data = canvas;
 		app.State.do_action(
 			new app.Actions.Bundle_action('merge_layers', 'Merge Layers', [
@@ -82,6 +86,11 @@ class Layer_merge_class {
 		var ctx = canvas.getContext('2d');
 		var all = this.Base_layers.get_sorted_layers().filter((layer) => layers.includes(layer)
 			|| layers.some((group) => this.Base_layers.get_group_layers(group).includes(layer)));
+		//without layer they are clipped to: result is clipped to it, layers themselves are merged whole
+		var is_clipped = layers.every((layer) => layer.clipped);
+		if (is_clipped) {
+			all = all.map((layer) => layers.includes(layer) ? Object.assign({}, layer, { clipped: false }) : layer);
+		}
 		ctx.save();
 		this.Base_layers.render_objects(ctx, null, all, () => ctx.save());
 		ctx.restore();
@@ -93,6 +102,7 @@ class Layer_merge_class {
 				name: top.name + ' + merged',
 				parent_id: top.parent_id || 0,
 				order: top.order,
+				clipped: is_clipped,
 				data: canvas,
 			}, false),
 			...layers.map((layer) => new app.Actions.Delete_layer_action(layer.id)),

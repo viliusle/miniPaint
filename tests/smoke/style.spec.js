@@ -379,7 +379,7 @@ test('group, clipped layers and adjustment layers', async ({ page }) => {
 			return canvas;
 		};
 		//clipped image is under inside stroke, and does not change outside stroke
-		await layers.insert({ id: 11, name: 'Clipped', type: 'image', data: fill(400, 300, '#0000ff'), composition: 'source-atop' }, false);
+		await layers.insert({ id: 11, name: 'Clipped', type: 'image', data: fill(400, 300, '#0000ff'), clipped: true }, false);
 		var points = (image) => [145, 155, 170].map((x) => window.__at(image, x, 140).join());
 		result.clipped_outside = points(window.__pixels({ stroke: stroke }));
 		result.clipped_inside = points(window.__pixels({ stroke: { ...stroke, position: 'inside' } }));
@@ -390,7 +390,7 @@ test('group, clipped layers and adjustment layers', async ({ page }) => {
 		result.clipped_hidden = points(window.__pixels());
 
 		//clipped adjustment changes layer, not its stroke
-		await layers.insert({ id: 12, name: 'Invert', type: 'adjustment', composition: 'source-atop', x: null, y: null, width: null, height: null, rotate: null,
+		await layers.insert({ id: 12, name: 'Invert', type: 'adjustment', clipped: true, x: null, y: null, width: null, height: null, rotate: null,
 			data: { kind: 'curves', rgb: [[0, 255], [255, 0]], red: [[0, 0], [255, 255]], green: [[0, 0], [255, 255]], blue: [[0, 0], [255, 255]] } }, false);
 		result.clipped_adjustment = points(window.__pixels());
 		window.__find(12).visible = false;

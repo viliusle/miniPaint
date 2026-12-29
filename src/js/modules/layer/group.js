@@ -64,10 +64,10 @@ class Layer_group_class {
 		var siblings = this.Base_layers.get_siblings(config.layer);
 		var first = siblings.indexOf(config.layer);
 		var last = first;
-		while (first > 0 && siblings[first - 1].composition === 'source-atop') {
+		while (first > 0 && siblings[first - 1].clipped) {
 			first--;
 		}
-		while (last < siblings.length - 1 && siblings[last].composition === 'source-atop') {
+		while (last < siblings.length - 1 && siblings[last].clipped) {
 			last++;
 		}
 		var layers = siblings.slice(first, last + 1);

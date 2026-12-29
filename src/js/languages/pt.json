@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "Clique em uma tecla para alterá-la e depois pressione as novas teclas. Backspace a remove.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "Clique para adicionar um ponto, clique duas vezes para removê-lo.",
-    "Clip Adjustment Layer": "Recortar camada de ajuste",
     "Clip to layer below": "Recortar na camada abaixo",
     "Clone": "Clonar",
     "Clone Tool": "Ferramenta Clone",
@@ -960,5 +959,6 @@
     "Zoom": "Zoom",
     "Zoom Blur": "Desfoque de zoom",
     "Zoom in": "Mais Zoom",
-    "Zoom out": "Menos zoom"
+    "Zoom out": "Menos zoom",
+    "Clip Adjustment Layer": "Recortar camada de ajuste"
 }

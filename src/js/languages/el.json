@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "Κάντε κλικ σε ένα πλήκτρο για να το αλλάξετε και πατήστε τα νέα πλήκτρα. Το Backspace το αφαιρεί.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "Κάντε κλικ για προσθήκη σημείου, διπλό κλικ για αφαίρεση.",
-    "Clip Adjustment Layer": "Αποκοπή επιπέδου προσαρμογής",
     "Clip to layer below": "Αποκοπή στο κάτω επίπεδο",
     "Clone": "Κλωνοποίηση",
     "Clone Tool": "Εργαλείο κλωνοποίησης",
@@ -960,5 +959,6 @@
     "Zoom": "Ζούμ (μεγένθυση - σμίκρυνση)",
     "Zoom Blur": "Εστίαση Θολούρας",
     "Zoom in": "Μεγένθυση",
-    "Zoom out": "Σμίκρυνση"
+    "Zoom out": "Σμίκρυνση",
+    "Clip Adjustment Layer": "Αποκοπή επιπέδου προσαρμογής"
 }

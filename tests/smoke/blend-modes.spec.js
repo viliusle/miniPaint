@@ -20,15 +20,28 @@ const MODES = {
 	'divide': (b, s) => s <= 0 ? 1 : clamp(b / s),
 };
 
+//modes of canvas, clipped layers do not use them directly
+const ALL_MODES = {
+	...MODES,
+	'source-over': (b, s) => s,
+	'multiply': (b, s) => b * s,
+	'screen': (b, s) => b + s - b * s,
+	'lighten': (b, s) => Math.max(b, s),
+	'difference': (b, s) => Math.abs(b - s),
+};
+
 //grid of cells: every color below with every color of layer
 const BELOW = [[0, 0, 0, 255], [255, 255, 255, 255], [100, 180, 30, 255], [128, 64, 220, 255], [204, 102, 51, 128], [0, 0, 0, 0]];
 const LAYER = [[0, 0, 0, 255], [255, 255, 255, 255], [155, 75, 225, 255], [60, 128, 200, 255], [102, 204, 153, 128], [0, 0, 0, 0]];
 const CELL = 20;
 
 /** Porter-Duff "over" with blended color where both have pixels, returns colors multiplied by alpha, 0-255 */
-function get_expected(below, layer, opacity, blend) {
+function get_expected(below, layer, opacity, blend, is_clipped) {
 	const ab = below[3] / 255;
 	const as = layer[3] / 255 * opacity;
+	if (is_clipped) {
+		return [...[0, 1, 2].map((c) => below[3] * ((1 - as) * below[c] / 255 + as * blend(below[c] / 255, layer[c] / 255))), below[3]];
+	}
 	const color = [0, 1, 2].map((c) => {
 		const b = below[c] / 255;
 		const s = layer[c] / 255;
@@ -81,11 +94,11 @@ async function setup(page) {
 	return report;
 }
 
-function check(cells, mode, opacity, name) {
+function check(cells, mode, opacity, name, is_clipped = false) {
 	let max = 0;
 	let info = '';
 	cells.forEach((row, y) => row.forEach((color, x) => {
-		const expected = get_expected(BELOW[x], LAYER[y], opacity, MODES[mode]);
+		const expected = get_expected(BELOW[x], LAYER[y], opacity, ALL_MODES[mode], is_clipped);
 		const actual = [...color.slice(0, 3).map((value) => value * color[3] / 255), color[3]];
 		const difference = Math.max(...actual.map((value, c) => Math.abs(value - expected[c])));
 		if (difference > max) {
@@ -125,7 +138,7 @@ test('layer, group, clip group and layer with style match reference', async ({ p
 
 	//layer clipped to it has the same pixels, so they do not change where it is opaque or transparent
 	await page.evaluate(async () => {
-		await window.__insert({ id: 52, name: 'Clipped', composition: 'source-atop' });
+		await window.__insert({ id: 52, name: 'Clipped', clipped: true });
 	});
 	for (const mode in MODES) {
 		check(await get_cells(51, mode, 0.4), mode, 0.4, 'clip group with style');
@@ -136,6 +149,20 @@ test('layer, group, clip group and layer with style match reference', async ({ p
 	for (const mode in MODES) {
 		check(await get_cells(51, mode, 0.4), mode, 0.4, 'clip group');
 	}
+
+	//clipped layer has blend mode too: like group of both layers, alpha of the bottom one does not change
+	await page.evaluate(() => {
+		window.__find(51).clipped = true;
+		window.__find(52).visible = false;
+	});
+	for (const mode in ALL_MODES) {
+		for (const opacity of [1, 0.4]) {
+			check(await get_cells(51, mode, opacity), mode, opacity, 'clipped', true);
+		}
+	}
+	await page.evaluate(() => {
+		window.__find(51).clipped = false;
+	});
 
 	await page.evaluate(async () => {
 		window.__find(52).visible = false;

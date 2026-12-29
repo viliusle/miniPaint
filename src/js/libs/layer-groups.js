@@ -195,7 +195,7 @@ export function get_position_beside(layers, layer, above, siblings) {
 export function get_position_above(layers, layer) {
 	var siblings = get_siblings(layers, layer);
 	var index = siblings.indexOf(layer);
-	while (index > 0 && siblings[index - 1].composition === "source-atop") {
+	while (index > 0 && siblings[index - 1].clipped) {
 		index--;
 	}
 	return get_position_beside(layers, siblings[index], true, siblings);

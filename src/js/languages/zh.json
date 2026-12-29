@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "点击某个按键进行更改，然后按下新的按键。Backspace 键可将其删除。",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "单击添加点，双击删除点。",
-    "Clip Adjustment Layer": "剪贴调整图层",
     "Clip to layer below": "剪贴到下方图层",
     "Clone": "克隆工具",
     "Clone Tool": "克隆工具",
@@ -960,5 +959,6 @@
     "Zoom": "缩放",
     "Zoom Blur": "缩放模糊",
     "Zoom in": "放大",
-    "Zoom out": "缩小"
+    "Zoom out": "缩小",
+    "Clip Adjustment Layer": "剪贴调整图层"
 }

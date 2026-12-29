@@ -803,9 +803,9 @@ test('clip to layer below, merge, flatten, duplicate', async ({ page }) => {
 	const before = await get_pixels(page);
 	await insert(page, get_data('hue_saturation', { hue: 0, saturation: -100 }));
 	const start = await h.wait_idle(page);
-	await run_target(page, 'layer/adjustment.clip');
+	await run_target(page, 'layer/clip.clip');
 	const clipped = await h.wait_idle(page);
-	expect(clipped.document.layers[2].composition).toBe('source-atop');
+	expect(clipped.document.layers[2].clipped).toBe(true);
 	const pixels = await get_pixels(page);
 	//top layer is 160x120 at 60, 50
 	const inside = (x, y) => x >= 60 && x < 220 && y >= 50 && y < 170;
@@ -858,7 +858,7 @@ test('render cache matches direct render', async ({ page }) => {
 	});
 
 	await insert(page, get_data('color_balance'));
-	await insert(page, get_data('curves'), { composition: 'source-atop' }); //on adjustment: works as not clipped
+	await insert(page, get_data('curves'), { clipped: true }); //on adjustment: works as not clipped
 	await page.evaluate(async () => {
 		var canvas = document.createElement('canvas');
 		canvas.width = 150;
@@ -868,7 +868,7 @@ test('render cache matches direct render', async ({ page }) => {
 		ctx.fillRect(20, 20, 120, 90);
 		await window.Layers.insert({ name: 'Image', type: 'image', data: canvas, x: 200, y: 100, opacity: 80 });
 	});
-	await insert(page, get_data('hue_saturation'), { composition: 'source-atop' });
+	await insert(page, get_data('hue_saturation'), { clipped: true });
 	await insert(page, get_data('levels'), { opacity: 50, composition: 'luminosity' });
 
 	//each layer active

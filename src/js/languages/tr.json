@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "Değiştirmek için bir tuşa tıklayın, ardından yeni tuşlara basın. Geri silme tuşu onu kaldırır.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "Nokta eklemek için tıklayın, kaldırmak için çift tıklayın.",
-    "Clip Adjustment Layer": "Ayarlama katmanını kırp",
     "Clip to layer below": "Alttaki katmana kırp",
     "Clone": "Klonla",
     "Clone Tool": "Klonlama Aracı",
@@ -960,5 +959,6 @@
     "Zoom": "yakınlaştırma",
     "Zoom Blur": "Zum Bulanıklığı",
     "Zoom in": "Yakınlaştır",
-    "Zoom out": "Uzaklaştır"
+    "Zoom out": "Uzaklaştır",
+    "Clip Adjustment Layer": "Ayarlama katmanını kırp"
 }

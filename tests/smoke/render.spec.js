@@ -114,7 +114,7 @@ test('render cache matches direct render', async ({ page }) => {
 
 	//clip mask on active layer: no cache
 	await page.evaluate(() => {
-		window.AppConfig.layer.composition = 'source-atop';
+		window.AppConfig.layer.clipped = true;
 	});
 	result = await compare_cached(page);
 	expect(result.used_cache).toBe(false);

@@ -40,6 +40,7 @@ class Layer_raster_class {
 			params.parent_id = current_layer.parent_id;
 			params.order = current_layer.order;
 			params.composition = this.Base_layers.get_composition(current_layer);
+			params.clipped = current_layer.clipped === true;
 			params.visible = current_layer.visible;
 		}
 		app.State.do_action(

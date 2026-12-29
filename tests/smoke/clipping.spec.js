@@ -72,7 +72,7 @@ test('clipped layers follow the layer below them', async ({ page }) => {
 			var images = await open([
 				{ canvas: background },
 				{ canvas: base, x: -30, ...bottom },
-				...others.map((settings, i) => ({ canvas: clipped[i], x: -30, composition: 'source-atop', ...settings })),
+				...others.map((settings, i) => ({ canvas: clipped[i], x: -30, clipped: true, ...settings })),
 			]);
 			var merged = make((ctx) => {
 				ctx.drawImage(base, 0, 0);
@@ -117,7 +117,7 @@ async function open_clip_group(page) {
 			info: { width: 300, height: 200, layer_active: 3 },
 			layers: images.map((canvas, i) => ({
 				id: i + 1, order: i + 1, parent_id: 0, name: 'Layer ' + i, type: 'image', visible: true, opacity: 100,
-				composition: i == 0 ? 'source-over' : 'source-atop', filters: [], styles: null, rotate: 0,
+				composition: 'source-over', clipped: i > 0, filters: [], styles: null, rotate: 0,
 				x: 0, y: 0, width: 300, height: 200, width_original: 300, height_original: 200,
 			})),
 			data: images.map((canvas, i) => ({ id: i + 1, data: canvas })),
@@ -221,6 +221,61 @@ test('shadow and mask of layer with clipped layers are cached', async ({ page })
 	}, SHADOW);
 	expect(result.runs).toEqual([1, 0, 1, 0]);
 	expect(result.mask_cached).toBe(true);
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('files of older versions: clipping was composition of layer', async ({ page }) => {
+	const report = await h.open_app(page);
+	await open_clip_group(page);
+	const result = await page.evaluate(async () => {
+		var json = JSON.parse(window.FileSave.export_as_json());
+		var saved = json.layers.map((layer) => [layer.clipped, layer.composition]);
+		for (var layer of json.layers) {
+			if (layer.clipped) layer.composition = 'source-atop';
+			delete layer.clipped;
+		}
+		await window.FileOpen.load_json(json);
+		await window.__frame();
+		return { saved, opened: window.AppConfig.layers.map((layer) => [layer.clipped, layer.composition]), pixels: window.__pixels(window.Layers.ctx) };
+	});
+	const expected = [[false, 'source-over'], [true, 'source-over'], [true, 'source-over']];
+	expect(result.saved).toEqual(expected);
+	expect(result.opened).toEqual(expected);
+	expect(result.pixels).toBe('green - blue -');
+	expect(report.errors).toEqual([]);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+});
+
+test('merge of clipped layers looks the same', async ({ page }) => {
+	const report = await h.open_app(page);
+	await open_clip_group(page);
+	//ids of selected layers: clipped with clipped, clipped with its base, all; [result is clipped, count of layers]
+	const cases = [[[3], true, 2], [[2], false, 2], [[3, 2], true, 2], [[3, 2, 1], false, 1]];
+	for (const [ids, clipped, count] of cases) {
+		const result = await page.evaluate(async (ids) => {
+			window.AppConfig.layers.find((layer) => layer.id == 3).composition = 'screen';
+			await window.Layers.select(ids[0]);
+			window.Layers.set_extra_selection(ids);
+			await window.__frame();
+			var before = window.__pixels(window.Layers.ctx);
+			window.Layers.Base_gui.modules['layer/merge'].merge();
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			await window.__frame();
+			var merged = window.AppConfig.layers.find((layer) => layer.name.endsWith('merged'));
+			var result = { before, after: window.__pixels(window.Layers.ctx), clipped: merged.clipped, count: window.AppConfig.layers.length };
+			await window.State.undo_action();
+			return result;
+		}, ids);
+		await h.wait_idle(page);
+		expect.soft(result.count, String(ids)).toBe(count);
+		expect.soft(result.clipped, String(ids)).toBe(clipped);
+		if (ids.length != 2 && ids[0] != 3) {
+			expect.soft(result.after, String(ids)).toBe(result.before);
+		}
+		//outside of bottom layer nothing is visible
+		expect.soft(result.after.split(' ')[1], String(ids)).toBe('-');
+	}
 	expect(report.errors).toEqual([]);
 	expect(await h.get_alert_errors(page)).toEqual([]);
 });

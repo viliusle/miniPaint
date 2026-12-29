@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "Нажмите на клавишу, чтобы изменить её, затем нажмите новые клавиши. Backspace удаляет её.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "Щёлкните, чтобы добавить точку, двойной щелчок — удалить её.",
-    "Clip Adjustment Layer": "Обтравить корректирующий слой",
     "Clip to layer below": "Обтравочная маска по нижнему слою",
     "Clone": "Клонировать",
     "Clone Tool": "Инструмент клонирования",
@@ -960,5 +959,6 @@
     "Zoom": "Приблизить",
     "Zoom Blur": "Размытие Приближения",
     "Zoom in": "Приблизить",
-    "Zoom out": "Отдалить"
+    "Zoom out": "Отдалить",
+    "Clip Adjustment Layer": "Обтравить корректирующий слой"
 }

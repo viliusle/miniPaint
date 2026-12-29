@@ -5,7 +5,7 @@
 
 import config from "./../../config.js";
 import { adjust_canvas, blend_image } from "./../../libs/adjustments-gl.js";
-import { CUSTOM_BLEND_MODES } from "./../../libs/adjustments.js";
+import { BLEND_MODES, CUSTOM_BLEND_MODES } from "./../../libs/adjustments.js";
 import { is_group, get_ancestors } from "./../../libs/layer-groups.js";
 
 /**
@@ -37,7 +37,7 @@ class Layers_renderer_class {
 	 * @returns {object[]} layer, for group with all its layers
 	 */
 	get_frame_layers(layer) {
-		const frame = layer.composition === "source-atop" ? this.copy_layer(layer, { composition: "source-over" }) : layer;
+		const frame = layer.clipped ? this.copy_layer(layer, { clipped: false }) : layer;
 		return [frame, ...this.layers.get_group_layers(layer)];
 	}
 
@@ -102,8 +102,7 @@ class Layers_renderer_class {
 				const inside = children.get(layer.id);
 				if (!is_group(layer) || !this.layers.is_pass_through(layer) || layer.opacity != 100
 					|| this.layers.has_active_mask(layer)
-					|| list[index - 1]?.composition === "source-atop"
-					|| inside[inside.length - 1]?.composition === "source-atop") {
+					|| list[index - 1]?.clipped || inside[inside.length - 1]?.clipped) {
 					result.push(layer);
 				}
 				else if (layer.visible != false) {
@@ -124,9 +123,9 @@ class Layers_renderer_class {
 		for (var i = layers.length - 1; i >= 0; i--) {
 			var layer = layers[i];
 
-			// Layers clipped to this layer (source-atop) are rendered together with it
+			// Layers clipped to this layer are rendered together with it
 			let first = i;
-			while (!this.layers.is_adjustment(layer) && layers[first - 1]?.composition === "source-atop") {
+			while (!this.layers.is_adjustment(layer) && layers[first - 1]?.clipped) {
 				first--;
 			}
 			const clipped = layers.slice(first, i);
@@ -142,9 +141,9 @@ class Layers_renderer_class {
 			}
 
 			if (clipped.length > 0) {
-				if (layer.composition === "source-atop") {
+				if (layer.clipped) {
 					// Only clipped layers are rendered, without layer below them: first one replaces it
-					layer = this.copy_layer(layer, { composition: "source-over" });
+					layer = this.copy_layer(layer, { clipped: false });
 				}
 				this.render_clip_group(ctx, layer, clipped.filter((item) => !shouldSkip || !shouldSkip(item)));
 				i = first;
@@ -161,7 +160,7 @@ class Layers_renderer_class {
 				continue;
 			}
 
-			if (layer.composition === "source-atop") {
+			if (layer.clipped) {
 				// Clipped layer without layer below it
 				continue;
 			}
@@ -501,8 +500,7 @@ class Layers_renderer_class {
 			return null;
 		}
 		//layer and adjustment layers clipped to it are rendered together
-		const is_clipped = (layer) => layer != null && this.layers.is_adjustment(layer)
-			&& layer.composition === "source-atop";
+		const is_clipped = (layer) => layer != null && this.layers.is_adjustment(layer) && layer.clipped;
 		let first = index;
 		let last = index;
 		while (is_clipped(layers_sorted[last]) && last + 1 < layers_sorted.length) {
@@ -520,8 +518,8 @@ class Layers_renderer_class {
 			return null;
 		}
 		//clip masking groups and unset composition depend on neighbour layers, don't split them
-		if (base.composition == null || (base.composition === "source-atop" && !this.layers.is_adjustment(base))
-			|| (above.length > 0 && above[above.length - 1].composition === "source-atop")) {
+		if (base.composition == null || (base.clipped && !this.layers.is_adjustment(base))
+			|| (above.length > 0 && above[above.length - 1].clipped)) {
 			return null;
 		}
 		return {
@@ -530,7 +528,8 @@ class Layers_renderer_class {
 			above: above,
 			//cache is drawn with source-over, so it equals rendering layers directly only if they use it too.
 			//adjustment layers need pixels below them.
-			above_cacheable: above.every((layer) => layer.composition === "source-over" && !this.layers.is_adjustment(layer)),
+			above_cacheable: above.every((layer) => layer.composition === "source-over" && !layer.clipped
+				&& !this.layers.is_adjustment(layer)),
 		};
 	}
 
@@ -574,11 +573,12 @@ class Layers_renderer_class {
 		if (is_group(layer)) {
 			//rendered with its layers
 			return [
-				layer.id, layer.type, layer.visible, layer.opacity, layer.composition, JSON.stringify(layer.filters),
+				layer.id, layer.type, layer.visible, layer.opacity, layer.composition, layer.clipped, JSON.stringify(layer.filters),
 				JSON.stringify(layer.styles), this.get_object_id(layer.mask), layer.mask_enabled, layer.mask_x, layer.mask_y,
 				this.get_object_id(layer._mask_draft), this.get_object_id(layer.link_canvas),
 				...this.layers.get_group_layers(layer).map((item) => is_group(item) ? [
-					item.id, item.visible, item.opacity, item.composition, item.parent_id, item.order, JSON.stringify(item.filters),
+					item.id, item.visible, item.opacity, item.composition, item.clipped, item.parent_id, item.order,
+					JSON.stringify(item.filters),
 					JSON.stringify(item.styles), this.get_object_id(item.mask), item.mask_enabled, item.mask_x, item.mask_y,
 				].join(",") : item.parent_id + "," + this.get_layer_signature(item)),
 			].join("|");
@@ -595,7 +595,7 @@ class Layers_renderer_class {
 		const link = layer.link;
 		return [
 			layer.id, layer.type, layer.x, layer.y, layer.width, layer.height, layer.visible, layer.opacity,
-			layer.composition, layer.rotate, layer.order, layer.color, layer.render_function,
+			layer.composition, layer.clipped, layer.rotate, layer.order, layer.color, layer.render_function,
 			this.get_object_id(link), link && link.complete === false ? 'loading' : '',
 			this.get_object_id(layer.link_canvas), this.get_object_id(layer.data), layer._needs_update_data,
 			this.get_object_id(layer.mask), layer.mask_enabled, this.get_object_id(layer._mask_draft),
@@ -737,7 +737,7 @@ class Layers_renderer_class {
 	}
 
 	/**
-	 * Renders layer separately, then layers clipped to it (composition source-atop) inside of its pixels, and draws
+	 * Renders layer separately, then layers clipped to it (layer.clipped) inside of its pixels, and draws
 	 * result with opacity, composition and shadow of layer.
 	 *
 	 * @param {CanvasRenderingContext2D} ctx document coordinates
@@ -788,11 +788,7 @@ class Layers_renderer_class {
 		temp_ctx.restore();
 		for (var item of clipped.slice().reverse()) {
 			temp_ctx.save();
-			if (!this.layers.is_adjustment(item)) {
-				temp_ctx.globalAlpha = item.opacity / 100;
-				temp_ctx.globalCompositeOperation = 'source-atop';
-			}
-			this.render_object(temp_ctx, item);
+			this.draw_clipped(temp_ctx, item);
 			temp_ctx.restore();
 		}
 
@@ -802,6 +798,38 @@ class Layers_renderer_class {
 		ctx.drawImage(canvas, -margin, -margin);
 		this.layers.filter_renderer.apply_render_filters(ctx, layer, 'render_post', is_shadow);
 		ctx.restore();
+	}
+
+	/**
+	 * Draws layer inside of pixels that are already on ctx, their alpha does not change. Composition of layer is used as
+	 * blend mode, other compositions work as normal. State of ctx is changed.
+	 *
+	 * @param {CanvasRenderingContext2D} ctx document coordinates, only with layers of clip group
+	 * @param {object} layer
+	 */
+	draw_clipped(ctx, layer) {
+		if (this.layers.is_adjustment(layer)) {
+			this.render_object(ctx, layer);
+			return;
+		}
+		if (layer.visible == false || layer.type == null) {
+			return;
+		}
+		var mode = this.layers.get_composition(layer);
+		if (mode === 'source-over' || !BLEND_MODES.includes(mode)) {
+			ctx.globalAlpha = layer.opacity / 100;
+			ctx.globalCompositeOperation = 'source-atop';
+			this.render_object(ctx, layer);
+			return;
+		}
+		//blend modes of canvas would also add layer where pixels below are half transparent: wrong colors of smooth edges
+		var canvas = this.get_temp_canvas('clipped', ctx.canvas.width, ctx.canvas.height);
+		var temp_ctx = canvas.getContext('2d');
+		temp_ctx.setTransform(ctx.getTransform());
+		temp_ctx.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+		temp_ctx.imageSmoothingQuality = ctx.imageSmoothingQuality;
+		this.render_object(temp_ctx, layer);
+		blend_image(ctx, canvas, { opacity: layer.opacity / 100, mode: mode });
 	}
 
 	/**

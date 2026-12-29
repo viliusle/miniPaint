@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "키를 클릭하여 변경한 다음 새 키를 누르세요. Backspace를 누르면 제거됩니다.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "클릭하여 점 추가, 더블 클릭하여 제거.",
-    "Clip Adjustment Layer": "조정 레이어 클리핑",
     "Clip to layer below": "아래 레이어에 클리핑",
     "Clone": "복제",
     "Clone Tool": "복제 도구",
@@ -960,5 +959,6 @@
     "Zoom": "확대/축소",
     "Zoom Blur": "줌 흐림",
     "Zoom in": "확대",
-    "Zoom out": "축소"
+    "Zoom out": "축소",
+    "Clip Adjustment Layer": "조정 레이어 클리핑"
 }

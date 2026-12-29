@@ -142,12 +142,6 @@ class Psd_converter_class {
 	 */
 	get_settings(psd_layer) {
 		var composition = composition_from_psd(psd_layer.blendMode, this.warn);
-		if (psd_layer.clipping) {
-			if (composition != 'source-over') {
-				this.warn('blend modes of clipped layers');
-			}
-			composition = 'source-atop';
-		}
 		var effects = effects_from_psd(psd_layer.adjustment ? null : psd_layer.effects,
 			{ angle: this.psd.global_angle, altitude: this.psd.global_altitude }, this.warn);
 		if (psd_layer.has_blend_ranges) {
@@ -172,6 +166,7 @@ class Psd_converter_class {
 			locked: locked,
 			opacity: Math.round(opacity * 100),
 			composition: composition,
+			clipped: psd_layer.clipping === true,
 			styles: effects.styles,
 			filters: effects.filters,
 		};

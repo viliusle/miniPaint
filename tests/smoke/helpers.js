@@ -230,6 +230,7 @@ async function get_state(page) {
 					locked: layer.locked === true,
 					opacity: layer.opacity,
 					composition: layer.composition,
+					clipped: layer.clipped,
 					rotate: layer.rotate,
 					order: layer.order,
 					//filter ids are random and regenerated on redo, ignore them

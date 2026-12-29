@@ -96,7 +96,7 @@ test('layer filters run only when layer changes, result matches direct render', 
 		await check('moved back 2', () => { layer.x = 40; layer.y = 30; });
 		await check('clip masking', async () => {
 			await layers.insert({ name: 'Clipped', type: 'image', data: window.__image(200, 90, '#ffff00'), x: 80, y: 60 });
-			config.layer.composition = 'source-atop';
+			config.layer.clipped = true;
 		});
 		await check('clip masking with style', () => { layer.styles = { stroke: { size: 6, color: '#00ff00' } }; });
 		return { runs, differences, count: layers.filter_renderer.filter_cache.entries.size };

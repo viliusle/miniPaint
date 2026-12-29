@@ -197,22 +197,22 @@ test('adjustment layer, clipping and filter in group', async ({ page }) => {
 		//image clipped to isolated group, which has its own clipping inside
 		find(30).visible = false;
 		find(12).visible = true;
-		find(12).composition = 'source-atop';
+		find(12).clipped = true;
 		find(12).parent_id = 20;
 		find(13).visible = true;
 		find(13).opacity = 100;
-		find(13).composition = 'source-atop';
+		find(13).clipped = true;
 		//C (180-330, 130-250) is visible only over A (20-220, 20-170), B (100-300, 80-230) also
 		result.clipped = [pixel(200, 160), pixel(250, 160), pixel(250, 100)];
 
 		//same with adjustment clipped to group
 		find(13).visible = false;
 		find(12).visible = false;
-		find(13).composition = 'source-over';
+		find(13).clipped = false;
 		find(30).visible = true;
 		find(30).parent_id = 0;
 		find(30).order = group.order + 0.1;
-		find(30).composition = 'source-atop';
+		find(30).clipped = true;
 		group.composition = 'pass-through';
 		result.adjusted_group = [pixel(5, 290), pixel(30, 30)];
 

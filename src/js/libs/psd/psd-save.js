@@ -41,14 +41,13 @@ class Psd_builder_class {
 	get_layer(layer) {
 		var shadows = layer.filters.filter((filter) => filter.name == 'shadow');
 		var filters = layer.filters.filter((filter) => filter.name != 'shadow');
-		var is_clipped = layer.composition == 'source-atop';
 		var result = {
 			id: layer.id,
 			name: String(layer.name),
 			hidden: layer.visible == false,
 			opacity: layer.opacity / 100,
-			blendMode: is_clipped ? 'normal' : composition_to_psd(layer.composition, this.warn),
-			clipping: is_clipped,
+			blendMode: composition_to_psd(layer.composition, this.warn),
+			clipping: layer.clipped === true,
 		};
 
 		if (layer.locked === true) {
@@ -71,7 +70,7 @@ class Psd_builder_class {
 		}
 		if (app.Layers.is_group(layer)) {
 			if (result.blendMode == 'pass through' && !app.Layers.is_pass_through(layer)) {
-				//group with styles or shadow is rendered as one object
+				//clipped group, or group with styles or shadow is rendered as one object
 				result.blendMode = 'normal';
 			}
 			if (filters.length == 0) {

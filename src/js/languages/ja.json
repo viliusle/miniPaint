@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "キーをクリックして変更し、新しいキーを押します。Backspaceで削除します。",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "クリックでポイントを追加、ダブルクリックで削除します。",
-    "Clip Adjustment Layer": "調整レイヤーをクリップ",
     "Clip to layer below": "下のレイヤーでクリップ",
     "Clone": "複製",
     "Clone Tool": "クローンツール",
@@ -960,5 +959,6 @@
     "Zoom": "ズーム",
     "Zoom Blur": "ズームぼかし",
     "Zoom in": "ズームイン",
-    "Zoom out": "ズームアウトする"
+    "Zoom out": "ズームアウトする",
+    "Clip Adjustment Layer": "調整レイヤーをクリップ"
 }

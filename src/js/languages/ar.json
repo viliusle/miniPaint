@@ -131,7 +131,6 @@
     "Click on a key to change it, then press new keys. Backspace removes it.": "انقر على مفتاح لتغييره، ثم اضغط المفاتيح الجديدة. مفتاح Backspace يزيله.",
     "Click to add color, double click to remove it.": "",
     "Click to add point, double click to remove it.": "انقر لإضافة نقطة، وانقر نقرًا مزدوجًا لإزالتها.",
-    "Clip Adjustment Layer": "قص طبقة الضبط",
     "Clip to layer below": "قص على الطبقة السفلية",
     "Clone": "استنساخ",
     "Clone Tool": "أداة استنساخ",
@@ -960,5 +959,6 @@
     "Zoom": "تكبير",
     "Zoom Blur": "زووم بلور",
     "Zoom in": "تكبير",
-    "Zoom out": "تصغير"
+    "Zoom out": "تصغير",
+    "Clip Adjustment Layer": "قص طبقة الضبط"
 }

@@ -80,6 +80,7 @@ export class Insert_layer_action extends Base_action {
 			opacity: 100,
 			order: app.Layers.auto_increment,
 			composition: 'source-over',
+			clipped: false,
 			rotate: 0,
 			data: null,
 			params: {},
@@ -104,6 +105,10 @@ export class Insert_layer_action extends Base_action {
 			layer[i] = this.settings[i];
 		}
 		// Files of older versions
+		if (layer.composition === 'source-atop') {
+			// Was used for clipping before layers had "clipped"
+			layer.clipped = true;
+		}
 		layer.composition = normalize_composition(layer.composition);
 		if (typeof layer.mask == 'string') {
 			// Layer mask as data URL (JSON file), loaded before layer is added

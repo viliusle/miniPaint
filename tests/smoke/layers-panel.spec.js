@@ -50,7 +50,7 @@ test('every button has icon and title, fits into panel', async ({ page }) => {
 	await add_groups(page);
 	const panel = await page.locator('#layers_base').boundingBox();
 	const buttons = page.locator('.layers_toolbar button');
-	expect(await buttons.count()).toBe(8);
+	expect(await buttons.count()).toBe(9);
 	for (const button of await buttons.all()) {
 		expect(await button.getAttribute('title')).toBeTruthy();
 		const box = await button.boundingBox();
