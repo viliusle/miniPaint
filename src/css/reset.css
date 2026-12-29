@@ -237,7 +237,8 @@ button:hover, input[type="button"]:hover{
 	background-color: var(--button-background-color-hover);
 }
 button:disabled, input[type="button"]:disabled{
-	visibility:hidden;
+	opacity: 0.45;
+	cursor: default;
 }
 button[aria-pressed="true"], input[type="button"][aria-pressed="true"]{
 	background-color: var(--button-background-color-active);
