@@ -158,6 +158,31 @@ const menuDefinition = [
 				target: 'edit/selection.color_range'
 			},
 			{
+				name: 'Path to Selection',
+				children: [
+					{
+						name: 'New Selection',
+						target: 'edit/selection.path_to_selection',
+						parameter: 'replace'
+					},
+					{
+						name: 'Add to Selection',
+						target: 'edit/selection.path_to_selection',
+						parameter: 'add'
+					},
+					{
+						name: 'Subtract from Selection',
+						target: 'edit/selection.path_to_selection',
+						parameter: 'subtract'
+					},
+					{
+						name: 'Intersect with Selection',
+						target: 'edit/selection.path_to_selection',
+						parameter: 'intersect'
+					}
+				]
+			},
+			{
 				name: 'Modify',
 				children: [
 					{

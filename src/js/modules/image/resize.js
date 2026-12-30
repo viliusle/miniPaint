@@ -6,6 +6,7 @@ import Dialog_class from './../../libs/popup.js';
 import ImageFilters_class from './../../libs/imagefilters.js';
 import { scale_styles } from './../../libs/layer-styles.js';
 import { get_vector_changes, scale_text_data } from './../../libs/transform-layers.js';
+import { is_path, get_path_bounds } from './../../libs/path.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 import Helper_class from './../../libs/helpers.js';
 import Tools_settings_class from './../tools/settings.js';
@@ -205,6 +206,10 @@ class Image_resize_class {
 				width: Math.abs(layer.width),
 				height: Math.abs(layer.height),
 			};
+		}
+		if (is_path(layer.data)) {
+			var bounds = get_path_bounds(layer.data);
+			return bounds && { ...bounds, x: layer.x + bounds.x, y: layer.y + bounds.y };
 		}
 		//polygon, bezier curve: points relative to layer position
 		var data = layer.data;

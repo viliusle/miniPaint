@@ -34,6 +34,7 @@ const ALLOWED_ALERTS = {
 	'edit/selection.contract': ['Nothing is selected'],
 	'edit/selection.border': ['Nothing is selected'],
 	'edit/selection.smooth': ['Nothing is selected'],
+	'edit/selection.path_to_selection': ['Active layer is not a path'], //test document has no path, see pen.spec.js
 	'edit/paste.paste': ['Use Ctrl+V'], //menu only explains keyboard shortcut
 	'image/resize.resize': ['Missing at least 1 size parameter'], //dialog has no default size
 	'layer/style.copy': ['Layer has no styles.'], //test document has no layer styles, see style.spec.js

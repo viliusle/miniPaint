@@ -54,9 +54,12 @@ class Shape_class extends Base_tools_class {
 		return config.TOOLS.filter((tool) => this.is_shape(tool.name));
 	}
 
+	/**
+	 * true if tool is in the menu, other ones (pen) have own button
+	 */
 	is_shape(name) {
 		var tool = app.GUI.GUI_tools.tools_modules[name];
-		return tool != null && tool.object.is_shape === true && config.TOOLS.some((item) => item.name == name);
+		return tool != null && tool.object.is_shape === true && config.TOOLS.some((item) => item.name == name && item.visible === false);
 	}
 
 	/**

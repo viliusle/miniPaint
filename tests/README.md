@@ -97,6 +97,7 @@ Spec files:
 - **results.spec.js** - exact results of older tools and modules: fill (colors, contiguous, layers bigger than document, rotated,
   selection), Image > Resize (size and position of every layer), Valencia, Auto Adjust Colors,
   Decrease Color Depth, Histogram, Color to Alpha, Bulge / Pinch.
+- **pen.spec.js** - Pen tool: drawing, undo of each point, editing of points and handles, path to selection, resize, transform, JSON.
 - **shapes.spec.js** - shape tools: place of layer after drag, Ctrl key, dragging points of polygon and bezier curve.
 - **effect-area.spec.js** - effects process only the selection: same result there as from the whole layer, other pixels
   do not change. Without selection whole layer is changed, also outside of document.

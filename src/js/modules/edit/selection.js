@@ -4,6 +4,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Selection_class from './../../tools/selection.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
+import * as Mask from './../../libs/selection-mask.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 
 /**
@@ -74,6 +75,32 @@ class Edit_selection_class {
 			},
 		};
 		this.Dialog.show(settings);
+	}
+
+	/**
+	 * selects area inside of selected paths (layers of Pen tool)
+	 *
+	 * @param {string} mode replace, add, subtract or intersect
+	 */
+	path_to_selection(mode) {
+		var layers = app.Layers.get_selected_layers().filter((layer) => layer.type == 'pen');
+		if (layers.length == 0) {
+			alertify.error('Active layer is not a path. Draw it with Pen tool.');
+			return;
+		}
+		var Pen = app.GUI.GUI_tools.tools_modules.pen.object;
+		var shape = null;
+		for (var layer of layers) {
+			var area = Pen.get_area(layer);
+			if (area != null) {
+				shape = Mask.combine(shape, Mask.from_path(area.path, area.bounds, config.WIDTH, config.HEIGHT), Mask.MODE_ADD);
+			}
+		}
+		if (shape == null) {
+			alertify.warning('Path has no area inside of the document.');
+			return;
+		}
+		return app.Selection.apply(shape, mode);
 	}
 
 	border() {

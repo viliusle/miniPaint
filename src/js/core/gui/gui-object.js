@@ -10,6 +10,7 @@ import Tools_settings_class from './../../modules/tools/settings.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 import { COMPOSITION_TITLES, get_composition_sections, get_shared_composition } from './../../modules/layer/composition.js';
 import { is_group } from './../../libs/layer-groups.js';
+import { is_path } from './../../libs/path.js';
 import { render_fields, get_attributes_layout, get_title } from './attribute-fields.js';
 
 //value changed with buttons or wheel is saved after this pause, ms
@@ -169,7 +170,7 @@ class GUI_object_class {
 				this.point_tool = tool;
 				this.is_point_drag = true;
 				config.mouse_lock = true; //select tool ignores this drag
-				tool.start_point_drag(layer, key);
+				tool.start_point_drag(layer, key, event);
 			}
 			return;
 		}
@@ -401,6 +402,16 @@ class GUI_object_class {
 					hide_label, joined,
 					save_default: is_same_tool ? (value) => app.GUI.GUI_tools.set_attribute_value(tool, key, value) : null,
 				}));
+		}
+		if (is_path(layer.data)) {
+			result.push(
+				this.create('closed', 'Closed', false, (layer) => layer.data.closed,
+					(layer, value) => ({ data: { ...layer.data, closed: value } })),
+				{
+					key: 'path_to_selection', title: 'Path to Selection', item: { type: 'button' }, layers: [layer],
+					run: () => app.GUI.modules['edit/selection'].path_to_selection('replace'),
+				},
+			);
 		}
 		return result;
 	}

@@ -368,6 +368,7 @@ body .sp-preview{
 .sidebar_left .fill:after{ background-image: url('images/icons/fill.svg'); }
 .sidebar_left .media:after{ background-image: url('images/icons/media.svg'); }
 .sidebar_left .shape:after{ background-image: var(--shape-icon, url('images/icons/shape.svg')); }
+.sidebar_left .pen:after{ background-image: url('images/icons/pen.svg'); }
 /* has menu */
 .sidebar_left .shape:before{
 	position: absolute;

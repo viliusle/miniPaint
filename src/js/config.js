@@ -345,6 +345,16 @@ config.TOOLS = [
 		attributes: {},
 	},
 	{
+		name: 'pen',
+		on_leave: 'on_leave',
+		own_style: true, //see core/shape-attributes.js
+		attributes: {
+			...get_shape_style(),
+			border_size: 2,
+			fill: false, //what is under path must be visible while it is drawn
+		},
+	},
+	{
 		name: 'line',
 		visible: false,
 		attributes: {

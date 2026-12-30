@@ -5,7 +5,8 @@
 
 /*
  * Attributes of shape tools are remembered between page loads. Look (fill, border, size of line) is shared: shapes with fill
- * have one style, lines have other one. Other attributes, e.g. radius, belong to one shape.
+ * have one style, lines have other one. Other attributes, e.g. radius, belong to one shape. Tool with own_style: true (pen)
+ * does not share anything.
  *
  * Saved format: {shape_style: {key: value}, line_style: {key: value}, <tool>: {key: value}}, only values changed by user.
  */
@@ -23,7 +24,7 @@ const DEFAULT_MAX = 999;
  * @returns {string} place of attribute in saved data, tools with the same place share the value
  */
 function get_group(tool, key) {
-	if (!STYLE_KEYS.includes(key)) {
+	if (tool.own_style || !STYLE_KEYS.includes(key)) {
 		return tool.name;
 	}
 	return tool.attributes.fill_color !== undefined ? 'shape_style' : 'line_style';
@@ -87,7 +88,7 @@ export function load_shape_attributes(shapes) {
 				set_value(tool, key, value);
 			}
 		}
-		if (tool.attributes.fill === false && tool.attributes.border === false) {
+		if (!tool.own_style && tool.attributes.fill === false && tool.attributes.border === false) {
 			//first shape would be invisible
 			tool.attributes.fill = true;
 		}

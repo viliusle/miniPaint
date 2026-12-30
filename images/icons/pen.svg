@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+	<!-- nib of pen, points to left bottom corner -->
+	<path fill="none" stroke="#000" stroke-width="36" stroke-linejoin="round" d="M40,472L98,238L268,166L346,244L274,414z"/>
+	<path fill="none" stroke="#000" stroke-width="28" d="M40,472L200,312"/>
+	<circle cx="214" cy="298" r="34"/>
+	<path d="M288,134L356,66L446,156L378,224z" stroke="#000" stroke-width="24" stroke-linejoin="round"/>
+</svg>

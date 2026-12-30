@@ -15,6 +15,7 @@ import { is_group } from './../libs/layer-groups.js';
 import * as Mask from './../libs/selection-mask.js';
 import { transform_image, release_transform } from './../libs/transform-gl.js';
 import { get_vector_changes } from './../libs/transform-layers.js';
+import { is_path } from './../libs/path.js';
 import {
 	get_default_warp,
 	get_quad_matrix,
@@ -447,7 +448,7 @@ class Transform_class extends Base_tools_class {
 			return 'line';
 		}
 		if (tool instanceof Base_point_shape_class) {
-			return Array.isArray(layer.data) ? 'points' : 'curve';
+			return Array.isArray(layer.data) ? 'points' : is_path(layer.data) ? 'path' : 'curve';
 		}
 		if (tool instanceof Base_shape_class) {
 			return layer.rotate === null ? null : 'rect';

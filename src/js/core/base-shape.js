@@ -255,7 +255,12 @@ class Base_shape_class extends Base_tools_class {
 			.sort((a, b) => distance(a) - distance(b))[0];
 	}
 
-	start_point_drag(layer, key) {
+	/**
+	 * @param {object} layer
+	 * @param {string} key
+	 * @param {Event} e
+	 */
+	start_point_drag(layer, key, e) {
 		this.point_drag = { layer: layer, key: key, start: Object.assign({}, layer), changes: {} };
 	}
 

@@ -33,8 +33,8 @@ const CODES = {
 const SYSTEM_KEYS = ['Escape', 'Enter', 'Space', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 	'Home', 'End', 'PageUp', 'PageDown', 'Shift+Tab', 'Ctrl+V'];
 
-//exceptions: tools ignore Delete and Backspace with Alt
-const ALLOWED_KEYS = ['Alt+Delete', 'Alt+Backspace'];
+//exceptions: tools ignore Delete and Backspace with Alt, Enter with Ctrl
+const ALLOWED_KEYS = ['Alt+Delete', 'Alt+Backspace', 'Ctrl+Enter'];
 
 //browser does not send these to page, unless page is in full screen
 const BROWSER_KEYS = ['Ctrl+N', 'Ctrl+T', 'Ctrl+W', 'Ctrl+Shift+N', 'Ctrl+Shift+T', 'Ctrl+Shift+W', 'Ctrl+Tab'];

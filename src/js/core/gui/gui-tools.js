@@ -87,7 +87,7 @@ class GUI_tools_class {
 			this.active_tool = saved_tool;
 		}
 		this.load_saved_attributes();
-		load_shape_attributes(this.tools_modules.shape.object.get_shapes());
+		load_shape_attributes(config.TOOLS.filter((tool) => this.is_shape_tool(tool)));
 
 		//left menu
 		for (var i in config.TOOLS) {
@@ -280,10 +280,17 @@ class GUI_tools_class {
 		else {
 			tool.attributes[key] = value;
 		}
-		var Shape = this.tools_modules.shape.object;
-		if (Shape.is_shape(tool.name)) {
-			save_shape_attribute(Shape.get_shapes(), tool, key, value);
+		if (this.is_shape_tool(tool)) {
+			save_shape_attribute(config.TOOLS.filter((item) => this.is_shape_tool(item)), tool, key, value);
 		}
+	}
+
+	/**
+	 * @param {object} tool item of config.TOOLS
+	 * @returns {boolean} true for shapes and pen
+	 */
+	is_shape_tool(tool) {
+		return this.tools_modules[tool.name]?.object.is_shape === true;
 	}
 
 	/**

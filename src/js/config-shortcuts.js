@@ -19,6 +19,7 @@ const shortcutsDefinition = {
 	'tool/gradient': ['G'],
 	'tool/fill': ['Shift+G'],
 	'tool/shape': ['U'],
+	'tool/pen': ['P'],
 	'tool/text': ['T'],
 	'tool/clone': ['S'],
 	'tool/heal': ['J'],
@@ -55,6 +56,7 @@ const shortcutsDefinition = {
 	'edit/selection.invert': ['Ctrl+Shift+I'],
 	'edit/selection.feather': ['Shift+F6'],
 	'edit/selection.quick_mask': ['Q'],
+	'edit/selection.path_to_selection(replace)': ['Ctrl+Enter'],
 
 	//view
 	'view/zoom.in': ['Ctrl+='],

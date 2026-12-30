@@ -53,7 +53,7 @@ export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), pri
 
 **Edit**: undo/redo with history panel, cut, copy, paste, fill.
 
-**Select**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, subject (AI), invert, border, smooth, 
+**Select**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, subject (AI), path to selection, invert, border, smooth, 
 feather, expand, contract, quick mask.
 
 **Image**: information, EXIF, canvas size, trim, resize (Lanczos, basic), AI upscale, rotate, free transform, skew,
@@ -68,7 +68,7 @@ blur, tilt shift, sharpen, unsharp mask. Noise: add noise, denoise. Color: brigh
 grayscale, sepia, negative, black and white, gradient map, heatmap. Stylize: edge, emboss, pencil, blueprint, solarize, oil, swirl, mosaic, hexagonal pixelate, dot screen, scribble. Photo filters: 1977, aden, clarendon, gingham, inkwell, lo-fi, toaster, valencia, x-pro ii, vintage, vignette.
 
 **Tools**: move/select, selection tools, brush, pencil, eraser, magic eraser, fill, gradient, color picker, text (with 
-right-to-left support), 20+ shapes (line, arrow, rectangle, ellipse, polygon, star, bezier curve, callout...) with 
+right-to-left support), pen (editable paths), 20+ shapes (line, arrow, rectangle, ellipse, polygon, star, bezier curve, callout...) with 
 dashed lines, clone, healing brush, remove (AI), free transform, crop, blur, sharpen, smudge, dodge/burn, desaturate, 
 bulge/pinch, animation preview, sprites, extend edges, color to alpha, replace color.
 

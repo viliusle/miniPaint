@@ -11,6 +11,7 @@
  * - line: from (x, y) to (x + width, y + height): any change without warp, also perspective
  * - points: layer.data is list of {x, y} (polygon): any change without warp
  * - curve: layer.data is {start, cp1, cp2, end} (Bezier curve): no perspective
+ * - path: layer.data is path of Pen tool, see path.js: no perspective, if it has curves
  * - strokes: layer.data is list of strokes, each list of [x, y, size, alpha?] (brush): rotation, same scale in both directions,
  *   mirror, move
  * - other kinds: only move by whole pixels
@@ -126,7 +127,7 @@ export function get_vector_changes(layer, kind, m, options = {}) {
 	if (move != null && kind != 'line' && kind != 'rect' && kind != 'text') {
 		if (!Number.isInteger(Math.round(move.dx * 1e6) / 1e6) || !Number.isInteger(Math.round(move.dy * 1e6) / 1e6)) {
 			//pixels of strokes would change
-			if (kind != 'points' && kind != 'curve' && kind != 'strokes') {
+			if (kind != 'points' && kind != 'curve' && kind != 'path' && kind != 'strokes') {
 				return null;
 			}
 		}
@@ -190,6 +191,14 @@ export function get_vector_changes(layer, kind, m, options = {}) {
 			curve[key] = map_point(layer.data[key]);
 		}
 		return { data: curve };
+	}
+	if (kind == 'path' && (is_affine || layer.data.points.every((point) => point.cp1 == null && point.cp2 == null))) {
+		return {
+			data: {
+				...layer.data,
+				points: layer.data.points.map((point) => ({ ...map_point(point), cp1: map_point(point.cp1), cp2: map_point(point.cp2) })),
+			},
+		};
 	}
 	if (kind == 'strokes' && Array.isArray(layer.data)) {
 		var similarity = get_similarity(m);
