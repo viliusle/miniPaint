@@ -222,38 +222,28 @@ class Crop_class extends Base_tools_class {
 				continue;
 			}
 
-			//rotated layer rotates around its center, so it is only moved (with its mask)
-			if ((link.type == 'image' || this.Base_layers.is_adjustment(link)) && !link.rotate) {
+			//visible part in layer pixels (image can be stretched). Rounded to whole pixels outwards, so layer can
+			//be a bit bigger than crop area, but nothing visible is lost.
+			let width_ratio = width / width_original;
+			let height_ratio = height / height_original;
+			let left = Math.max(0, Math.floor(this.fix_fraction(-x / width_ratio)));
+			let top = Math.max(0, Math.floor(this.fix_fraction(-y / height_ratio)));
+			let right = Math.min(width_original, Math.ceil(this.fix_fraction((selection.width - x) / width_ratio)));
+			let bottom = Math.min(height_original, Math.ceil(this.fix_fraction((selection.height - y) / height_ratio)));
+
+			//rotated layer rotates around its center, so it is only moved (with its mask). Same for layer that is
+			//outside of crop area.
+			if ((link.type == 'image' || this.Base_layers.is_adjustment(link)) && !link.rotate
+				&& right > left && bottom > top) {
 				//also remove unvisible data
-				let left = 0;
-				if (x < 0)
-					left = -x;
-				let top = 0;
-				if (y < 0)
-					top = -y;
-				let right = 0;
-				if (x + width > selection.width)
-					right = x + width - selection.width;
-				let bottom = 0;
-				if (y + height > selection.height)
-					bottom = y + height - selection.height;
-				let crop_width = width - left - right;
-				let crop_height = height - top - bottom;
-
-				//if image was streched
-				let width_ratio = (width / width_original);
-				let height_ratio = (height / height_original);
-
-				//create smaller canvas
 				let canvas = document.createElement('canvas');
 				let ctx = canvas.getContext("2d");
-				canvas.width = crop_width / width_ratio;
-				canvas.height = crop_height / height_ratio;
+				canvas.width = right - left;
+				canvas.height = bottom - top;
 
 				//cut required part (of pixels and mask)
 				let draw = function (draw_ctx, source) {
-					draw_ctx.translate(-left / width_ratio, -top / height_ratio);
-					draw_ctx.drawImage(source, 0, 0);
+					draw_ctx.drawImage(source, -left, -top);
 				};
 				if (link.type == 'image') {
 					draw(ctx, link.link);
@@ -267,10 +257,10 @@ class Crop_class extends Base_tools_class {
 				}
 
 				//update attributes
-				width = Math.ceil(canvas.width * width_ratio);
-				height = Math.ceil(canvas.height * height_ratio);
-				x += left;
-				y += top;
+				x = this.fix_fraction(x + left * width_ratio);
+				y = this.fix_fraction(y + top * height_ratio);
+				width = this.fix_fraction(canvas.width * width_ratio);
+				height = this.fix_fraction(canvas.height * height_ratio);
 				width_original = canvas.width;
 				height_original = canvas.height;
 			}
@@ -308,6 +298,13 @@ class Crop_class extends Base_tools_class {
 			new app.Actions.Bundle_action('crop_tool', 'Crop Tool', actions),
 			{ ignore_locks: true }
 		);
+	}
+
+	/**
+	 * removes error of floating point numbers, e.g. 0.3 / 0.1 = 2.9999999999999996
+	 */
+	fix_fraction(value) {
+		return Math.round(value * 1e6) / 1e6;
 	}
 
 	on_leave() {
