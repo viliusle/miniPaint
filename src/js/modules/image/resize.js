@@ -342,11 +342,16 @@ class Image_resize_class {
 	 * @returns {boolean}
 	 */
 	is_canvas_enlarged(box, new_size) {
-		//edges of cropped layer can be rounded
-		var is_same = (a, b) => Math.abs(a - b) <= 1;
-		return config.layers.length == 1 && !config.layers[0].rotate
-			&& is_same(box.x, 0) && is_same(box.y, 0)
-			&& is_same(box.x + box.width, config.WIDTH) && is_same(box.y + box.height, config.HEIGHT)
+		if (config.layers.length != 1 || config.layers[0].rotate) {
+			return false;
+		}
+		//cropped layer can go over the edge of document by less than one of its own pixels (it can be stretched)
+		var layer = config.layers[0];
+		var pixel_width = Math.max(1, layer.width_original ? layer.width / layer.width_original : 1);
+		var pixel_height = Math.max(1, layer.height_original ? layer.height / layer.height_original : 1);
+		return Math.abs(box.x) <= pixel_width && Math.abs(box.y) <= pixel_height
+			&& Math.abs(box.x + box.width - config.WIDTH) <= pixel_width
+			&& Math.abs(box.y + box.height - config.HEIGHT) <= pixel_height
 			&& (new_size.width > config.WIDTH || new_size.height > config.HEIGHT);
 	}
 

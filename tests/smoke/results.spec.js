@@ -195,6 +195,41 @@ test('resize: active layer enlarges canvas if it is the only layer and fills it,
 	expect(report.errors).toEqual([]);
 });
 
+test('resize: stretched layer enlarges canvas after crop', async ({ page }) => {
+	const report = await setup(page, []);
+	const before = await h.wait_idle(page);
+	//crop area does not match pixels of layer, so layer goes over the edges of document
+	for (const scale of [3, 4, 10]) {
+		const sizes = await page.evaluate(async (scale) => {
+			const config = window.AppConfig;
+			const canvas = document.createElement('canvas');
+			canvas.width = Math.ceil(400 / scale);
+			canvas.height = 300 / scale;
+			Object.assign(config.layer, { link: canvas, width: 400, height: 300, width_original: canvas.width,
+				height_original: canvas.height });
+			window.Layers.invalidate_render_cache();
+			const gui_tools = window.Layers.Base_gui.GUI_tools;
+			await gui_tools.activate_tool('crop');
+			const crop = gui_tools.tools_modules.crop.object;
+			Object.assign(crop.selection, { x: 46, y: 35, width: 152, height: 113 });
+			await crop.on_params_update();
+			const is_over = config.layer.x < -1 || config.layer.y < -1;
+			await window.Layers.Base_gui.modules['image/resize'].do_resize({ width: '', height: '', width_percent: 200,
+				height_percent: '', mode: 'Basic', layers: 'Active' });
+			return [is_over, config.WIDTH, config.HEIGHT];
+		}, scale);
+		expect(sizes, 'scale ' + scale).toEqual([true, 304, 226]);
+		await h.wait_idle(page);
+		await page.evaluate(async () => {
+			await window.State.undo_action();
+			await window.State.undo_action();
+		});
+		const after = await h.wait_idle(page);
+		expect([after.document.width, after.document.height]).toEqual([before.document.width, before.document.height]);
+	}
+	expect(report.errors).toEqual([]);
+});
+
 test('crop: stretched layer still covers whole crop area', async ({ page }) => {
 	//4 colored parts, borders between them are inside of crop area
 	const report = await setup(page, [{ width: 40, height: 30, draw: `ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 40, 30);
