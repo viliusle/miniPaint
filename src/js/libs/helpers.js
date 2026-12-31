@@ -1,5 +1,5 @@
 import config from "../config";
-import { rgb_to_hsl, hsl_to_rgb } from './hsl.js';
+import { rgb_to_hsl, hsl_to_rgb, rgb_to_hsv, hsv_to_rgb, hsv_to_hsl, hsl_to_hsv } from './hsl.js';
 
 /**
  * various helpers
@@ -163,17 +163,10 @@ class Helper_class {
 		return this.rgbToHex(Math.round(rgb.r), Math.round(rgb.g), Math.round(rgb.b));
 	}
 
+	//colors: r, g, b are 0-255, h, s, l and v are 0-1. See hsl.js.
+
 	/**
-	 * Converts an HSL color value to RGB. 
-	 * Assumes h, s, and l are contained in the set [0, 1]
-	 * Returns r, g, and b in the set [0, 255].
-	 * 
-	 * Credit: https://gist.github.com/mjackson/5311256
-	 *
-	 * @param {number} h The hue
-	 * @param {number} s The saturation
-	 * @param {number} l The lightness
-	 * @return {Object} The RGB representation, r,g,b as keys.
+	 * @returns {{r: number, g: number, b: number}} whole numbers
 	 */
 	hslToRgb(h, s, l) {
 		const [r, g, b] = hsl_to_rgb(h, s, l);
@@ -181,15 +174,7 @@ class Helper_class {
 	}
 
 	/**
-	 * Converts an RGB color value to HSL. Values are in range 0-1. 
-	 * But real ranges are 0-360, 0-100%, 0-100%
-	 * 
-	 * Credit: https://gist.github.com/mjackson/5311256
-	 * 
-	 * @param {number} r red color value
-	 * @param {number} g green color value
-	 * @param {number} b blue color value
-	 * @return {object} The HSL representation
+	 * @returns {{h: number, s: number, l: number}}
 	 */
 	rgbToHsl(r, g, b) {
 		const [h, s, l] = rgb_to_hsl(r / 255, g / 255, b / 255);
@@ -197,104 +182,35 @@ class Helper_class {
 	}
 
 	/**
-	 * Converts an RGB color value to HSV.
-	 * Assumes r, g, and b are contained in the set [0, 255] and
-	 * returns h, s, and v in the set [0, 1].
-	 * 
-	 * Credit: https://gist.github.com/mjackson/5311256
-	 *
-	 * @param Number r The red color value
-	 * @param Number g The green color value
-	 * @param Number b The blue color value
-	 * @return {object} The HSL representation
+	 * @returns {{h: number, s: number, v: number}}
 	 */
 	rgbToHsv(r, g, b) {
-		r /= 255, g /= 255, b /= 255;
-		var max = Math.max(r, g, b), min = Math.min(r, g, b);
-		var h, s, v = max;
-		var d = max - min;
-		s = max == 0 ? 0 : d / max;
-		if (max == min) {
-			h = 0; // achromatic
-		} else {
-			switch (max) {
-				case r: h = (g - b) / d + (g < b ? 6 : 0); break;
-				case g: h = (b - r) / d + 2; break;
-				case b: h = (r - g) / d + 4; break;
-			}
-			h /= 6;
-		}
+		const [h, s, v] = rgb_to_hsv(r / 255, g / 255, b / 255);
 		return { h, s, v };
 	}
 
 	/**
-	 * Converts an HSV color value to RGB.
-	 * Assumes h, s, and v are contained in the set [0, 1] and
-	 * returns r, g, and b in the set [0, 255].
-	 *
-	 * Credit: https://gist.github.com/mjackson/5311256
-	 *
-	 * @param Number h The hue
-	 * @param Number s The saturation
-	 * @param Number v The value
-	 * @return {object} The RGB representation
+	 * @returns {{r: number, g: number, b: number}} not rounded
 	 */
 	hsvToRgb(h, s, v) {
-		var r, g, b;
-	
-		var i = Math.floor(h * 6);
-		var f = h * 6 - i;
-		var p = v * (1 - s);
-		var q = v * (1 - f * s);
-		var t = v * (1 - (1 - f) * s);
-	
-		switch (i % 6) {
-		case 0: r = v, g = t, b = p; break;
-		case 1: r = q, g = v, b = p; break;
-		case 2: r = p, g = v, b = t; break;
-		case 3: r = p, g = q, b = v; break;
-		case 4: r = t, g = p, b = v; break;
-		case 5: r = v, g = p, b = q; break;
-		}
-	
+		const [r, g, b] = hsv_to_rgb(h, s, v);
 		return { r: r * 255, g: g * 255, b: b * 255 };
 	}
 
 	/**
-	 * Converts an HSV color value to HSL.
-	 * Assumes h, s, and v are contained in the set [0, 1] and
-	 * returns h, s, and l in the set [0, 1].
-	 *
-	 * @param Number h The hue
-	 * @param Number s The saturation
-	 * @param Number v The value
-	 * @return {object} The HSL representation
+	 * @returns {{h: number, s: number, l: number}}
 	 */
 	hsvToHsl(h, s, v) {
-		return {
-			h,
-			s: s * v / Math.max(0.00000001, ((h = (2 - s) * v) < 1 ? h : 2 - h)), 
-			l: h / 2
-		};
+		const [saturation, l] = hsv_to_hsl(s, v);
+		return { h, s: saturation, l };
 	}
 
 	/**
-	 * Converts an HSL color value to HSV.
-	 * Assumes h, s, and l are contained in the set [0, 1] and
-	 * returns h, s, and v in the set [0, 1].
-	 *
-	 * @param Number h The hue
-	 * @param Number s The saturation
-	 * @param Number l The value
-	 * @return {object} The HSV representation
+	 * @returns {{h: number, s: number, v: number}}
 	 */
 	hslToHsv(h, s, l) {
-		s *= l < .5 ? l : 1 - l;
-		return {
-			h,
-			s: 2 * s / Math.max(0.00000001, (l + s)),
-			v: l + s
-		};
+		const [saturation, v] = hsl_to_hsv(s, l);
+		return { h, s: saturation, v };
 	}
 
 	/**
