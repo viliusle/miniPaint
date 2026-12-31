@@ -30,6 +30,11 @@ import Base_shortcuts_class from './core/base-shortcuts.js';
 import File_open_class from './modules/file/open.js';
 import File_save_class from './modules/file/save.js';
 import * as Actions from './actions/index.js';
+import { is_batch_window, isolate_storage } from './libs/batch-window.js';
+
+if (is_batch_window()) {
+	isolate_storage();
+}
 
 // API for pages that show miniPaint in iframe, available before app is loaded
 app.Embed = new Base_embed_class();

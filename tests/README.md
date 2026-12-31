@@ -80,7 +80,8 @@ Spec files:
   questions before something is lost, errors, download in browsers without file access, drop and paste. Browser file dialogs
   are replaced with files in private storage of browser; all other tests run without them (`open_app`), so files are downloaded.
 - **batch.spec.js** - File > Batch Process: size, type, transparency and names of files, ZIP (read by its directory, with CRC), folder,
-  broken files, cancel, current document does not change.
+  broken files, cancel, recorded actions (same result as in opened document, failed steps), PSD and JSON, current document and
+  settings do not change.
 - **actions.spec.js** - recorded actions: every command of `COMMANDS` in `core/base-actions.js` is recorded, played on new document and
   gives the same document, with undo/redo. Undo and cancel while recording, not recorded changes, units, failed step, wrong files.
 - **autosave.spec.js** - documents saved in browser (IndexedDB): Quick Save / Quick Load, autosave, restoring after tab was closed,

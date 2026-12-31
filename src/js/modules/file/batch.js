@@ -1,11 +1,14 @@
 import app from './../../app.js';
+import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
 import Image_resize_class from './../image/resize.js';
 import Tools_translate_class from './../tools/translate.js';
 import { MAX_CANVAS_SIZE } from './../image/size.js';
+import { wait_font } from './../../tools/text.js';
+import { Batch_window } from './../../libs/batch-window.js';
 import { get_free_name, get_output_name, get_output_size, get_output_type } from './../../libs/batch.js';
-import { can_pick_folder, get_type_info, has_file, pick_folder, write_new_file } from './../../libs/file-access.js';
+import { can_pick_folder, get_file_type, get_type_info, has_file, pick_folder, write_new_file } from './../../libs/file-access.js';
 import { copy_to_layer_canvas, create_canvas, get_source_size } from './../../libs/layer-image.js';
 import { Zip_writer } from './../../libs/zip.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
@@ -21,9 +24,12 @@ const RESIZE_MODES = {
 const OUTPUT_FOLDER = 'Folder';
 const OUTPUT_ZIP = 'ZIP file';
 const ZIP_NAME = 'images.zip';
+const NO_ACTION = '-1';
+const FONT_TIMEOUT = 5000;
 
 /**
- * File > Batch Process: resizes and converts many image files. Current document is not used and does not change.
+ * File > Batch Process: plays recorded action on many files, resizes and converts them. Current document is not used and
+ * does not change: actions, PSD and JSON files use other miniPaint in hidden iframe, see process_document().
  */
 class File_batch_class {
 
@@ -35,6 +41,7 @@ class File_batch_class {
 		this.Tools_translate = new Tools_translate_class();
 		this.files = [];
 		this.last_params = {}; //until page is closed
+		this.action = null; //selected recorded action
 	}
 
 	batch() {
@@ -49,6 +56,8 @@ class File_batch_class {
 		var last = this.last_params;
 		var outputs = can_pick_folder() ? [OUTPUT_FOLDER, OUTPUT_ZIP] : [OUTPUT_ZIP];
 		var type = last.type ?? SAME_TYPE;
+		var actions = app.Recorder.actions.filter((action) => action.steps.length > 0
+			&& action !== app.Recorder.recording?.action);
 
 		this.POP.show({
 			title: 'Batch Process',
@@ -56,8 +65,10 @@ class File_batch_class {
 				{ title: 'Images:', html: '<button type="button" class="button trn" id="batch_select_files">Select Files</button>'
 					+ '<button type="button" class="button trn" id="batch_select_folder">Select Folder</button>'
 					+ ' <span id="batch_count">0</span>'
-					+ '<input type="file" id="batch_files" accept="image/*" multiple hidden />'
+					+ '<input type="file" id="batch_files" accept="image/*,.psd,.psb,.json" multiple hidden />'
 					+ '<input type="file" id="batch_folder" webkitdirectory hidden />' },
+				{ name: 'action', title: 'Action:', type: 'select', values: [NO_ACTION, ...actions.keys()],
+					titles: { [NO_ACTION]: 'None' }, value: actions.indexOf(this.action) },
 				{ name: 'resize', title: 'Resize:', type: 'select', values: Object.keys(RESIZE_MODES), titles: RESIZE_MODES,
 					value: last.resize ?? 'none' },
 				{ name: 'percent', title: 'Percent:', value: this.get_number(last.percent, 50), placeholder: 50, comment: '%' },
@@ -84,6 +95,13 @@ class File_batch_class {
 						element.value = '';
 					});
 				}
+				for (let option of popup.el.querySelectorAll('#pop_data_action option')) {
+					if (option.value != NO_ACTION) {
+						//name is written by user: not HTML, not translated
+						option.textContent = actions[option.value].name;
+						option.classList.remove('trn');
+					}
+				}
 				this.update_dialog(params);
 			},
 			on_change: (params) => {
@@ -95,6 +113,7 @@ class File_batch_class {
 			},
 			on_finish: (params) => {
 				this.last_params = params;
+				this.action = actions[params.action] ?? null;
 				this.start(params);
 			},
 		});
@@ -111,7 +130,8 @@ class File_batch_class {
 	 * @param {File[]} files
 	 */
 	select_files(files) {
-		var images = files.filter((file) => app.FileOpen.is_image(file));
+		var images = files.filter((file) => app.FileOpen.is_image(file) || app.FileOpen.is_psd(file)
+			|| get_file_type(file.name) == 'JSON');
 		if (files.length == 0) {
 			return;
 		}
@@ -196,7 +216,7 @@ class File_batch_class {
 				return;
 			}
 		}
-		await this.run(this.files, params, folder);
+		await this.run(this.files, params, folder, this.action);
 	}
 
 	/**
@@ -205,9 +225,17 @@ class File_batch_class {
 	 * @param {File[]} files
 	 * @param {object} params
 	 * @param {FileSystemDirectoryHandle|null} folder null: files are downloaded, several ones as ZIP
+	 * @param {object|null} action recorded action, see app.Recorder
 	 */
-	async run(files, params, folder) {
-		var job = { is_running: true, is_canceled: false, done: 0, old_size: 0, new_size: 0, errors: [] };
+	async run(files, params, folder, action = null) {
+		var job = { is_running: true, is_canceled: false, cancel: null, done: 0, old_size: 0, new_size: 0, errors: [] };
+		var canceled = new Promise((resolve) => {
+			job.cancel = () => {
+				job.is_canceled = true;
+				resolve(null);
+			};
+		});
+		var batch_window = new Batch_window();
 		var zip = folder == null && files.length > 1 ? new Zip_writer() : null;
 		var used_names = new Set();
 		var on_unload = (event) => {
@@ -222,10 +250,12 @@ class File_batch_class {
 				var file = files[i];
 				this.update_progress(i, files.length, file.name);
 				try {
-					var { blob, name } = await this.process_file(file, params);
+					//action can take long, it is not waited after cancel
+					var result = await Promise.race([this.process_file(file, params, action, batch_window), canceled]);
 					if (job.is_canceled) {
 						break;
 					}
+					var { blob, name } = result;
 					if (folder != null) {
 						name = await get_free_name(name, (value) => has_file(folder, value));
 						await write_new_file(folder, name, blob);
@@ -255,6 +285,7 @@ class File_batch_class {
 		}
 		finally {
 			job.is_running = false;
+			batch_window.close();
 			window.removeEventListener('beforeunload', on_unload);
 		}
 
@@ -269,10 +300,25 @@ class File_batch_class {
 	/**
 	 * @param {File} file
 	 * @param {object} params
+	 * @param {object|null} action
+	 * @param {Batch_window} batch_window
 	 * @returns {Promise<{blob: Blob, name: string}>}
 	 */
-	async process_file(file, params) {
-		var canvas = await this.read_image(file);
+	async process_file(file, params, action, batch_window) {
+		var is_image = app.FileOpen.is_image(file);
+		var canvas = is_image ? await this.read_image(file) : null;
+		if (action != null || !is_image) {
+			var frame = await batch_window.load();
+			if (frame == null) {
+				throw new Error('Actions, PSD and JSON files can not be processed: miniPaint could not be started in a frame.');
+			}
+			var result = await frame.Layers.Base_gui.modules['file/batch'].process_document(file, canvas, action);
+			if (result.error != undefined) {
+				var step = result.step != null ? app.Recorder.get_step_title(action.steps, result.step) : null;
+				throw new Error([step, this.Tools_translate.get_text(result.error)].filter(Boolean).join(' - '));
+			}
+			canvas = result.canvas;
+		}
 		var size = get_output_size(canvas.width, canvas.height, params);
 		if (size.width > MAX_CANVAS_SIZE || size.height > MAX_CANVAS_SIZE) {
 			throw new Error('Maximum width and height is 16384 pixels.');
@@ -295,6 +341,109 @@ class File_batch_class {
 			blob: await app.FileSave.encode(canvas, type, quality / 100),
 			name: get_output_name(file.name, type, params.prefix, params.suffix),
 		};
+	}
+
+	/**
+	 * Opens file as document, plays action and returns the result. It is called in hidden iframe (libs/batch-window.js),
+	 * because current document is replaced. Values come from other window, "instanceof" does not work with them.
+	 *
+	 * @param {File} file
+	 * @param {HTMLCanvasElement|null} image pixels of file, null if it is PSD or JSON
+	 * @param {object|null} action
+	 * @returns {Promise<{canvas: HTMLCanvasElement}|{error: string, step: int|null}>} step: index of failed step
+	 */
+	async process_document(file, image, action) {
+		try {
+			var error = await this.open_document(file, image);
+			if (error != null) {
+				return { error: error, step: null };
+			}
+			//previous document
+			await app.State.free(Infinity, Infinity);
+
+			if (action != null) {
+				var is_played = await app.Recorder.play(app.Recorder.check_action(action));
+				//also if other steps are done: result would be different from what user expects
+				var [step_error] = app.Recorder.step_errors;
+				if (!is_played || step_error != undefined) {
+					return {
+						error: this.get_plain_text(step_error?.message ?? 'Step failed.'),
+						step: step_error?.index ?? null,
+					};
+				}
+			}
+			return { canvas: app.DocumentFile.render_document() };
+		}
+		finally {
+			//only the last document stays in memory
+			await app.State.free(Infinity, Infinity);
+		}
+	}
+
+	/**
+	 * @param {File} file
+	 * @param {HTMLCanvasElement|null} image
+	 * @returns {Promise<string|null>} error
+	 */
+	async open_document(file, image) {
+		app.Recorder.last_error = null;
+		if (image != null) {
+			var { width, height } = image;
+			await app.FileOpen.load_document({
+				info: { width, height },
+				layers: [{ id: 1, name: file.name, type: 'image', width, height, width_original: width, height_original: height }],
+				data: [{ id: 1, data: image }],
+			}, 'open_image', 'Open Image');
+		}
+		else if (app.FileOpen.is_psd(file)) {
+			await app.FileOpen.open_psd(await file.arrayBuffer());
+		}
+		else {
+			try {
+				await app.FileOpen.load_json(await file.text());
+			}
+			catch (error) {
+				console.warn(error);
+				return 'JSON file could not be opened.';
+			}
+		}
+		if (!app.State.can_undo()) {
+			//history was empty: document was not replaced, there is still the previous one
+			return this.get_plain_text(app.Recorder.last_error ?? 'File could not be read.');
+		}
+		if (get_file_type(file.name) == 'JSON' && app.Recorder.last_error != null) {
+			//part of document is missing, e.g. broken image of layer
+			return this.get_plain_text(app.Recorder.last_error);
+		}
+		if (image == null) {
+			await this.wait_fonts();
+		}
+		return null;
+	}
+
+	/**
+	 * waits for fonts of text layers. If font can not be loaded, other one is used, same as in opened document.
+	 */
+	async wait_fonts() {
+		var texts = config.layers.filter((layer) => layer.type == 'text');
+		if (texts.length == 0) {
+			return;
+		}
+		//layers of old files are converted, and size of text is updated when it is drawn
+		app.DocumentFile.render_document();
+		var spans = texts.flatMap((layer) => Array.isArray(layer.data) ? layer.data.flat() : []);
+		var families = new Set(spans.map((span) => span.meta?.family).filter(Boolean));
+		await Promise.all([...families].map((family) => wait_font(family, FONT_TIMEOUT)));
+		app.Layers.invalidate_render_cache();
+		app.DocumentFile.render_document();
+	}
+
+	/**
+	 * @param {string} html text of message, it can have tags
+	 * @returns {string}
+	 */
+	get_plain_text(html) {
+		return new DOMParser().parseFromString(html, 'text/html').body.textContent;
 	}
 
 	/**
@@ -335,7 +484,7 @@ class File_batch_class {
 			},
 			on_close: () => {
 				if (job.is_running) {
-					job.is_canceled = true;
+					job.cancel();
 				}
 			},
 		});

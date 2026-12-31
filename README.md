@@ -19,7 +19,7 @@ Everything happens on your computer. Images are never uploaded to a server, and 
 - **Remove objects** from photos
 - **Resize, crop and rotate** images
 - **Convert images** to PNG, JPG, WEBP, AVIF, BMP or TIFF
-- **Resize and convert many images at once** (File > Batch Process)
+- **Resize, convert and play recorded actions on many images at once** (File > Batch Process)
 - **Record steps and play them again** on other images (Tools > Record Action)
 - **Add text, shapes and effects** to photos
 
@@ -51,7 +51,7 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
 **Files**: open images, directories, URLs, data URLs, webcam, drag and drop, paste (Ctrl+V), Photoshop files (PSD open 
 and save, with layers), save to the same file (Ctrl+S, in browsers with File System Access API), quick save/load, 
 autosave and recovery of unsaved work (File > Recover Unsaved Work), 
-export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), print. Batch resize and convert to a folder or ZIP. Free image search.
+export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), print. Batch resize, convert and recorded actions, to a folder or ZIP. Free image search.
 
 **Edit**: undo/redo with history panel, cut, copy, paste, fill.
 

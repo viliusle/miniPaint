@@ -1761,6 +1761,21 @@ body.drop_active::after{
 	z-index: 400;
 	cursor: progress;
 }
+/* hidden miniPaint of File > Batch Process */
+.batch_window{
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+}
+.batch_window iframe{
+	width: 1280px;
+	height: 800px;
+	border: 0;
+}
 
 /* RTL (html[dir=rtl], set by tools/translate.js): text flows right-to-left,
    spatial layout (toolbar, canvas, panel positions, sliders) stays left-to-right. */

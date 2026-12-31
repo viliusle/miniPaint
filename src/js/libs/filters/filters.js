@@ -132,6 +132,17 @@ function post_job(message, transfer) {
  * lets browser handle input and paint a frame between long main thread steps
  */
 function next_task() {
+	if (document.hidden) {
+		//timers of background tab wait for a second, later for a minute: File > Batch Process would almost stop
+		return new Promise((resolve) => {
+			var channel = new MessageChannel();
+			channel.port1.onmessage = () => {
+				channel.port1.close();
+				resolve();
+			};
+			channel.port2.postMessage(null);
+		});
+	}
 	return new Promise((resolve) => setTimeout(resolve, 0));
 }
 

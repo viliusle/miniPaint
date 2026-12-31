@@ -141,6 +141,7 @@ class Base_actions_class {
 		this.playing = false;
 		this.replay = null; //played step, while its method is called
 		this.last_error = null;
+		this.step_errors = []; //[{index, message}] steps of last played action that failed, or showed an error
 
 		this.watch_errors();
 		window.addEventListener('storage', (event) => {
@@ -444,6 +445,7 @@ class Base_actions_class {
 			return false;
 		}
 		this.playing = true;
+		this.step_errors = [];
 		var unblock = this.block_user();
 		this.update_gui();
 		try {
@@ -466,10 +468,12 @@ class Base_actions_class {
 		var is_changed = false;
 		for (var i = 0; i < steps.length; i++) {
 			var status = await this.play_step(steps[i]);
+			if (status == 'failed' || this.last_error != null) {
+				this.step_errors.push({ index: i, message: this.last_error });
+			}
 			if (status == 'failed') {
-				var name = this.get_step_names(steps[i]).map((text) => this.Tools_translate.get_text(text)).join(': ');
 				alertify.error(this.Tools_translate.get_text('Action was stopped, step failed') + ': '
-					+ this.Helper.escapeHtml((i + 1) + '. ' + name));
+					+ this.Helper.escapeHtml(this.get_step_title(steps, i)));
 				return false;
 			}
 			is_changed = is_changed || status == 'completed';
@@ -626,6 +630,15 @@ class Base_actions_class {
 	 */
 	get_step_names(step) {
 		return app.Shortcuts.commands.get(app.Shortcuts.get_menu_command(step.target, step.parameter)).path;
+	}
+
+	/**
+	 * @param {object[]} steps
+	 * @param {int} index
+	 * @returns {string} number and translated name of step
+	 */
+	get_step_title(steps, index) {
+		return (index + 1) + '. ' + this.get_step_names(steps[index]).map((text) => this.Tools_translate.get_text(text)).join(': ');
 	}
 
 	rename(action, name) {
