@@ -366,38 +366,40 @@ class Helper_class {
 		}
 	}
 
-	// Credit: https://stackoverflow.com/questions/27078285/simple-throttle-in-js
-	throttle(func, wait, options) {
-		var context, args, result;
-		var timeout = null;
-		var previous = 0;
-		if (!options) options = {};
-		var later = function() {
-			previous = options.leading === false ? 0 : Date.now();
-			timeout = null;
-			result = func.apply(context, args);
-			if (!timeout) context = args = null;
-		};
-		return function() {
-			var now = Date.now();
-			if (!previous && options.leading === false) previous = now;
-			var remaining = wait - (now - previous);
-			context = this;
-			args = arguments;
-			if (remaining <= 0 || remaining > wait) {
-				if (timeout) {
-				clearTimeout(timeout);
-					timeout = null;
+	/**
+	 * limits how often function runs: first call runs at once, calls during the next "wait" ms are joined into one, which
+	 * runs after it with values of the last call.
+	 *
+	 * @param {function} func
+	 * @param {number} wait ms
+	 * @returns {function} it does not return result of func
+	 */
+	throttle(func, wait) {
+		var is_waiting = false;
+		var last_call = null; //call that came while waiting
+
+		function run(context, args) {
+			is_waiting = true;
+			setTimeout(() => {
+				is_waiting = false;
+				if (last_call != null) {
+					var call = last_call;
+					last_call = null;
+					run(call.context, call.args);
 				}
-				previous = now;
-				result = func.apply(context, args);
-				if (!timeout) context = args = null;
-			} else if (!timeout && options.trailing !== false) {
-				timeout = setTimeout(later, remaining);
+			}, wait);
+			func.apply(context, args);
+		}
+
+		return function (...args) {
+			if (is_waiting) {
+				last_call = { context: this, args: args };
 			}
-			return result;
+			else {
+				run(this, args);
+			}
 		};
-	};
+	}
 
 	/**
 	 * draws line that is visible on white and black backgrounds.

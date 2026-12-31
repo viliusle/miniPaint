@@ -676,8 +676,8 @@ class Brush_class extends Base_brush_class {
 			var group_n = group_data.length;
 
 			if (params.pressure == false) {
-				//stabilized lines method does not support multiple line sizes
-				this.render_stabilized(ctx, group_data);
+				//all points have the same size
+				this.render_smooth_line(ctx, group_data);
 			}
 			else {
 				if (group_data[0]) {
@@ -723,80 +723,43 @@ class Brush_class extends Base_brush_class {
 	}
 
 	/**
-	 * draw stabilized lines
-	 * author: Manoj Verma
-	 * source: https://stackoverflow.com/questions/7891740/drawing-smooth-lines-with-canvas/44810470#44810470
+	 * draws line of old version, its corners are rounded: line goes near the points, not through them
 	 *
-	 * @param ctx
-	 * @param queue
+	 * @param {CanvasRenderingContext2D} ctx
+	 * @param {array[]} points [x, y, size]
 	 */
-	render_stabilized(ctx, queue) {
-		var data = JSON.parse(JSON.stringify(queue));
-		var n = data.length;
-
-		if (data.length == 1) {
-			//point
-			var point = data[0];
-			ctx.beginPath();
-			ctx.arc(point[0], point[1], point[2] / 2, 0, 2 * Math.PI, false);
+	render_smooth_line(ctx, points) {
+		var count = points.length;
+		if (count == 0) {
+			return;
+		}
+		ctx.beginPath();
+		if (count == 1) {
+			var [x, y, size] = points[0];
+			ctx.arc(x, y, size / 2, 0, 2 * Math.PI);
 			ctx.fill();
 			return;
 		}
-		else if (data.length <= 5) {
-			//not enough points yet
 
-			for (var i = 1; i < n; i++) {
-				ctx.beginPath();
-				ctx.moveTo(data[i - 1][0], data[i - 1][1]);
-				ctx.lineTo(data[i][0], data[i][1]);
-				ctx.stroke();
-			}
+		ctx.moveTo(points[0][0], points[0][1]);
+		if (count <= 5) {
+			//too short for smoothing
+			points.slice(1).forEach(([x, y]) => ctx.lineTo(x, y));
+			ctx.stroke();
 			return;
 		}
 
-		//fix for loose ending, so lets duplicate last point
-		data.push([data[n - 1][0], data[n - 1][1]]);
-
-		ctx.beginPath();
-		ctx.moveTo(data[0][0], data[0][1]);
-
-		//prepare
-		var temp_data1 = [data[0]];
-		var c, d;
-		for (var i = 1; i < data.length - 1;  i = i+1) {
-			c = (data[i][0] + data[i + 1][0]) / 2;
-			d = (data[i][1] + data[i + 1][1]) / 2;
-			temp_data1.push([c, d]);
+		//each place is average of 4 points, the middle ones are more important. Last point is used twice.
+		var get_average = (index, axis) => (points[index][axis] + 3 * points[index + 1][axis]
+			+ 3 * points[index + 2][axis] + points[Math.min(index + 3, count - 1)][axis]) / 8;
+		var control = [get_average(1, 0), get_average(1, 1)];
+		for (var i = 2; i <= count - 3; i++) {
+			var next = [get_average(i, 0), get_average(i, 1)];
+			//curves meet in the middle between places, the last one ends at its place
+			var end = i == count - 3 ? next : [(control[0] + next[0]) / 2, (control[1] + next[1]) / 2];
+			ctx.quadraticCurveTo(control[0], control[1], end[0], end[1]);
+			control = next;
 		}
-
-		var temp_data2 = [temp_data1[0]];
-		for (var i = 1; i < temp_data1.length - 1;  i = i+1) {
-			c = (temp_data1[i][0] + temp_data1[i + 1][0]) / 2;
-			d = (temp_data1[i][1] + temp_data1[i + 1][1]) / 2;
-			temp_data2.push([c, d]);
-		}
-
-		var temp_data = [temp_data2[0]];
-		for (var i = 1; i < temp_data2.length - 1;  i = i+1) {
-			c = (temp_data2[i][0] + temp_data2[i + 1][0]) / 2;
-			d = (temp_data2[i][1] + temp_data2[i + 1][1]) / 2;
-			temp_data.push([c, d]);
-		}
-
-		//draw
-		for (var i = 1; i < temp_data.length - 2;  i = i+1) {
-			c = (temp_data[i][0] + temp_data[i + 1][0]) / 2;
-			d = (temp_data[i][1] + temp_data[i + 1][1]) / 2;
-			ctx.quadraticCurveTo(temp_data[i][0], temp_data[i][1], c, d);
-		}
-
-		// For the last 2 points
-		ctx.quadraticCurveTo(
-			temp_data[i][0],
-			temp_data[i][1],
-			temp_data[i+1][0],
-			temp_data[i+1][1]
-		);
 		ctx.stroke();
 	}
 
