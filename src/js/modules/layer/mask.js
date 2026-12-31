@@ -73,9 +73,10 @@ class Layer_mask_class {
 		var layer_id = layer.id;
 		return app.State.do_action(
 			new app.Actions.Bundle_action('add_layer_mask', 'Add layer mask', actions)
-		).then(() => {
+		).then((result) => {
 			//new mask is edited, like in Photoshop
 			this.Base_layers.set_mask_edit(layer_id, true);
+			return result;
 		});
 	}
 
@@ -235,7 +236,10 @@ class Layer_mask_class {
 	}
 
 	/**
-	 * switches between editing mask and editing layer pixels
+	 * switches between editing mask and editing layer pixels. Not in history, but next commands depend on it, so it is
+	 * recorded in actions.
+	 *
+	 * @returns {object|undefined} same as State.do_action()
 	 */
 	edit() {
 		var layer = this.get_layer(true);
@@ -243,6 +247,7 @@ class Layer_mask_class {
 			return;
 		}
 		this.Base_layers.set_mask_edit(layer.id, !this.Base_layers.is_mask_edit(layer));
+		return { status: 'completed' };
 	}
 
 }

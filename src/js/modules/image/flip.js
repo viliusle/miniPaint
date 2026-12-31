@@ -10,11 +10,11 @@ class Image_flip_class {
 	}
 
 	vertical() {
-		this.flip('vertical');
+		return this.flip('vertical');
 	}
 
 	horizontal() {
-		this.flip('horizontal');
+		return this.flip('horizontal');
 	}
 
 	flip(mode) {

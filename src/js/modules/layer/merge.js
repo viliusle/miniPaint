@@ -56,7 +56,7 @@ class Layer_merge_class {
 		//layer below stays clipped to the same layer
 		params.clipped = previous_layer.clipped === true;
 		params.data = canvas;
-		app.State.do_action(
+		var result = app.State.do_action(
 			new app.Actions.Bundle_action('merge_layers', 'Merge Layers', [
 				new app.Actions.Insert_layer_action(params),
 				new app.Actions.Delete_layer_action(current_id),
@@ -67,6 +67,7 @@ class Layer_merge_class {
 		//free canvas data
 		canvas.width = 1;
 		canvas.height = 1;
+		return result;
 	}
 
 	/**

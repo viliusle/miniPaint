@@ -13,12 +13,12 @@ import GUI_layers_class from './gui/gui-layers.js';
 import GUI_status_bar_class from './gui/gui-status-bar.js';
 import GUI_object_class from './gui/gui-object.js';
 import GUI_history_class from './gui/gui-history.js';
+import GUI_actions_class from './gui/gui-actions.js';
 import GUI_panels_class from './gui/gui-panels.js';
 import GUI_menu_class from './gui/gui-menu.js';
 import Tools_translate_class from './../modules/tools/translate.js';
 import Tools_settings_class from './../modules/tools/settings.js';
 import Helper_class from './../libs/helpers.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 var instance = null;
 
@@ -68,6 +68,7 @@ class Base_gui_class {
 		this.GUI_status_bar = new GUI_status_bar_class(this);
 		this.GUI_object = new GUI_object_class();
 		this.GUI_history = new GUI_history_class(this);
+		this.GUI_actions = new GUI_actions_class(this);
 		this.GUI_panels = new GUI_panels_class();
 		this.GUI_menu = new GUI_menu_class();
 		this.Tools_translate = new Tools_translate_class();
@@ -190,6 +191,7 @@ class Base_gui_class {
 		this.GUI_colors.render_main_colors();
 		this.GUI_layers.render_main_layers();
 		this.GUI_history.render_main_history();
+		this.GUI_actions.render_main_actions();
 		this.GUI_menu.render_main();
 
 		this.set_events();
@@ -200,27 +202,7 @@ class Base_gui_class {
 		var _this = this;
 
 		//menu events
-		this.GUI_menu.on('select_target', async (target, object) => {
-			var parts = target.split('.');
-			var module = parts[0];
-			var function_name = parts[1];
-			var param = object.parameter ??= null;
-
-			//call module
-			if (this.modules[module] == undefined) {
-				alertify.error('Modules class not found: ' + module);
-				return;
-			}
-			if (this.modules[module][function_name] == undefined) {
-				alertify.error('Module function not found. ' + module + '.' + function_name);
-				return;
-			}
-			var pending = module.startsWith('view/') ? null : this.finish_tool_changes();
-			if (pending != null) {
-				await pending;
-			}
-			this.modules[module][function_name](param);
-		});
+		this.GUI_menu.on('select_target', (target, object) => app.Recorder.run_command(target, object.parameter ?? null));
 
 		window.addEventListener('resize', function (event) {
 			//resize

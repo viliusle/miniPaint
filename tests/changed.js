@@ -71,6 +71,8 @@ const LIB_SPECS = {
 	'core/components/swatches': ['colors'],
 	'core/components/color-': ['colors'],
 	'core/gui/gui-history': ['history'],
+	'core/gui/gui-actions': ['actions'],
+	'core/base-actions': ['actions'],
 	'core/gui/gui-layers': ['layers-panel', 'group', 'lock', 'mask', 'layer-masks-select', 'selected-layers', 'style', 'adjustment', 'layout'],
 	'core/gui/gui-panels': ['layout'],
 	'core/gui/gui-status-bar': ['layout'],

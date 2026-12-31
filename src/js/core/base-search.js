@@ -3,6 +3,7 @@
  * author: Vilius L.
  */
 
+import app from './../app.js';
 import config from './../config.js';
 import Dialog_class from './../libs/popup.js';
 import Base_gui_class from './base-gui.js';
@@ -126,11 +127,10 @@ class Base_search_class {
 				if(target){
 					//execute
 					var key = target.dataset.key;
-					var class_object = this.Base_gui.modules[key];
 					var function_name = _this.get_function_from_path(key);
 
 					_this.POP.hide();
-					class_object[function_name]();
+					app.Recorder.run_command(key + '.' + function_name);
 				}
 			},
 		};

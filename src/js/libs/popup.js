@@ -23,6 +23,9 @@
  *		on_finish: function(params){...},
  *		on_cancel: function(params){...},
  *		on_close: function(params){...}, //called on every close: ok, cancel, escape
+ *		on_record: function(params){...}, //optional: returns params for recorded action (core/base-actions.js), if they
+ *			depend on settings or size of image
+ *		on_play: function(params){...}, //optional: opposite of on_record. Dialog is not shown, only on_finish is called
  *		live: true, //optional: on_change is called while slider is dragged, also without preview
  *		overlay: true, //false - no dimmed background, canvas stays visible and can be zoomed
  * };
@@ -45,6 +48,7 @@
  * - function	function			'custom_function'
  */
 import './../../css/popup.css';
+import app from './../app.js';
 import config from './../config.js';
 import Base_layers_class from './../core/base-layers.js';
 import Base_gui_class from './../core/base-gui.js';
@@ -108,6 +112,13 @@ class Dialog_class {
 	 * @param {array} config
 	 */
 	show(config) {
+		if (app.Recorder != null) {
+			config = app.Recorder.prepare_dialog(config);
+			if (config == null) {
+				//recorded action is playing
+				return;
+			}
+		}
 		this.previousPOP = window.POP;
 		window.POP = this;
 

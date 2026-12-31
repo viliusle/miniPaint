@@ -181,7 +181,7 @@ class Layer_composition_class {
 					redraw();
 					return;
 				}
-				app.State.do_action(
+				return app.State.do_action(
 					new app.Actions.Bundle_action('change_composition', 'Change Composition',
 						changed.map((layer) => new app.Actions.Update_layer_action(layer.id, {
 							composition: params.composition

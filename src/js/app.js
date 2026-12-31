@@ -5,6 +5,7 @@ export default {
 	Layers: null,
 	Config: null,
 	State: null,
+	Recorder: null,
 	FileOpen: null,
 	FileSave: null,
 	DocumentFile: null,

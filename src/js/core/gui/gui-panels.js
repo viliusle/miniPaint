@@ -8,7 +8,10 @@ import Helper_class from './../../libs/helpers.js';
 const STORAGE_KEY = 'panels';
 
 //default order, same as data-panel in index.html
-const PANELS = ['preview', 'colors', 'layers', 'history'];
+const PANELS = ['preview', 'colors', 'layers', 'history', 'actions'];
+
+//opened from menu, or when they are needed
+const HIDDEN_PANELS = ['actions'];
 
 //cookies that were used before, only for collapsed panels
 const OLD_COOKIES = {
@@ -98,6 +101,17 @@ class GUI_panels_class {
 		this.update();
 	}
 
+	/**
+	 * makes sure that panel and its content is visible
+	 */
+	show(name) {
+		if (!this.is_content_visible(name) || this.is_all_hidden()) {
+			Object.assign(this.layout.panels[name], { hidden: false, collapsed: false });
+			this.set_all_hidden(false);
+			this.update();
+		}
+	}
+
 	is_all_hidden() {
 		return document.body.classList.contains('panels_hidden');
 	}
@@ -123,7 +137,7 @@ class GUI_panels_class {
 	get_default_layout() {
 		var panels = {};
 		for (var name of PANELS) {
-			panels[name] = { collapsed: false, hidden: false, floating: null };
+			panels[name] = { collapsed: false, hidden: HIDDEN_PANELS.includes(name), floating: null };
 		}
 		return { width: DEFAULT_WIDTH, order: [...PANELS], panels };
 	}

@@ -153,6 +153,7 @@ class GUI_layers_class {
 						_this.Layer_mask.toggle_enabled();
 					}
 					else if (!event.altKey) {
+						app.Recorder.warn_not_recorded();
 						_this.Base_layers.set_mask_edit(layer_id, !_this.Base_layers.is_mask_edit(config.layer));
 					}
 				});
@@ -201,6 +202,7 @@ class GUI_layers_class {
 				if (target.dataset.id == config.layer.id) {
 					if (_this.Base_layers.is_mask_edit(config.layer)) {
 						//click on layer name: edit pixels instead of mask
+						app.Recorder.warn_not_recorded();
 						_this.Base_layers.set_mask_edit(config.layer.id, false);
 					}
 					return;

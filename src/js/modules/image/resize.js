@@ -79,6 +79,7 @@ class Image_resize_class {
 				{name: "layers", title: "Layers:", values: ["All", "Active"], value: "All"},
 			],
 			on_load: function (params) {
+				document.getElementById('pop_data_width').select();
 				for (var name of ['width', 'height', 'width_percent', 'height_percent']) {
 					let field = name;
 					document.getElementById('pop_data_' + field).addEventListener('input', () => {
@@ -91,12 +92,16 @@ class Image_resize_class {
 				_this.update_dialog(params);
 			},
 			on_finish: function (params) {
-				_this.do_resize(params);
+				return _this.do_resize(params);
 			},
+			on_record: (params) => ({
+				...params,
+				width: this.Helper.get_internal_unit(params.width, units, resolution),
+				height: this.Helper.get_internal_unit(params.height, units, resolution),
+				units: 'pixels',
+			}),
 		};
 		this.POP.show(settings);
-
-		document.getElementById("pop_data_width").select();
 	}
 
 	/**
@@ -626,6 +631,7 @@ class Image_resize_class {
 	 * Returns size entered by user. Each side is given in units or percent (units are used if both are given).
 	 * keep_proportions: true - one side is used, other follows it (width, if both are given); false - side that is not
 	 * given stays the same; not set - one given side keeps proportions, two given sides are used.
+	 * units: units of width and height, default from settings.
 	 *
 	 * @param {object} params
 	 * @param {number} old_width
@@ -633,7 +639,7 @@ class Image_resize_class {
 	 * @returns {{width: int, height: int}} NaN if no size is given
 	 */
 	get_new_size(params, old_width, old_height) {
-		var units = this.Tools_settings.get_setting('default_units');
+		var units = params.units || this.Tools_settings.get_setting('default_units');
 		var resolution = this.Tools_settings.get_setting('resolution');
 		var get_side = (value, percent, old_value) => {
 			value = parseFloat(value);

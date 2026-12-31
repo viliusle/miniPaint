@@ -67,7 +67,7 @@ class Image_rotate_class {
 			on_finish: function (params) {
 				restore();
 				var value = _this.get_dialog_angle(params);
-				_this.do_rotate(layers, () => value);
+				return _this.do_rotate(layers, () => value);
 			},
 			on_cancel: function (params) {
 				restore();
@@ -90,14 +90,14 @@ class Image_rotate_class {
 	left() {
 		var layers = this.get_target_layers();
 		if (layers != null) {
-			this.do_rotate(layers, (layer) => normalize_angle(layer.rotate - 90));
+			return this.do_rotate(layers, (layer) => normalize_angle(layer.rotate - 90));
 		}
 	}
 
 	right() {
 		var layers = this.get_target_layers();
 		if (layers != null) {
-			this.do_rotate(layers, (layer) => normalize_angle(layer.rotate + 90));
+			return this.do_rotate(layers, (layer) => normalize_angle(layer.rotate + 90));
 		}
 	}
 

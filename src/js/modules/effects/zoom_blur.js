@@ -23,6 +23,25 @@ class Effects_zoomBlur_class extends Base_effect_class {
 		];
 	}
 
+	/**
+	 * recorded center is in %, so it is at the same place of image of any size
+	 */
+	get_recorded_params(params) {
+		return {
+			...params,
+			param2: params.param2 / config.layer.width_original * 100,
+			param3: params.param3 / config.layer.height_original * 100,
+		};
+	}
+
+	get_played_params(params) {
+		return {
+			...params,
+			param2: Math.round(params.param2 / 100 * config.layer.width_original),
+			param3: Math.round(params.param3 / 100 * config.layer.height_original),
+		};
+	}
+
 	draw_small(params, ctx, width, height, canvas) {
 		params = {
 			...params,

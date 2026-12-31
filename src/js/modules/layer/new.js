@@ -16,7 +16,7 @@ class Layer_new_class {
 	}
 
 	new() {
-		app.State.do_action(
+		return app.State.do_action(
 			new app.Actions.Insert_layer_action()
 		);
 	}
@@ -63,7 +63,7 @@ class Layer_new_class {
 			type: 'image',
 			data: canvas,
 		};
-		app.State.do_action(
+		return app.State.do_action(
 			new app.Actions.Bundle_action('new_layer', cut === true ? 'Layer via Cut' : 'New Layer', [
 				...(cut === true ? [this.Selection.get_clear_action(layer, 'link')] : []),
 				new app.Actions.Insert_layer_action(params, false),

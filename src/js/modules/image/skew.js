@@ -62,7 +62,7 @@ class Image_skew_class {
 			},
 			on_finish: function (params) {
 				restore();
-				_this.apply(layer, source, original, params.skew_x, params.skew_y);
+				return _this.apply(layer, source, original, params.skew_x, params.skew_y);
 			},
 			on_cancel: function () {
 				restore();

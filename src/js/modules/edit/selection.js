@@ -20,11 +20,11 @@ class Edit_selection_class {
 	}
 
 	select_all() {
-		this.Selection.select_all();
+		return this.Selection.select_all();
 	}
 
 	deselect() {
-		this.Selection.clear_selection();
+		return this.Selection.clear_selection();
 	}
 
 	reselect() {
@@ -35,11 +35,11 @@ class Edit_selection_class {
 	}
 
 	invert() {
-		this.Selection.invert_selection();
+		return this.Selection.invert_selection();
 	}
 
 	delete() {
-		this.Selection.delete_selection();
+		return this.Selection.delete_selection();
 	}
 
 	quick_mask() {
@@ -61,17 +61,17 @@ class Edit_selection_class {
 			],
 			on_finish: (params) => {
 				var rgb = this.Helper.hexToRgb(params.color);
-				var shape = app.Selection.select_color({
+				var shape = app.Selection.get_color_shape({
 					color: [rgb.r, rgb.g, rgb.b, 255],
 					tolerance: parseInt(params.tolerance),
 					fuzziness: parseInt(params.fuzziness),
 					all_layers: params.all_layers,
 					anti_aliasing: false,
-					mode: app.Selection.get_event_mode(null, params.mode),
 				});
 				if (shape == null) {
 					alertify.warning('No pixels match this color.');
 				}
+				return app.Selection.apply(shape, app.Selection.get_event_mode(null, params.mode));
 			},
 		};
 		this.Dialog.show(settings);
@@ -139,7 +139,7 @@ class Edit_selection_class {
 					alertify.error('Value must be between 1 and 500.');
 					return;
 				}
-				callback(radius);
+				return callback(radius);
 			},
 		};
 		this.Dialog.show(settings);

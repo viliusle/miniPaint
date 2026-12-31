@@ -330,6 +330,12 @@ const menuDefinition = [
 						checkable: true
 					},
 					{
+						name: 'Actions',
+						target: 'view/panels.toggle',
+						parameter: 'actions',
+						checkable: true
+					},
+					{
 						divider: true
 					},
 					{
@@ -1061,6 +1067,14 @@ const menuDefinition = [
 	{
 		name: 'Tools',
 		children: [
+			{
+				name: 'Record Action',
+				target: 'tools/record_action.record_action',
+				checkable: true
+			},
+			{
+				divider: true
+			},
 			{
 				name: 'Sprites',
 				target: 'tools/sprites.sprites'

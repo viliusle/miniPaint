@@ -20,6 +20,7 @@ Everything happens on your computer. Images are never uploaded to a server, and 
 - **Resize, crop and rotate** images
 - **Convert images** to PNG, JPG, WEBP, AVIF, BMP or TIFF
 - **Resize and convert many images at once** (File > Batch Process)
+- **Record steps and play them again** on other images (Tools > Record Action)
 - **Add text, shapes and effects** to photos
 
 ## miniPaint 5

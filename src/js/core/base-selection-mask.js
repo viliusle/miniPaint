@@ -426,7 +426,7 @@ class Base_selection_mask_class {
 	}
 
 	/**
-	 * selects pixels of similar color (undoable)
+	 * finds pixels of similar color, does not change the selection
 	 *
 	 * @param {object} options
 	 * @param {number[]} [options.color] [r, g, b, a], default: color of pixel at options.point
@@ -436,10 +436,9 @@ class Base_selection_mask_class {
 	 * @param {int} [options.fuzziness] 0-255, soft falloff above tolerance, not for contiguous
 	 * @param {boolean} [options.all_layers] sample all visible layers, otherwise active layer
 	 * @param {boolean} [options.anti_aliasing]
-	 * @param {string} [options.mode]
-	 * @returns {object|null} new shape mask (before combining with current selection)
+	 * @returns {object|null|undefined} mask, null if there are no such pixels, undefined if point is outside of document
 	 */
-	select_color(options) {
+	get_color_shape(options) {
 		var image_data = this.get_document_pixels(options.all_layers ? null : config.layer);
 		var pixels = image_data.data;
 		var color = options.color;
@@ -447,7 +446,7 @@ class Base_selection_mask_class {
 		if (point) {
 			point = { x: Math.floor(point.x), y: Math.floor(point.y) };
 			if (point.x < 0 || point.y < 0 || point.x >= config.WIDTH || point.y >= config.HEIGHT) {
-				return null;
+				return undefined;
 			}
 			if (color == null) {
 				var k = (point.y * config.WIDTH + point.x) * 4;
@@ -458,6 +457,21 @@ class Base_selection_mask_class {
 			options.contiguous && point ? point : null, options.fuzziness || 0);
 		if (options.anti_aliasing) {
 			shape = Mask.soften(shape, config.WIDTH, config.HEIGHT);
+		}
+		return shape;
+	}
+
+	/**
+	 * selects pixels of similar color (undoable)
+	 *
+	 * @param {object} options see get_color_shape(), and
+	 * @param {string} [options.mode]
+	 * @returns {object|null} new shape mask (before combining with current selection)
+	 */
+	select_color(options) {
+		var shape = this.get_color_shape(options);
+		if (shape === undefined) {
+			return null;
 		}
 		this.apply(shape, options.mode);
 		return shape;

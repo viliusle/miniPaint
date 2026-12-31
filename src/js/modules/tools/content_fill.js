@@ -52,7 +52,7 @@ class Tools_contentFill_class {
 				{name: "clone_count", title: "Clone count:", value: 15, range: [10, 50]},
 			],
 			on_finish: function (params) {
-				_this.apply_affect(params);
+				return _this.apply_affect(params);
 			},
 		};
 		this.POP.show(settings);

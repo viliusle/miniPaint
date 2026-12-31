@@ -36,6 +36,7 @@ class Base_state_class {
 		this.action_history_max = 50;
 		this.queue = null; // running undo, redo or go_to()
 		this.running_actions = 0; // actions that are changing document now
+		this.group = null; // finished actions that will be one history step, see run_as_one_step()
 	}
 
 	/**
@@ -45,6 +46,7 @@ class Base_state_class {
 		app.DocumentFile.update_title();
 		app.GUI.GUI_history.update();
 		app.Autosave.schedule();
+		app.Recorder.on_history_change();
 	}
 
 	/**
@@ -54,6 +56,10 @@ class Base_state_class {
 	 * @returns {Promise}
 	 */
 	run_queued(callback) {
+		if (this.group != null) {
+			// Actions of group are not in history yet
+			return Promise.resolve();
+		}
 		const result = this.queue == null ? callback() : this.queue.then(callback);
 		const queue = result.catch(() => {}).then(() => {
 			if (this.queue === queue) {
@@ -72,9 +78,9 @@ class Base_state_class {
 	 * @param {string|string[]} options.merge_with_history merge into last history step if it has this id
 	 * @param {boolean} options.ignore_locks change also locked layers: for changes of whole document (image size,
 	 *     crop, flatten), not of chosen layers
+	 * @returns {Promise<object>} {status: 'completed', action: history step} or {status: 'aborted', reason: Error}
 	 */
 	async do_action(action, options = {}) {
-		let error_during_free = false;
 		if (!options.ignore_locks && typeof action.get_changed_layer_ids == 'function'
 			&& app.Layers.warn_if_locked(action.get_changed_layer_ids())) {
 			//no-translate BEGIN
@@ -90,6 +96,48 @@ class Base_state_class {
 		} finally {
 			this.running_actions--;
 		}
+		if (this.group != null) {
+			this.group.push(action);
+			return { status: 'completed', action: action };
+		}
+		action = await this.add_to_history(action, options);
+		return { status: 'completed', action: action };
+	}
+
+	/**
+	 * all actions that are done by callback become one history step
+	 *
+	 * @param {string} id
+	 * @param {string} name
+	 * @param {function} callback returns promise
+	 * @returns {Promise} result of callback
+	 */
+	async run_as_one_step(id, name, callback) {
+		this.group = [];
+		try {
+			return await callback();
+		} finally {
+			const actions = this.group;
+			this.group = null;
+			if (actions.length > 0) {
+				const bundle = new app.Actions.Bundle_action(id, name, actions);
+				bundle.is_done = true;
+				for (let action of actions) {
+					bundle.memory_estimate += action.memory_estimate;
+					bundle.database_estimate += action.database_estimate;
+				}
+				await this.add_to_history(bundle);
+			}
+		}
+	}
+
+	/**
+	 * @param {object} action already done
+	 * @param {object} options see do_action()
+	 * @returns {Promise<object>} history step: action, or bundle if it was merged
+	 */
+	async add_to_history(action, options = {}) {
+		let error_during_free = false;
 		// Remove all redo actions from history
 		if (this.action_history_index < this.action_history.length) {
 			const freed_actions = this.action_history.slice(this.action_history_index, this.action_history.length).reverse();
@@ -110,11 +158,12 @@ class Base_state_class {
 		}
 		if (merge_ids && last_action && merge_ids.includes(last_action.action_id)
 			&& this.action_history_index == this.action_history.length) {
-			this.action_history[this.action_history.length - 1] = new app.Actions.Bundle_action(
+			action = new app.Actions.Bundle_action(
 				last_action.action_id,
 				last_action.action_description,
 				[last_action, action]
 			);
+			this.action_history[this.action_history.length - 1] = action;
 		} else {
 			//also if merge was asked but last action is different: action must not be lost from history
 			this.action_history.push(action);
@@ -141,7 +190,8 @@ class Base_state_class {
 			alertify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
 		}
 		this.on_history_change();
-		return { status: 'completed' };
+		app.Recorder.on_action(action);
+		return action;
 	}
 
 	can_redo() {

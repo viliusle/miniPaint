@@ -26,7 +26,7 @@ class Layer_rename_class {
 				document.querySelector('#pop_data_name').select();
 			},
 			on_finish: function (params) {
-				_this.set_name(id || config.layer.id, params.name);
+				return _this.set_name(id || config.layer.id, params.name);
 			},
 		};
 		this.POP.show(settings);

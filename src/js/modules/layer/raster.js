@@ -43,7 +43,7 @@ class Layer_raster_class {
 			params.clipped = current_layer.clipped === true;
 			params.visible = current_layer.visible;
 		}
-		app.State.do_action(
+		return app.State.do_action(
 			new app.Actions.Bundle_action('convert_to_raster', 'Convert to Raster', [
 				new app.Actions.Insert_layer_action(params, false),
 				new app.Actions.Delete_layer_action(current_id)

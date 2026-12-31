@@ -222,15 +222,15 @@ class Selection_class extends Base_tools_class {
 	}
 
 	select_all() {
-		this.Selection.select_all();
+		return this.Selection.select_all();
 	}
 
 	clear_selection() {
-		this.Selection.deselect();
+		return this.Selection.deselect();
 	}
 
 	invert_selection() {
-		this.Selection.invert();
+		return this.Selection.invert();
 	}
 
 	/**
@@ -248,7 +248,7 @@ class Selection_class extends Base_tools_class {
 			return;
 		}
 
-		app.State.do_action(
+		return app.State.do_action(
 			new app.Actions.Bundle_action('delete_selection', 'Delete Selection', [
 				this.Selection.get_clear_action(layer),
 			])

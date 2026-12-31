@@ -36,7 +36,7 @@ class Layer_flatten_class {
 			delete_actions.push(new app.Actions.Delete_layer_action(config.layers[i].id));
 		}
 		// Run actions
-		app.State.do_action(
+		var result = app.State.do_action(
 			new app.Actions.Bundle_action('flatten_image', 'Flatten Image', [
 				new app.Actions.Insert_layer_action(params),
 				...delete_actions
@@ -46,6 +46,7 @@ class Layer_flatten_class {
 
 		canvas.width = 1;
 		canvas.height = 1;
+		return result;
 	}
 
 }

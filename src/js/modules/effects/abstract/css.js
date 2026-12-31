@@ -60,9 +60,7 @@ class Effects_common_class {
 				this.draw_small(params, ctx, this.POP.layer_active_small, width, height, this.preview_padding,
 					this.POP.preview_scale);
 			},
-			on_finish: (params) => {
-				this.save(params, filter_id);
-			},
+			on_finish: (params) => this.save(params, filter_id),
 		};
 		this.Base_layers.disable_filter(filter_id);
 		this.POP.show(settings);

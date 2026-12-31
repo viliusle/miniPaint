@@ -315,7 +315,7 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 		await page.reload();
 		await page.waitForFunction(() => window.Shortcuts && document.body.classList.contains('loaded'));
 	};
-	const default_order = ['preview', 'colors', 'layers', 'history'];
+	const default_order = ['preview', 'colors', 'layers', 'history', 'actions']; //actions are hidden
 	expect(await get_docked(page)).toEqual(default_order);
 
 	//collapse
@@ -326,7 +326,7 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 	await panel(page, 'history').locator('h2').scrollIntoViewIfNeeded();
 	const layers = await panel(page, 'layers').boundingBox();
 	await drag(page, panel(page, 'history').locator('h2'), layers.x + 50, layers.y + 3);
-	const order = ['preview', 'colors', 'history', 'layers'];
+	const order = ['preview', 'colors', 'history', 'layers', 'actions'];
 	expect(await get_docked(page)).toEqual(order);
 	await expect(page.locator('#history_list')).toBeVisible();
 
@@ -346,13 +346,13 @@ test('panels: collapse, order, float, hide, remembered layout', async ({ page })
 	await page.evaluate(() => window.State.undo_action()); //no question on exit
 
 	await reload();
-	expect(await get_docked(page)).toEqual(order.slice(0, 3));
+	expect(await get_docked(page)).toEqual(order.filter((name) => name != 'layers'));
 	expect(await panel(page, 'layers').boundingBox()).toMatchObject({ x: position.x, y: position.y });
 
 	//back to sidebar, last place
 	const last = await panel(page, 'history').boundingBox();
 	await drag(page, panel(page, 'layers').locator('h2'), last.x + 60, last.y + 300);
-	expect(await get_docked(page)).toEqual(order);
+	expect(await get_docked(page)).toEqual(['preview', 'colors', 'history', 'actions', 'layers']);
 
 	//menu
 	await page.locator('#main_menu .menu_bar a', { hasText: 'View' }).click();
@@ -404,7 +404,7 @@ test('panels: width, hide all, canvas uses free space', async ({ page }) => {
 	await drag(page, panel(page, 'colors').locator('h2'), 500, 300);
 	await expect(page.locator('#floating_panels > [data-panel="colors"]')).toBeVisible();
 	await page.setViewportSize({ width: 600, height: 800 });
-	await expect.poll(async () => (await get_docked(page)).length).toBe(4);
+	await expect.poll(async () => (await get_docked(page)).length).toBe(5);
 	await page.setViewportSize({ width: 1400, height: 900 });
 	await expect(page.locator('#floating_panels > [data-panel="colors"]')).toBeVisible();
 	expect(report.errors).toEqual([]);
