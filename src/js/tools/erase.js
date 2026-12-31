@@ -2,7 +2,7 @@ import app from './../app.js';
 import config from './../config.js';
 import Base_stamp_brush_class from './../core/base-stamp-brush.js';
 import { Dab_walker } from './../libs/brush-engine.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 import { segment_intersects_circle, segment_intersects_rectangle, point_distance, point_in_bounds } from '../libs/intersection.js';
 
 /**
@@ -27,11 +27,11 @@ class Erase_class extends Base_stamp_brush_class {
 		}
 		if (!app.Layers.has_pixels() && ['brush', 'pencil'].includes(layer.type)) {
 			if (app.Selection.has_selection()) {
-				alertify.error('Layer is vector, convert it to raster to erase inside selection.');
+				notify.error('Layer is vector, convert it to raster to erase inside selection.');
 				return false;
 			}
 			if (layer.rotate) {
-				alertify.error('Erase on rotate object is disabled. Please rasterize first.');
+				notify.error('Erase on rotate object is disabled. Please rasterize first.');
 				return false;
 			}
 			this.vector = {
@@ -44,7 +44,7 @@ class Erase_class extends Base_stamp_brush_class {
 			return;
 		}
 		if (layer.is_vector == true && !app.Layers.has_pixels()) {
-			alertify.error('Layer is vector, convert it to raster to apply this tool.');
+			notify.error('Layer is vector, convert it to raster to apply this tool.');
 			return false;
 		}
 		input.params.alpha = config.ALPHA / 255;

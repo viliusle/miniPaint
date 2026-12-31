@@ -7,7 +7,7 @@ import config from './../config.js';
 import Base_layers_class from './base-layers.js';
 import Base_gui_class from './base-gui.js';
 import Helper_class from './../libs/helpers.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 import app from '../app.js';
 
 var instance = null;
@@ -187,7 +187,7 @@ class Base_state_class {
 		}
 
 		if (error_during_free) {
-			alertify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
+			notify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
 		}
 		this.on_history_change();
 		app.Recorder.on_action(action);
@@ -217,7 +217,7 @@ class Base_state_class {
 			this.action_history_index++;
 			this.on_history_change();
 		} else {
-			alertify.success('There\'s nothing to redo', 3);
+			notify.success('There\'s nothing to redo', 3);
 		}
 	}
 
@@ -227,7 +227,7 @@ class Base_state_class {
 			await this.action_history[this.action_history_index].undo();
 			this.on_history_change();
 		} else {
-			alertify.success('There\'s nothing to undo', 3);
+			notify.success('There\'s nothing to undo', 3);
 		}
 	}
 
@@ -295,7 +295,7 @@ class Base_state_class {
 			}
 		}
 		if (has_error) {
-			alertify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
+			notify.error('A problem occurred while removing undo history. It\'s suggested you save your work and refresh the page in order to free up memory.');
 		}
 		return {
 			total_memory_freed,
@@ -306,7 +306,7 @@ class Base_state_class {
 	save() {
 		const message = 'window.State.save() is removed. Use State.do_action() to manage undo history instead.';
 		console.warn(message);
-		alertify.error(message);
+		notify.error(message);
 	}
 
 	/**

@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import Image_trim_class from './../image/trim.js';
 
 /**
@@ -42,7 +42,7 @@ class Tools_sprites_class {
 
 		var items = this.get_items();
 		if (items.length < 2) {
-			alertify.error('Sprites need at least 2 visible layers with content.');
+			notify.error('Sprites need at least 2 visible layers with content.');
 			return false;
 		}
 		var moved = items.flatMap((item) => item.layers);

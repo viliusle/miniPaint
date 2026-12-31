@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from "../../config";
 import Base_layers_class from './../../core/base-layers.js';
 import File_save_class from './../file/save.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 var instance = null;
 
@@ -26,11 +26,11 @@ class Copy_class {
 		var layer = config.layer;
 		var mask = app.Selection.get_mask();
 		if (layer.type != 'image') {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		if (mask == null) {
-			alertify.error('Nothing is selected.');
+			notify.error('Nothing is selected.');
 			return;
 		}
 		var link = layer.link;
@@ -59,7 +59,7 @@ class Copy_class {
 	async copy_to_clipboard(){
 		if (navigator.clipboard == undefined || navigator.clipboard.write == undefined || window.ClipboardItem == undefined) {
 			//old browser, or page is not opened with HTTPS
-			alertify.error('Browser does not allow to write to Clipboard.');
+			notify.error('Browser does not allow to write to Clipboard.');
 			return false;
 		}
 
@@ -85,7 +85,7 @@ class Copy_class {
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('Can not write to Clipboard.');
+			notify.error('Can not write to Clipboard.');
 			return false;
 		}
 	}

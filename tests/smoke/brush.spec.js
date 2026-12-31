@@ -843,7 +843,7 @@ test('clone: long press chooses source without painting, right click during stro
 	const source = await get_clone(page, 'clone_coords');
 	expect(Math.abs(source.x - 200)).toBeLessThanOrEqual(1);
 	expect(Math.abs(source.y - 120)).toBeLessThanOrEqual(1);
-	expect(await page.locator('.ajs-message.ajs-success').count(), 'one message for each source').toBe(2);
+	expect(await page.locator('.notification_success').count(), 'one message for each source').toBe(2);
 
 	//mouse: waiting before stroke does not cancel it
 	await page.mouse.click(...at([60, 50]), { button: 'right' });

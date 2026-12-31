@@ -7,7 +7,7 @@ import ImageFilters_class from './../../libs/imagefilters.js';
 import { scale_styles } from './../../libs/layer-styles.js';
 import { get_vector_changes, scale_text_data } from './../../libs/transform-layers.js';
 import { is_path, get_path_bounds } from './../../libs/path.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import Helper_class from './../../libs/helpers.js';
 import Tools_settings_class from './../tools/settings.js';
 import { check_canvas_size, MAX_CANVAS_SIZE } from './size.js';
@@ -239,12 +239,12 @@ class Image_resize_class {
 		//validate
 		var box = this.get_target_box(params);
 		if (box == null) {
-			alertify.error('Layer can not be resized. Convert it to raster.');
+			notify.error('Layer can not be resized. Convert it to raster.');
 			return false;
 		}
 		var new_size = this.get_new_size(params, box.width, box.height);
 		if (isNaN(new_size.width) || isNaN(new_size.height)) {
-			alertify.error('Missing at least 1 size parameter.');
+			notify.error('Missing at least 1 size parameter.');
 			return false;
 		}
 		var ignore_locks = resize_all;
@@ -270,7 +270,7 @@ class Image_resize_class {
 		for (var layer of images) {
 			var rect = this.get_scaled_rect(layer, scale);
 			if (rect.width > MAX_CANVAS_SIZE || rect.height > MAX_CANVAS_SIZE) {
-				alertify.error('Maximum width and height is 16384 pixels.');
+				notify.error('Maximum width and height is 16384 pixels.');
 				return false;
 			}
 		}
@@ -304,16 +304,16 @@ class Image_resize_class {
 			progress.close();
 		}
 		if (get_last_step() !== last_step) {
-			alertify.error('Document was changed while processing, change was canceled.');
+			notify.error('Document was changed while processing, change was canceled.');
 			return false;
 		}
 
 		if (skips > 0) {
 			if (!resize_all && skips == layers.length) {
-				alertify.error('Layer can not be resized. Convert it to raster.');
+				notify.error('Layer can not be resized. Convert it to raster.');
 				return false;
 			}
-			alertify.error(skips + ' layer(s) were skipped.');
+			notify.error(skips + ' layer(s) were skipped.');
 		}
 
 		var matrix = new DOMMatrix().translateSelf(scale.ox, scale.oy).scaleSelf(scale.xr, scale.yr)
@@ -381,7 +381,7 @@ class Image_resize_class {
 		var message = null;
 		var text = () => 'Resizing... ' + Math.round(done / total * 100) + '%';
 		var timer = setTimeout(() => {
-			message = alertify.message(text(), 0);
+			message = notify.message(text(), 0);
 		}, PROGRESS_MESSAGE_DELAY);
 		config.background_tasks++;
 		return {

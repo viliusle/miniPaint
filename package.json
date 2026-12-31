@@ -47,7 +47,6 @@
     "@babel/runtime": "^7.14.5",
     "@jsquash/avif": "^2.1.1",
     "ag-psd": "34.2.6",
-    "alertifyjs": "^1.13.1",
     "exif-js": "^2.3.0",
     "file-saver": "^2.0.5",
     "fuzzysort": "^1.1.4",

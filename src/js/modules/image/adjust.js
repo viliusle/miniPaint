@@ -4,7 +4,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Layer_adjustment_class from './../layer/adjustment.js';
 import { get_default_data, multiply_alpha } from './../../libs/adjustments.js';
 import { adjust_canvas } from './../../libs/adjustments-gl.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 const ACTIONS = {
 	levels: 'Levels',
@@ -43,7 +43,7 @@ class Image_adjust_class {
 
 	show_dialog(kind) {
 		if (!this.Base_layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		var target = config.layer;
@@ -103,7 +103,7 @@ class Image_adjust_class {
 					return;
 				}
 				if (!is_valid()) {
-					alertify.error('Layer was changed while dialog was open, changes were not applied.');
+					notify.error('Layer was changed while dialog was open, changes were not applied.');
 					return;
 				}
 				data = new_data;

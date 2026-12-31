@@ -3,7 +3,7 @@ import config from './../../config.js';
 import Base_gui_class from './../../core/base-gui.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 var instance = null;
 
@@ -54,7 +54,7 @@ class Image_trim_class {
 		if (trim_layers) {
 			var layers = this.get_target_layers();
 			if (layers.length == 0) {
-				alertify.error('Layer must be image.');
+				notify.error('Layer must be image.');
 				if (!trim_canvas) {
 					return;
 				}
@@ -72,12 +72,12 @@ class Image_trim_class {
 		if (trim_canvas) {
 			canvas_trim = this.get_canvas_trim(trim_white, tolerance);
 			if (canvas_trim == null && !trim_layers) {
-				alertify.error('Canvas is empty.');
+				notify.error('Canvas is empty.');
 				return;
 			}
 		}
 		if (layer_trims.length == 0 && canvas_trim == null) {
-			alertify.success('Nothing to trim.');
+			notify.success('Nothing to trim.');
 			return;
 		}
 
@@ -131,7 +131,7 @@ class Image_trim_class {
 	trim_layer(layer_id, trim_white = false, tolerance = 0) {
 		var layer = this.Base_layers.get_layer(layer_id);
 		if (layer == null || layer.type != 'image' || layer.link == null) {
-			alertify.error('Layer must be image.');
+			notify.error('Layer must be image.');
 			return false;
 		}
 		var trim = this.get_layer_trim(layer, trim_white, tolerance);
@@ -157,7 +157,7 @@ class Image_trim_class {
 		var height_original = source.height;
 		var bounds = this.get_content_bounds(source, trim_white, tolerance);
 		if (bounds == null) {
-			alertify.error('Layer is empty.');
+			notify.error('Layer is empty.');
 			return null;
 		}
 		if (bounds.left == 0 && bounds.top == 0 && bounds.width == width_original && bounds.height == height_original) {

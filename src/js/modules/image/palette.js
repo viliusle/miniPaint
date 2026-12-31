@@ -1,6 +1,6 @@
 import app from './../../app.js';
 import config from './../../config.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
 import Image_adjust_class from './adjust.js';
@@ -22,7 +22,7 @@ class Image_palette_class {
 
 	palette() {
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		var layer = app.Layers.get_pixel_layer();
@@ -30,7 +30,7 @@ class Image_palette_class {
 		var pixels = this.Image_adjust.get_small_pixels(app.Layers.get_pixel_source(layer),
 			layer.width_original, layer.height_original, { size: SAMPLE_SIZE, smoothing: false });
 		if (this.get_colors(pixels, 2).length == 0) {
-			alertify.error('Can not find colors in this layer.');
+			notify.error('Can not find colors in this layer.');
 			return;
 		}
 
@@ -58,7 +58,7 @@ class Image_palette_class {
 				});
 				popup.el.querySelector('#palette_add_swatches').addEventListener('click', () => {
 					if (app.GUI.GUI_colors.add_swatches(colors.map((item) => item.hex))) {
-						alertify.success('Colors were added to swatches.');
+						notify.success('Colors were added to swatches.');
 					}
 				});
 			},

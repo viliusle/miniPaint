@@ -180,7 +180,7 @@ test('Ctrl+S gives image to the page, failed save stays unsaved', async ({ page 
 
 	await page.evaluate(() => { window.__fail = true; });
 	await page.keyboard.press('Control+s');
-	await expect(frame.locator('.ajs-message.ajs-error')).toContainText('Upload <b>failed</b>');
+	await expect(frame.locator('.notification_error')).toContainText('Upload <b>failed</b>');
 	expect(await unsaved()).toBe(true);
 
 	await page.evaluate(() => { window.__fail = false; });

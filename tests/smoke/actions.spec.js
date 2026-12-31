@@ -12,7 +12,7 @@ const popup = (page) => page.locator('#popups .popup');
 const ok = (page) => popup(page).locator('[data-id="popup_ok"]').click();
 const steps = (page) => page.locator('#actions_list li .step_name');
 const get_actions = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('actions')) || []);
-const messages = (page) => page.locator('.ajs-message').allInnerTexts();
+const messages = (page) => page.locator('.notification').allInnerTexts();
 
 async function record(page) {
 	await menu(page, 'tools/record_action.record_action');
@@ -260,7 +260,7 @@ test('other changes show a message', async ({ page }) => {
 		await page.mouse.move(box.x + 90, box.y + 40 + i * 20, { steps: 3 });
 		await page.mouse.up();
 	}
-	await expect(page.locator('.ajs-message.ajs-warning', { hasText: 'This change is not recorded.' })).toHaveCount(1);
+	await expect(page.locator('.notification_warning', { hasText: 'This change is not recorded.' })).toHaveCount(1);
 	await expect(steps(page)).toHaveCount(0);
 	await stop(page);
 	expect(await get_actions(page)).toEqual([]);

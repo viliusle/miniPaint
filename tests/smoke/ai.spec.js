@@ -209,7 +209,7 @@ async function run_menu(page, target) {
 async function run_ai(page, target) {
 	await run_menu(page, target);
 	await page.waitForFunction(() => window.AppConfig.background_tasks > 0 || document.querySelector('#popups .popup')
-		|| document.querySelector('.ajs-message.ajs-error'));
+		|| document.querySelector('.notification_error'));
 	const ok = page.locator('#popups .popup [data-id="popup_ok"]');
 	const asked = await ok.count() > 0;
 	if (asked) {
@@ -307,7 +307,7 @@ test('errors do not change document', async ({ page }) => {
 	const before = await h.wait_idle(page);
 	const check = async (message) => {
 		await run_ai(page, REMOVE);
-		await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: message })).toHaveCount(1);
+		await expect(page.locator('.notification_error').filter({ hasText: message })).toHaveCount(1);
 		const after = await h.wait_idle(page);
 		expect(after.history).toBe(before.history);
 		expect(after.document).toEqual(before.document);
@@ -326,7 +326,7 @@ test('errors do not change document', async ({ page }) => {
 		name: 'Black', type: 'image', data: window.__canvas(50, 50, (ctx) => ctx.fillRect(0, 0, 50, 50)),
 	}));
 	await run_ai(page, REMOVE);
-	await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: 'Subject was not found' })).toHaveCount(1);
+	await expect(page.locator('.notification_error').filter({ hasText: 'Subject was not found' })).toHaveCount(1);
 	expect(await read_mask(page)).toBeFalsy();
 });
 
@@ -365,7 +365,7 @@ test('cancel, and change of layer while model is running', async ({ page }) => {
 	const after = await h.wait_idle(page, 30000);
 	expect(after.history).toBe(before.history + 1);
 	expect(await read_mask(page)).toBeFalsy();
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('Layer was changed');
+	await expect(page.locator('.notification_error')).toContainText('Layer was changed');
 	expect(app.errors).toEqual([]);
 });
 
@@ -375,9 +375,9 @@ test('layers without pixels show error', async ({ page }) => {
 		is_vector: true, params: {}, render_function: ['rectangle', 'render'] }));
 	const before = await h.wait_idle(page);
 	await run_ai(page, REMOVE);
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('must contain an image');
+	await expect(page.locator('.notification_error')).toContainText('must contain an image');
 	await page.evaluate(() => window.Layers.Base_gui.modules['image/upscale'].do_upscale(2, true));
-	await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: 'no image layers' })).toHaveCount(1);
+	await expect(page.locator('.notification_error').filter({ hasText: 'no image layers' })).toHaveCount(1);
 	expect((await h.wait_idle(page)).history).toBe(before.history);
 	expect(app.errors).toEqual([]);
 });
@@ -536,14 +536,14 @@ test('upscale active layer 4x, size limit, change of document', async ({ page })
 		await window.Selection.select_all();
 		await running;
 	});
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('Document was changed');
+	await expect(page.locator('.notification_error')).toContainText('Document was changed');
 	expect((await h.wait_idle(page)).history).toBe(after.history + 1);
 
 	await page.evaluate(async () => {
 		window.AppConfig.WIDTH = 5000;
 		await window.Layers.Base_gui.modules['image/upscale'].do_upscale(4, true);
 	});
-	await expect(page.locator('.ajs-message.ajs-error').filter({ hasText: 'too big' })).toHaveCount(1);
+	await expect(page.locator('.notification_error').filter({ hasText: 'too big' })).toHaveCount(1);
 	expect(app.errors).toEqual([]);
 });
 
@@ -561,7 +561,7 @@ for (const [name, worker_code] of Object.entries(NO_GPU)) {
 				ctx.fillRect(0, 0, 24, 16);
 			}) });
 			var text = '';
-			var observer = new MutationObserver(() => { text += document.querySelector('.alertify-notifier').textContent; });
+			var observer = new MutationObserver(() => { text += document.querySelector('.notifications').textContent; });
 			observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 			await window.Layers.Base_gui.modules['image/upscale'].do_upscale(2, false);
 			var link = window.AppConfig.layer.link;
@@ -895,7 +895,7 @@ test('object select: modes, other image or selection starts new object, all laye
 	//empty layer above: nothing there, but all layers can be used
 	await page.evaluate(() => window.Layers.insert({ name: 'Empty', type: 'image', data: window.__canvas(10, 10, () => null) }));
 	await click_object(page, 150, 100);
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('nothing to select');
+	await expect(page.locator('.notification_error')).toContainText('nothing to select');
 	await page.evaluate(() => {
 		window.AppConfig.TOOLS.find((tool) => tool.name == 'object_select').attributes.sample_all_layers = true;
 	});
@@ -936,6 +936,6 @@ test('object select: cancel, and change of document while model is running', asy
 	const after = await h.wait_idle(page, 30000);
 	expect(after.history).toBe(before.history + 1);
 	expect(after.document.selection).toBeNull();
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('Document was changed');
+	await expect(page.locator('.notification_error')).toContainText('Document was changed');
 	expect(app.errors).toEqual([]);
 });

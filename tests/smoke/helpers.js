@@ -285,10 +285,10 @@ async function confirm_popups(page) {
 }
 
 /**
- * returns error notifications shown by alertify
+ * returns error notifications
  */
 async function get_alert_errors(page) {
-	return page.locator('.ajs-message.ajs-error').allInnerTexts();
+	return page.locator('.notification_error').allInnerTexts();
 }
 
 /**

@@ -20,7 +20,7 @@ import { PASS_THROUGH, is_group, get_parent, get_ancestors, get_descendants, sor
 	is_layer_visible, is_locked, get_insert_parent_id, get_position_beside, get_position_above, get_position_inside,
 	get_layers_below } from "./../libs/layer-groups.js";
 import { render_compare_preview } from "./../libs/compare-preview.js";
-import alertify from "./../../../node_modules/alertifyjs/build/alertify.min.js";
+import notify from './../libs/notify.js';
 
 var instance = null;
 
@@ -314,7 +314,7 @@ class Base_layers_class {
 			}
 
 			if (this.render_success === false) {
-				alertify.error("Rendered with errors.");
+				notify.error("Rendered with errors.");
 			}
 		}
 		else if (this.preview_pending && !this.renderer.is_dragging()) {
@@ -471,7 +471,7 @@ class Base_layers_class {
 		var locked = list.some((item) => this.is_locked(typeof item == 'object' ? item
 			: config.layers.find((layer) => layer.id == item)));
 		if (locked) {
-			alertify.error('Layer is locked.');
+			notify.error('Layer is locked.');
 		}
 		return locked;
 	}
@@ -793,7 +793,7 @@ class Base_layers_class {
 				return config.layers[i];
 			}
 		}
-		alertify.error("Error: can not find layer with id:" + id);
+		notify.error("Error: can not find layer with id:" + id);
 		return null;
 	}
 

@@ -22,7 +22,7 @@ const SKIP = {
 };
 
 /**
- * expected alertify errors, e.g. when default parameters are not valid for test document
+ * expected error notifications, e.g. when default parameters are not valid for test document
  */
 const ALLOWED_ALERTS = {
 	'file/batch.batch': ['Select images first'], //see batch.spec.js

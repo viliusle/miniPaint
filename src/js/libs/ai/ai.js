@@ -6,7 +6,7 @@
 import app from './../../app.js';
 import models from './models.js';
 import config from './../../config.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../notify.js';
 import Helper_class from './../helpers.js';
 import Dialog_class from './../popup.js';
 import { create_canvas, get_source_size } from './../layer-image.js';
@@ -385,7 +385,7 @@ export async function select_object(image, points, options) {
  */
 export async function run_with_progress(title, task, delay = 0) {
 	if (running) {
-		alertify.error('Please wait, previous task is still running.');
+		notify.error('Please wait, previous task is still running.');
 		return;
 	}
 	var controller = new AbortController();
@@ -404,7 +404,7 @@ export async function run_with_progress(title, task, delay = 0) {
 	var finished = false;
 	var notification = null;
 	var show = function () {
-		notification = alertify.message(content, 0);
+		notification = notify.message(content, 0);
 		//click closes other messages, but this one is needed until the end
 		notification.ondismiss = () => finished;
 	};
@@ -438,7 +438,7 @@ export async function run_with_progress(title, task, delay = 0) {
 	catch (error) {
 		if (!(error instanceof Canceled_error)) {
 			console.warn(error);
-			alertify.error(Helper.escapeHtml(error.message));
+			notify.error(Helper.escapeHtml(error.message));
 		}
 		else if (app.Recorder.is_playing()) {
 			throw error;

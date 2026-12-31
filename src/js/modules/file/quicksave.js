@@ -1,5 +1,5 @@
 import app from './../../app.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import { quicksave_writer } from './../../libs/document-store.js';
 
 /** 
@@ -18,10 +18,10 @@ class File_quicksave_class {
 		catch (error) {
 			console.warn(error);
 			if (error?.name == 'QuotaExceededError') {
-				alertify.error('There is not enough space in browser storage.');
+				notify.error('There is not enough space in browser storage.');
 			}
 			else {
-				alertify.error('Document could not be saved in browser.');
+				notify.error('Document could not be saved in browser.');
 			}
 			return;
 		}
@@ -32,7 +32,7 @@ class File_quicksave_class {
 		catch (error) {
 			//no storage
 		}
-		alertify.success('Saved');
+		notify.success('Saved');
 	}
 
 }

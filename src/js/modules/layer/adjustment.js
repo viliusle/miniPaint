@@ -9,7 +9,7 @@ import { get_default_data, curve_function, get_auto_levels, compile_adjustment, 
 import { parse_cube } from './../../libs/cube-lut.js';
 import { rgb_to_hsl, hsl_to_rgb } from './../../libs/hsl.js';
 import { Live_histogram, CHANNEL_TITLES, CHANNEL_COLORS } from './../../libs/live-histogram.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 const TITLES = {
 	levels: 'Levels',
@@ -159,7 +159,7 @@ class Layer_adjustment_class {
 	 */
 	get_layer() {
 		if (!this.Base_layers.is_adjustment(config.layer)) {
-			alertify.error('Active layer is not adjustment layer.');
+			notify.error('Active layer is not adjustment layer.');
 			return null;
 		}
 		return config.layer;
@@ -216,7 +216,7 @@ class Layer_adjustment_class {
 				}
 				if (data.kind != original.kind) {
 					//recorded action
-					alertify.error('Active layer is other type of adjustment layer.');
+					notify.error('Active layer is other type of adjustment layer.');
 					return;
 				}
 				return app.State.do_action(
@@ -344,7 +344,7 @@ class Layer_adjustment_class {
 				var lut = parse_cube(await file.text());
 			}
 			catch {
-				alertify.error('LUT file could not be read. Only .cube files are supported.');
+				notify.error('LUT file could not be read. Only .cube files are supported.');
 				return;
 			}
 			if (finished || !popup_el.isConnected) {
@@ -375,11 +375,11 @@ class Layer_adjustment_class {
 				else if (kind == 'hue_saturation') {
 					var [hue, saturation] = rgb_to_hsl(color[0] / 255, color[1] / 255, color[2] / 255);
 					if (saturation < 0.05 || Math.max(...color) - Math.min(...color) < 8) {
-						alertify.message('This color is gray, it has no hue.');
+						notify.message('This color is gray, it has no hue.');
 						return;
 					}
 					if (data.colorize) {
-						alertify.message('Color ranges are not used with Colorize.');
+						notify.message('Color ranges are not used with Colorize.');
 						return;
 					}
 					select(HUE_RANGES[Math.round(hue * 6) % 6]);

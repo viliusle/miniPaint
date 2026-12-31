@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 var instance = null;
 
@@ -25,7 +25,7 @@ class Image_skew_class {
 		var layer = config.layer;
 
 		if (layer.type != 'image') {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 

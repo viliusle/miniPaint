@@ -1,6 +1,6 @@
 import app from './../../app.js';
 import config from './../../config.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 /**
  * Recorded selecting of layers (core/base-actions.js), it is not in menu.
@@ -18,7 +18,7 @@ class Layer_select_class {
 		var [layer, ...selected] = [params?.position, ...others]
 			.map((position) => /^\d+$/.test(position) ? layers[position] : undefined);
 		if (layer == undefined || selected.includes(undefined)) {
-			alertify.error('Layer was not found.');
+			notify.error('Layer was not found.');
 			return;
 		}
 		var result;

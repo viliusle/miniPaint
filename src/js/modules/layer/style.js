@@ -8,7 +8,7 @@ import {
 } from './../../libs/layer-styles.js';
 import { GRADIENT_STYLES } from './../../libs/gradient.js';
 import { BLEND_MODES } from './../../libs/adjustments.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 //titles of values in dialog
 const VALUE_TITLES = {
@@ -109,11 +109,11 @@ class Layer_style_class {
 	copy() {
 		var styles = get_valid_styles(config.layer ? config.layer.styles : null);
 		if (styles == null) {
-			alertify.error('Layer has no styles.');
+			notify.error('Layer has no styles.');
 			return;
 		}
 		clipboard = styles;
-		alertify.success('Layer style copied.');
+		notify.success('Layer style copied.');
 	}
 
 	/**
@@ -121,12 +121,12 @@ class Layer_style_class {
 	 */
 	paste() {
 		if (clipboard == null) {
-			alertify.error('Copy layer style first.');
+			notify.error('Copy layer style first.');
 			return;
 		}
 		var layers = this.get_target_layers();
 		if (layers.length == 0) {
-			alertify.error('Layer can not have styles.');
+			notify.error('Layer can not have styles.');
 			return;
 		}
 		return this.save_layers(layers.map((layer) => [layer.id, JSON.parse(JSON.stringify(clipboard))]), 'Paste Layer Style');
@@ -139,7 +139,7 @@ class Layer_style_class {
 		this.close_dialog();
 		var layers = this.get_target_layers().filter((layer) => layer.styles != null);
 		if (layers.length == 0) {
-			alertify.error('Layer has no styles.');
+			notify.error('Layer has no styles.');
 			return;
 		}
 		return this.save_layers(layers.map((layer) => [layer.id, null]), 'Clear Layer Style');
@@ -216,11 +216,11 @@ class Layer_style_class {
 	edit(type) {
 		var layer = config.layer;
 		if (this.Base_layers.is_adjustment(layer)) {
-			alertify.error('Adjustment layer can not have styles.');
+			notify.error('Adjustment layer can not have styles.');
 			return;
 		}
 		if (layer.type == null) {
-			alertify.error('Layer is empty.');
+			notify.error('Layer is empty.');
 			return;
 		}
 		this.close_dialog();

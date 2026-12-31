@@ -8,7 +8,7 @@ import Tools_translate_class from './../modules/tools/translate.js';
 import Helper_class from './../libs/helpers.js';
 import { get_valid_data } from './../libs/adjustments.js';
 import { ask_download } from './../libs/ai/ai.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 const STORAGE_KEY = 'actions';
 const FILE_TYPE = 'miniPaint actions';
@@ -194,11 +194,9 @@ class Base_actions_class {
 	 * modules only show errors, they do not return them
 	 */
 	watch_errors() {
-		var show_error = alertify.error;
-		alertify.error = (text, ...args) => {
+		notify.on_error((text) => {
 			this.last_error = text;
-			return show_error.call(alertify, text, ...args);
-		};
+		});
 	}
 
 	is_recording() {
@@ -233,11 +231,11 @@ class Base_actions_class {
 		var [module, method] = target.split('.');
 		var object = app.GUI.modules[module];
 		if (object == undefined) {
-			alertify.error('Modules class not found: ' + module);
+			notify.error('Modules class not found: ' + module);
 			return;
 		}
 		if (object[method] == undefined) {
-			alertify.error('Module function not found. ' + module + '.' + method);
+			notify.error('Module function not found. ' + module + '.' + method);
 			return;
 		}
 		if (this.playing) {
@@ -335,7 +333,7 @@ class Base_actions_class {
 		this.unclaimed = [];
 		if (recording.action.steps.length == 0) {
 			this.actions = this.actions.filter((action) => action !== recording.action);
-			alertify.message('Nothing was recorded.');
+			notify.message('Nothing was recorded.');
 		}
 		this.save();
 		this.update_gui();
@@ -522,7 +520,7 @@ class Base_actions_class {
 		if (this.notice != null) {
 			this.notice.dismiss();
 		}
-		this.notice = alertify.warning('This change is not recorded.');
+		this.notice = notify.warning('This change is not recorded.');
 	}
 
 	/**
@@ -618,14 +616,14 @@ class Base_actions_class {
 				this.step_errors.push({ index: i, message: this.last_error });
 			}
 			if (status == 'failed') {
-				alertify.error(this.Tools_translate.get_text('Action was stopped, step failed') + ': '
+				notify.error(this.Tools_translate.get_text('Action was stopped, step failed') + ': '
 					+ this.Helper.escapeHtml(this.get_step_title(steps, i)));
 				return false;
 			}
 			is_changed = is_changed || status == 'completed';
 		}
 		if (!is_changed) {
-			alertify.message('Action did not change anything.');
+			notify.message('Action did not change anything.');
 		}
 		return true;
 	}
@@ -899,7 +897,7 @@ class Base_actions_class {
 		var actions = data?.type === FILE_TYPE && Array.isArray(data.actions)
 			? data.actions.map((action) => this.check_action(action)) : [];
 		if (actions.length == 0 || actions.includes(null)) {
-			alertify.error('File has no valid actions.');
+			notify.error('File has no valid actions.');
 			return null;
 		}
 		this.actions.push(...actions);
@@ -926,7 +924,7 @@ class Base_actions_class {
 			//storage is disabled or full, actions work until page is closed
 			console.warn(error);
 			if (error.name == 'QuotaExceededError') {
-				alertify.error('Actions are not saved: browser storage is full. Export them to a file.');
+				notify.error('Actions are not saved: browser storage is full. Export them to a file.');
 			}
 		}
 	}

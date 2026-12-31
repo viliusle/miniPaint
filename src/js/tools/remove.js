@@ -5,7 +5,7 @@ import {add_capsule} from './../libs/brush-engine.js';
 import {inpaint_canvas, get_canvas_mask_bounds} from './../libs/inpaint/inpaint.js';
 import {confirm_download, inpaint_canvas_ai, run_with_progress} from './../libs/ai/ai.js';
 import {get_inpaint_area, has_transparency} from './../libs/ai/ai-core.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 //AI content of lower resolution is refined with details from image
 const REFINE_SCALE = 0.7;
@@ -34,14 +34,14 @@ class Remove_class extends Base_brush_class {
 
 	stroke_start(e, point, input) {
 		if (this.busy) {
-			alertify.error('Please wait, previous change is still processing.');
+			notify.error('Please wait, previous change is still processing.');
 			return false;
 		}
 		if (app.Layers.warn_if_locked()) {
 			return false;
 		}
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return false;
 		}
 		this.started = true;
@@ -152,14 +152,14 @@ class Remove_class extends Base_brush_class {
 	 * @returns {Promise<*>} result of task, null if it failed
 	 */
 	async with_progress(task) {
-		var notification = alertify.message(this.progress_message + ' 0%', 0);
+		var notification = notify.message(this.progress_message + ' 0%', 0);
 		try {
 			return await task((value) => {
 				notification.setContent(this.progress_message + ' ' + Math.round(value * 100) + '%');
 			});
 		}
 		catch (error) {
-			alertify.error(error.message);
+			notify.error(this.Helper.escapeHtml(String(error.message)));
 			return null;
 		}
 		finally {
@@ -191,7 +191,7 @@ class Remove_class extends Base_brush_class {
 		//layer changed or was deleted while processing
 		var current = this.Base_layers.get_layer(layer.id);
 		if (current == null || this.Base_layers.get_pixel_source(current) !== source_link) {
-			alertify.error('Layer was changed while processing, change was canceled.');
+			notify.error('Layer was changed while processing, change was canceled.');
 			return;
 		}
 

@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import { create_canvas, get_source_size } from './../../libs/layer-image.js';
 import { create_mask, apply_mask } from './../../libs/layer-mask.js';
 import { confirm_download, get_subject_mask, run_with_progress } from './../../libs/ai/ai.js';
@@ -38,7 +38,7 @@ class Image_removeBackground_class {
 	async start(callback) {
 		var layer = config.layer;
 		if (layer == null || layer.type != 'image' || !get_source_size(layer.link)) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		if (await confirm_download('background')) {
@@ -62,12 +62,12 @@ class Image_removeBackground_class {
 			return null;
 		}
 		if (mask === null) {
-			alertify.error('Subject was not found.');
+			notify.error('Subject was not found.');
 			return null;
 		}
 		var current = this.Base_layers.get_layer(layer.id);
 		if (current !== layer || layer.link !== link || layer.mask !== layer_mask) {
-			alertify.error('Layer was changed while processing, change was canceled.');
+			notify.error('Layer was changed while processing, change was canceled.');
 			return null;
 		}
 		return mask;
@@ -87,7 +87,7 @@ class Image_removeBackground_class {
 		var selected = app.Selection.apply_to_layer_image(layer, old_mask, mask, width, height);
 		if (selected != null) {
 			if (selected.rect == null) {
-				alertify.error('Selection does not cover the layer.');
+				notify.error('Selection does not cover the layer.');
 				return;
 			}
 			mask = selected.canvas;
@@ -117,7 +117,7 @@ class Image_removeBackground_class {
 		this.Base_layers.draw_layer_source(canvas.getContext('2d'), layer, mask);
 		var selection = app.Selection.Mask.from_canvas(canvas, 0, 0, config.WIDTH, config.HEIGHT);
 		if (selection == null) {
-			alertify.error('Subject was not found.');
+			notify.error('Subject was not found.');
 			return;
 		}
 		return app.State.do_action(

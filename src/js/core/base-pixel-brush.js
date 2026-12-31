@@ -11,7 +11,7 @@ import { Dab_walker } from './../libs/brush-engine.js';
 import {
 	can_expand_layer, is_over_edge, expand_stroke, show_expanded, add_content, restore_layer, get_expand_actions,
 } from './brush-layer-expand.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 /**
  * Base class for brushes that change existing pixels of layer, or of layer mask if it is edited (dodge, burn, smudge,
@@ -47,7 +47,7 @@ class Base_pixel_brush_class extends Base_brush_class {
 			return false;
 		}
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return false;
 		}
 

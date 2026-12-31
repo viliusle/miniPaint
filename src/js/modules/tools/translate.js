@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Helper_class from './../../libs/helpers.js';
 import Translate_class from './../../libs/jquery.translate.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 var instance = null;
 
@@ -103,7 +103,7 @@ class Tools_translate_class {
 		}
 
 		if (this.trans_lang_codes.includes(lang_code) == false && lang_code != 'en') {
-			alertify.error('Translate error, can not find dictionary: ' + lang_code);
+			notify.error('Translate error, can not find dictionary: ' + lang_code);
 			return;
 		}
 
@@ -120,7 +120,7 @@ class Tools_translate_class {
 				}
 			}).catch(function (error) {
 				console.error(error);
-				alertify.error('Translate error, can not load dictionary: ' + lang_code);
+				notify.error('Translate error, can not load dictionary: ' + lang_code);
 			});
 			return;
 		}

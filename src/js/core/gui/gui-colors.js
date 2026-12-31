@@ -7,7 +7,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Helper_class from './../../libs/helpers.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 const Helper = new Helper_class();
 
@@ -602,7 +602,7 @@ class GUI_colors_class {
 		var all = [...new Set([...config.swatches.default, ...colors.map((hex) => hex.toLowerCase())])];
 		this.update_swatches({ default: all.slice(0, MAX_SWATCHES) });
 		if (all.length > MAX_SWATCHES) {
-			alertify.error('There is no space for more swatches.');
+			notify.error('There is no space for more swatches.');
 			return false;
 		}
 		return true;

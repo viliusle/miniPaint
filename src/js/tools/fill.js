@@ -5,7 +5,7 @@ import Base_layers_class from './../core/base-layers.js';
 import Base_selection_mask_class from './../core/base-selection-mask.js';
 import Helper_class from './../libs/helpers.js';
 import * as Mask from './../libs/selection-mask.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 /**
  * Fills area with color similar to clicked pixel. Same color matching as magic wand and magic eraser, done in layer
@@ -62,15 +62,15 @@ class Fill_class extends Base_tools_class {
 			return;
 		}
 		if (!app.Layers.has_pixels(layer) && layer.type !== null) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		if (layer.is_vector == true && !app.Layers.is_mask_edit(layer)) {
-			alertify.error('Layer is vector, convert it to raster to apply this tool.');
+			notify.error('Layer is vector, convert it to raster to apply this tool.');
 			return;
 		}
 		if (config.ALPHA == 0) {
-			alertify.error('Color alpha value can not be zero.');
+			notify.error('Color alpha value can not be zero.');
 			return;
 		}
 

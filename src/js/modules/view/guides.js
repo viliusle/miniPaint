@@ -3,7 +3,7 @@ import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Base_gui_class from './../../core/base-gui.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import Tools_settings_class from './../tools/settings.js';
 import app from './../../app.js';
 
@@ -176,7 +176,7 @@ class View_guides_class {
 		if (config.guides_enabled == false) {
 			config.guides_enabled = true;
 			this.Tools_settings.save_setting('guides', true);
-			alertify.warning('Guides enabled.');
+			notify.warning('Guides enabled.');
 		}
 	}
 

@@ -7,7 +7,7 @@ import app from './../app.js';
 import config from './../config.js';
 import Dialog_class from './../libs/popup.js';
 import Helper_class from './../libs/helpers.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 import filesaver from './../../../node_modules/file-saver/dist/FileSaver.min.js';
 import {
 	get_type_info, get_file_type, can_pick_files, pick_save_file, ask_write_permission, write_file,
@@ -171,7 +171,7 @@ class Base_document_file_class {
 				return;
 			}
 			if (file.handle != null && !await ask_write_permission(file.handle)) {
-				alertify.error('Browser does not allow to change this file. Use "Save as" to save to other file.');
+				notify.error('Browser does not allow to change this file. Use "Save as" to save to other file.');
 				return;
 			}
 			await this.write(file);
@@ -288,7 +288,7 @@ class Base_document_file_class {
 	async show_progress(callback) {
 		var notice = null;
 		var timer = setTimeout(() => {
-			notice = alertify.message('Saving file...', 0);
+			notice = notify.message('Saving file...', 0);
 		}, 300);
 		config.background_tasks++;
 		try {
@@ -304,7 +304,7 @@ class Base_document_file_class {
 	}
 
 	show_saved(name) {
-		alertify.success('<span class="trn">Saved</span>: ' + this.Helper.escapeHtml(name));
+		notify.success('<span class="trn">Saved</span>: ' + this.Helper.escapeHtml(name));
 	}
 
 	/**
@@ -329,7 +329,7 @@ class Base_document_file_class {
 		}
 		var warnings_text = (warnings || []).join(', ');
 		if (warnings_text != '' && warnings_text != file.shown_warnings) {
-			alertify.warning('PSD file does not support everything: ' + warnings_text
+			notify.warning('PSD file does not support everything: ' + warnings_text
 				+ '. Use JSON format to keep all data.', 15);
 		}
 		file.shown_warnings = warnings_text;
@@ -462,10 +462,10 @@ class Base_document_file_class {
 	show_error(error) {
 		console.warn(error);
 		if (error.name == 'NotFoundError') {
-			alertify.error('File was moved or deleted.');
+			notify.error('File was moved or deleted.');
 			return;
 		}
-		alertify.error('File could not be saved. ' + this.Helper.escapeHtml(String(error.message)));
+		notify.error('File could not be saved. ' + this.Helper.escapeHtml(String(error.message)));
 	}
 
 }

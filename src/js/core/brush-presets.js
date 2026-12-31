@@ -6,7 +6,7 @@
 import app from './../app.js';
 import config from './../config.js';
 import Dialog_class from './../libs/popup.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 const STORAGE_KEY = 'brush_presets';
 const ATTRIBUTES = ['size', 'flow', 'hardness', 'spacing', 'smoothing', 'pressure', 'pressure_flow'];
@@ -51,7 +51,7 @@ class Brush_presets_class {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(config.user_brush_presets));
 		}
 		catch (error) {
-			alertify.error('Preset can not be saved in this browser.');
+			notify.error('Preset can not be saved in this browser.');
 		}
 	}
 
@@ -155,7 +155,7 @@ class Brush_presets_class {
 			on_finish: (params) => {
 				var name = this.clean_name(params.name);
 				if (name == '' || name == 'Custom' || config.BRUSH_PRESETS[name] != undefined) {
-					alertify.error('Please use other name.');
+					notify.error('Please use other name.');
 					return;
 				}
 				var preset = {};
@@ -176,7 +176,7 @@ class Brush_presets_class {
 	delete_dialog() {
 		var names = Object.keys(config.user_brush_presets);
 		if (names.length == 0) {
-			alertify.error('There are no saved presets.');
+			notify.error('There are no saved presets.');
 			return;
 		}
 		this.POP.show({

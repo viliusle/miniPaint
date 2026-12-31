@@ -5,7 +5,7 @@ import Base_layers_class from './../core/base-layers.js';
 import GUI_tools_class from './../core/gui/gui-tools.js';
 import Base_gui_class from './../core/base-gui.js';
 import Base_selection_class from './../core/base-selection.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 class Animation_class extends Base_tools_class {
 
@@ -53,7 +53,7 @@ class Animation_class extends Base_tools_class {
 
 		var params = this.getParams();
 		if (this.get_frames().length == 1) {
-			alertify.error('Can not animate 1 layer.');
+			notify.error('Can not animate 1 layer.');
 			return;
 		}
 		this.stop();

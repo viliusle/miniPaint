@@ -206,7 +206,7 @@ test('wrong settings: dialog is shown again with the same files and values', asy
 	await open_dialog(page, [await make_image(page, 'photo.png', 40, 20)],
 		{ resize: 'fit', width: '', height: '', suffix: '"x' });
 	await ok(page);
-	await expect(page.locator('.ajs-message.ajs-error')).toContainText('Missing at least 1 size parameter');
+	await expect(page.locator('.notification_error')).toContainText('Missing at least 1 size parameter');
 	await expect(page.locator('#batch_count')).toHaveText('1');
 	await expect(page.locator('#pop_data_suffix')).toHaveValue('"x');
 	await set_values(page, { width: 20 });
@@ -236,7 +236,7 @@ test('cancel stops the job, nothing is downloaded', async ({ page }) => {
 	await expect(page.locator('#batch_file')).toHaveText('1 / 2 - a.png');
 	await ok(page); //button "Cancel"
 	await page.evaluate(() => window.__continue());
-	await expect(page.locator('.ajs-message')).toContainText('Batch process was canceled');
+	await expect(page.locator('.notification')).toContainText('Batch process was canceled');
 	await expect(popup(page)).toHaveCount(0);
 	expect(await page.evaluate(() => window.__encoded)).toBe(1);
 	expect(downloads).toBe(0);
@@ -504,7 +504,7 @@ test('cancel does not wait for running action', async ({ page }) => {
 	await ok(page);
 	await page.waitForFunction(() => window.__started);
 	await ok(page); //button "Cancel"
-	await expect(page.locator('.ajs-message')).toContainText('Batch process was canceled');
+	await expect(page.locator('.notification')).toContainText('Batch process was canceled');
 	await expect(page.locator('iframe')).toHaveCount(0);
 	expect(downloads).toBe(0);
 	expect(report.errors).toEqual([]);

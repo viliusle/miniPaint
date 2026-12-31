@@ -3,7 +3,7 @@ import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Helper_class from './../../libs/helpers.js';
 import Dialog_class from './../../libs/popup.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import filesaver from './../../../../node_modules/file-saver/dist/FileSaver.min.js';
 import GIF from './../../../../node_modules/gif.js.optimized/';
 import CanvasToTIFF from './../../libs/canvastotiff.js';
@@ -386,7 +386,7 @@ class File_save_class {
 	save_data_url() {
 		var max = 10 * 1000 * 1000;
 		if (config.WIDTH * config.WIDTH > 10 * 1000 * 1000) {
-			alertify.error('Size is too big, max ' + this.Helper.number_format(max, 0) + ' pixels.');
+			notify.error('Size is too big, max ' + this.Helper.number_format(max, 0) + ' pixels.');
 			return;
 		}
 
@@ -403,7 +403,7 @@ class File_save_class {
 
 		max = 1000 * 1000;
 		if (data_url.length > max) {
-			alertify.error('Size is too big, max ' + this.Helper.number_format(max, 0) + ' bytes.');
+			notify.error('Size is too big, max ' + this.Helper.number_format(max, 0) + ' bytes.');
 			return;
 		}
 
@@ -998,7 +998,7 @@ class File_save_class {
 
 			var notice = null;
 			if (type == 'AVIF') {
-				notice = alertify.message('Encoding AVIF...', 0);
+				notice = notify.message('Encoding AVIF...', 0);
 			}
 
 			//use result from save dialog, if image and settings are same
@@ -1016,9 +1016,9 @@ class File_save_class {
 					notice.dismiss();
 				console.error(error);
 				if (type == 'AVIF')
-					alertify.error('AVIF encoding is not available in this browser.');
+					notify.error('AVIF encoding is not available in this browser.');
 				else
-					alertify.error('Your browser does not support this format.');
+					notify.error('Your browser does not support this format.');
 			});
 		}
 		else if (type == 'JSON') {

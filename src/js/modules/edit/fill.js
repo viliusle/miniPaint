@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Helper_class from './../../libs/helpers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 /**
  * Edit > Fill with Color: fills selected part of layer, or whole layer, with current color
@@ -28,11 +28,11 @@ class Edit_fill_class {
 		var is_empty = layer.type === null;
 
 		if (!is_empty && !app.Layers.has_pixels(layer)) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		if (params.alpha == 0) {
-			alertify.error('Color alpha value can not be zero.');
+			notify.error('Color alpha value can not be zero.');
 			return;
 		}
 

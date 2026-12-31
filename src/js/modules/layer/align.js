@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 //edges and centers: [axis, position in rectangle 0 - start, 0.5 - center, 1 - end]
 const EDGES = {
@@ -93,7 +93,7 @@ class Layer_align_class {
 		await app.GUI.finish_tool_changes();
 		var items = this.get_items();
 		if (items.length == 0) {
-			alertify.error('Nothing to align. Select a layer with content.');
+			notify.error('Nothing to align. Select a layer with content.');
 			return;
 		}
 		var target = app.Selection.has_selection() ? app.Selection.get_bounds()

@@ -7,7 +7,7 @@ import app from './../app.js';
 import config from './../config.js';
 import Tools_settings_class from './../modules/tools/settings.js';
 import GUI_recovery_class from './gui/gui-recovery.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 import { Document_writer, create_id, delete_document, list_documents } from './../libs/document-store.js';
 
 var instance = null;
@@ -151,10 +151,10 @@ class Base_autosave_class {
 			if (!this.error_shown) {
 				this.error_shown = true;
 				if (error?.name == 'QuotaExceededError') {
-					alertify.warning('Autosave failed, there is not enough space in browser storage. Save your work to file.', 15);
+					notify.warning('Autosave failed, there is not enough space in browser storage. Save your work to file.', 15);
 				}
 				else {
-					alertify.warning('Autosave does not work in this browser. Save your work to file.', 15);
+					notify.warning('Autosave does not work in this browser. Save your work to file.', 15);
 				}
 			}
 		}
@@ -184,12 +184,12 @@ class Base_autosave_class {
 	async show_documents() {
 		try {
 			if (!await this.find_documents()) {
-				alertify.warning('There is no unsaved work to recover.');
+				notify.warning('There is no unsaved work to recover.');
 			}
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('Browser storage is not available.');
+			notify.error('Browser storage is not available.');
 		}
 	}
 
@@ -273,7 +273,7 @@ class Base_autosave_class {
 			await this.running;
 			release = await this.take_lock(record.id);
 			if (release == null) {
-				alertify.error('This document is already opened in other tab.');
+				notify.error('This document is already opened in other tab.');
 				return;
 			}
 			await app.GUI.finish_tool_changes();
@@ -281,7 +281,7 @@ class Base_autosave_class {
 			var file = record.name == null ? null : app.DocumentFile.create_file(record.name);
 			var saved_record = await app.FileOpen.load_stored_document(record.id, file, 'restore_document', 'Restore Document');
 			if (saved_record == null) {
-				alertify.error('Saved document was not found.');
+				notify.error('Saved document was not found.');
 				return;
 			}
 			//nothing is in the file yet
@@ -302,7 +302,7 @@ class Base_autosave_class {
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('Document could not be restored.');
+			notify.error('Document could not be restored.');
 		}
 		finally {
 			if (release != null) {

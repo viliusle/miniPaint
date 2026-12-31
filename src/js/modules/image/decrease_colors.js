@@ -5,7 +5,7 @@ import Image_adjust_class from './adjust.js';
 import ImageFilters from './../../libs/imagefilters.js';
 import { build_palette } from './../../libs/quantize.js';
 import { apply_filter_to_layer } from './../../libs/filters/filters.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 //longest side of image that is used to choose colors
 const SAMPLE_SIZE = 1024;
@@ -24,7 +24,7 @@ class Image_decreaseColors_class {
 		var _this = this;
 
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 

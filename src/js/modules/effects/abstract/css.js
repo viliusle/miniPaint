@@ -4,7 +4,7 @@ import Dialog_class from './../../../libs/popup.js';
 import Base_layers_class from './../../../core/base-layers.js';
 import { apply_effect_to_layer } from './../../../libs/filters/effect-area.js';
 import Helper_class from './../../../libs/helpers.js';
-import alertify from './../../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../../libs/notify.js';
 
 /**
  * Base class of CSS filters: they are added to layer.filters, pixels do not change. With pixel selection, or when layer
@@ -40,11 +40,11 @@ class Effects_common_class {
 			return;
 		}
 		if (config.layer.type == null) {
-			alertify.error('Layer is empty.');
+			notify.error('Layer is empty.');
 			return;
 		}
 		if (app.Layers.is_adjustment(config.layer) && !app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 

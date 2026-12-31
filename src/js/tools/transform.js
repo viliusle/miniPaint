@@ -32,7 +32,7 @@ import {
 	get_quad_frame,
 	set_quad_frame,
 } from './../libs/transform-mesh.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 //screen pixels
 const HANDLE_SIZE = 9;
@@ -169,7 +169,7 @@ class Transform_class extends Base_tools_class {
 		if (this.Base_layers.warn_if_locked(this.get_target_layers())) {
 			return;
 		}
-		alertify.error('Nothing to transform. Select a layer with content.');
+		notify.error('Nothing to transform. Select a layer with content.');
 	}
 
 	/**
@@ -217,7 +217,7 @@ class Transform_class extends Base_tools_class {
 				this.drag = null;
 				this.clear_preview(session);
 				if (had_changes) {
-					alertify.error('Layer was changed, transformation was canceled.');
+					notify.error('Layer was changed, transformation was canceled.');
 				}
 			}
 			else if (session.selection_key != this.get_selection_key() || session.selection_mask !== app.Selection.mask) {

@@ -1,5 +1,5 @@
 import app from './../../app.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import { quicksave_writer } from './../../libs/document-store.js';
 
 /** 
@@ -19,14 +19,14 @@ class File_quickload_class {
 			//saved by older version
 			var json = localStorage.getItem('quicksave_data');
 			if (json == '' || json == null) {
-				alertify.warning('There is no quick save yet.');
+				notify.warning('There is no quick save yet.');
 				return;
 			}
 			await app.FileOpen.load_json(json);
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('Quick save could not be loaded.');
+			notify.error('Quick save could not be loaded.');
 		}
 	}
 

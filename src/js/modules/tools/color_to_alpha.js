@@ -3,7 +3,7 @@ import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
 import { apply_pixel_effect_to_layer } from './../../libs/filters/effect-area.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 /**
  * Tools > Color to Alpha: removes color, as if image was painted over it. Image placed on background of this color looks
@@ -20,7 +20,7 @@ class Tools_colorToAlpha_class {
 		var _this = this;
 
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 

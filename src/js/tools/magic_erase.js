@@ -4,7 +4,7 @@ import Base_tools_class from './../core/base-tools.js';
 import Base_layers_class from './../core/base-layers.js';
 import Base_selection_mask_class from './../core/base-selection-mask.js';
 import * as Mask from './../libs/selection-mask.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 /**
  * Magic eraser: erases pixels of active image layer with color similar to clicked pixel.
@@ -59,11 +59,11 @@ class Magic_erase_class extends Base_tools_class {
 	magic_erase(x, y) {
 		var layer = app.Layers.get_pixel_layer();
 		if (!app.Layers.has_pixels(layer)) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		if (layer.is_vector == true && !app.Layers.is_mask_edit(layer)) {
-			alertify.error('Layer is vector, convert it to raster to apply this tool.');
+			notify.error('Layer is vector, convert it to raster to apply this tool.');
 			return;
 		}
 		var params = this.getParams();

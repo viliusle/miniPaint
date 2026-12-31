@@ -2,7 +2,7 @@ import app from './../../app.js';
 import config from './../../config.js';
 import Base_gui_class from './../../core/base-gui.js';
 import Dialog_class from './../../libs/popup.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import Tools_settings_class from './../tools/settings.js';
 import Helper_class from './../../libs/helpers.js';
 
@@ -18,11 +18,11 @@ export const MAX_CANVAS_SIZE = 16384;
  */
 export function check_canvas_size(width, height) {
 	if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
-		alertify.error('Wrong dimensions');
+		notify.error('Wrong dimensions');
 		return false;
 	}
 	if (width > MAX_CANVAS_SIZE || height > MAX_CANVAS_SIZE) {
-		alertify.error('Maximum width and height is 16384 pixels.');
+		notify.error('Maximum width and height is 16384 pixels.');
 		return false;
 	}
 	return true;

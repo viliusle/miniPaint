@@ -4,7 +4,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Base_gui_class from './../../core/base-gui.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import EXIF from './../../../../node_modules/exif-js/exif.js';
 import Tools_settings_class from './../tools/settings.js';
 import GUI_tools_class from "../../core/gui/gui-tools";
@@ -214,7 +214,7 @@ class File_open_class {
 			await this.open_pasted_files(files);
 		}
 		else if (!await this.open_pasted_text(html, text)) {
-			alertify.error('There is no image in clipboard.');
+			notify.error('There is no image in clipboard.');
 		}
 		return true;
 	}
@@ -263,7 +263,7 @@ class File_open_class {
 	}
 
 	async open_file() {
-		alertify.success('You can also drag and drop items into browser.');
+		notify.success('You can also drag and drop items into browser.');
 
 		if (can_pick_files()) {
 			//files opened this way can be saved back
@@ -277,7 +277,7 @@ class File_open_class {
 				}
 				catch (error) {
 					console.warn(error);
-					alertify.error('File could not be read.');
+					notify.error('File could not be read.');
 					return;
 				}
 				await this.open_files(items);
@@ -312,7 +312,7 @@ class File_open_class {
 		}
 
 		function handleError(error) {
-			alertify.error('Sorry, cold not load getUserMedia() data: ' + error);
+			notify.error('Sorry, cold not load getUserMedia() data: ' + _this.Helper.escapeHtml(String(error)));
 		}
 		
 		var settings = {
@@ -410,7 +410,7 @@ class File_open_class {
 			_this.add_image_layer(img, "Data URL", { id: 'open_file_data_url', title: 'Open File Data URL' });
 		};
 		img.onerror = function (ex) {
-			alertify.error('Sorry, image could not be loaded. Try copy image and paste it.');
+			notify.error('Sorry, image could not be loaded. Try copy image and paste it.');
 		};
 		img.src = data;
 	}
@@ -475,7 +475,7 @@ class File_open_class {
 	async open_directory_files(files) {
 		files = files.filter((file) => this.is_image(file));
 		if (files.length == 0) {
-			alertify.error('No images found.');
+			notify.error('No images found.');
 			return;
 		}
 		await this.open_files(files.map((file) => ({ file: file })), { is_document: false });
@@ -497,7 +497,7 @@ class File_open_class {
 		var documents = items.filter((item) => is_layered(item.file));
 		var images = items.filter((item) => !is_layered(item.file));
 		if (documents.length > 1) {
-			alertify.error('Only one PSD or JSON file can be opened at the same time.');
+			notify.error('Only one PSD or JSON file can be opened at the same time.');
 		}
 
 		config.background_tasks++;
@@ -519,7 +519,7 @@ class File_open_class {
 				notice_title.textContent = 'Opening images...';
 				var notice_count = document.createElement('span');
 				notice_content.append(notice_title, ' ', notice_count);
-				notice = alertify.message(notice_content, 0);
+				notice = notify.message(notice_content, 0);
 			}
 			for (var i = 0; i < images.length; i++) {
 				var item = images[i];
@@ -527,7 +527,7 @@ class File_open_class {
 					notice_count.textContent = (i + 1) + ' / ' + images.length;
 				}
 				if (!this.is_image(item.file)) {
-					alertify.error('Wrong file type, must be image, PSD or JSON.');
+					notify.error('Wrong file type, must be image, PSD or JSON.');
 					continue;
 				}
 				var is_document = options.is_document !== false && items.length == 1 && this.is_document_empty();
@@ -555,7 +555,7 @@ class File_open_class {
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('File could not be read.');
+			notify.error('File could not be read.');
 			return;
 		}
 		if (this.is_psd(file)) {
@@ -567,7 +567,7 @@ class File_open_class {
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('JSON file could not be opened.');
+			notify.error('JSON file could not be opened.');
 		}
 	}
 
@@ -592,7 +592,7 @@ class File_open_class {
 			image.src = url;
 		});
 		if (image == null) {
-			alertify.error('Sorry, image could not be loaded.');
+			notify.error('Sorry, image could not be loaded.');
 			return;
 		}
 
@@ -677,7 +677,7 @@ class File_open_class {
 	 * @param {object|null} document_file where to save it later, see app.DocumentFile
 	 */
 	async open_psd(buffer, document_file = null) {
-		var notice = alertify.message('Opening PSD file...', 0);
+		var notice = notify.message('Opening PSD file...', 0);
 		config.background_tasks++;
 		try {
 			const { open_psd } = await import(/* webpackChunkName: "psd" */ './../../libs/psd/psd-open.js');
@@ -687,13 +687,13 @@ class File_open_class {
 			}
 			await this.load_document(document, 'open_psd_file', 'Open PSD File', document_file);
 			if (warnings.length > 0) {
-				alertify.warning('Some parts of this PSD file can look different: ' + warnings.join(', ') + '.', 15);
+				notify.warning('Some parts of this PSD file can look different: ' + warnings.join(', ') + '.', 15);
 			}
 			return true;
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('PSD file could not be opened. ' + this.Helper.escapeHtml(String(error.message)));
+			notify.error('PSD file could not be opened. ' + this.Helper.escapeHtml(String(error.message)));
 			return false;
 		}
 		finally {
@@ -715,7 +715,7 @@ class File_open_class {
 		}
 		catch (error) {
 			console.warn(error);
-			alertify.error('Sorry, image could not be loaded.');
+			notify.error('Sorry, image could not be loaded.');
 			return;
 		}
 		await this.load_json(json, app.DocumentFile.create_file('sample.json'));
@@ -748,7 +748,7 @@ class File_open_class {
 			}).then(function(json) {
 				return _this.load_json(json, app.DocumentFile.create_file(_this.get_url_file_name(resource_url)));
 			}).catch(function(ex) {
-				alertify.error('Sorry, image could not be loaded.');
+				notify.error('Sorry, image could not be loaded.');
 			});
 		}
 		else{
@@ -778,7 +778,7 @@ class File_open_class {
 			}).then(function(buffer) {
 				return _this.open_psd(buffer, app.DocumentFile.create_file(_this.get_url_file_name(url)));
 			}).catch(function(ex) {
-				alertify.error('Sorry, image could not be loaded.');
+				notify.error('Sorry, image could not be loaded.');
 			});
 			return;
 		}
@@ -789,7 +789,7 @@ class File_open_class {
 			_this.add_image_layer(img, layer_name, { id: 'open_file_url', title: 'Open File URL' });
 		};
 		img.onerror = function (ex) {
-			alertify.error('Sorry, image could not be loaded. Try copy image and paste it.');
+			notify.error('Sorry, image could not be loaded. Try copy image and paste it.');
 		};
 		img.src = url;
 	}

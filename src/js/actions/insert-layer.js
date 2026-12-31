@@ -1,7 +1,8 @@
 import app from './../app.js';
 import config from './../config.js';
 import { Base_action } from './base.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import Helper_class from './../libs/helpers.js';
+import notify from './../libs/notify.js';
 import { copy_to_layer_canvas, is_canvas_source, is_image_element, decode_image } from './../libs/layer-image.js';
 import { mask_from_alpha } from './../libs/layer-mask.js';
 import { get_valid_params } from './../libs/gradient.js';
@@ -20,7 +21,7 @@ function load_mask(url) {
 			resolve(mask_from_alpha(image, image.width, image.height));
 		};
 		image.onerror = () => {
-			alertify.error('Sorry, layer mask could not be loaded.');
+			notify.error('Sorry, layer mask could not be loaded.');
 			resolve(null);
 		};
 		image.src = url;
@@ -100,7 +101,7 @@ export class Insert_layer_action extends Base_action {
 		// Build data
 		for (let i in this.settings) {
 			if (typeof layer[i] == "undefined" && !i.startsWith('_')) {
-				alertify.error('Error: wrong key: ' + i);
+				notify.error('Error: wrong key: ' + new Helper_class().escapeHtml(i));
 				continue;
 			}
 			layer[i] = this.settings[i];
@@ -198,14 +199,14 @@ export class Insert_layer_action extends Base_action {
 						};
 						layer.link.onerror = (error) => {
 							resolve(error);
-							alertify.error('Sorry, image could not be loaded.');
+							notify.error('Sorry, image could not be loaded.');
 						};
 						layer.link.src = layer.data;
 						layer.link.crossOrigin = "Anonymous";
 					});
 				}
 				else {
-					alertify.error('Error: can not load image.');
+					notify.error('Error: can not load image.');
 				}
 			}
 

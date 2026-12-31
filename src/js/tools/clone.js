@@ -2,7 +2,7 @@ import app from './../app.js';
 import config from './../config.js';
 import Base_stamp_brush_class from './../core/base-stamp-brush.js';
 import Layer_raster_class from './../modules/layer/raster.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 /**
  * Clone: copies pixels from position chosen with right click, Alt + click or long press. Each stroke starts from that
@@ -100,7 +100,7 @@ class Clone_class extends Base_stamp_brush_class {
 		this.clone_coords = { x: config.mouse.x, y: config.mouse.y };
 		this.offset = null;
 		config.need_render = true;
-		alertify.success('Source coordinates saved.');
+		notify.success('Source coordinates saved.');
 	}
 
 	/**
@@ -108,7 +108,7 @@ class Clone_class extends Base_stamp_brush_class {
 	 */
 	check_pixels() {
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return false;
 		}
 		return true;
@@ -151,7 +151,7 @@ class Clone_class extends Base_stamp_brush_class {
 			return false;
 		}
 		if (this.clone_coords === null) {
-			alertify.error('Source is empty, right click on image or use long press to save source position.');
+			notify.error('Source is empty, right click on image or use long press to save source position.');
 			return false;
 		}
 
@@ -159,11 +159,11 @@ class Clone_class extends Base_stamp_brush_class {
 		if (input.params.source_layer.value == 'Previous') {
 			var source_layer = this.get_previous_layer();
 			if (source_layer == null) {
-				alertify.error('Can not find previous layer.');
+				notify.error('Can not find previous layer.');
 				return false;
 			}
 			if (app.Layers.is_adjustment(source_layer)) {
-				alertify.error('Previous layer must be image, convert it to raster to apply this tool.');
+				notify.error('Previous layer must be image, convert it to raster to apply this tool.');
 				return false;
 			}
 			if (config.layer.type === null) {

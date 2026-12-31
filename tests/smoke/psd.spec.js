@@ -123,7 +123,7 @@ const image = (width, height, color) => {
 	return { width, height, data };
 };
 const make_psd = (psd) => Buffer.from(writePsdUint8Array({ width: 40, height: 30, ...psd }));
-const alerts = (page, type) => page.locator('.ajs-message.ajs-' + type).allInnerTexts();
+const alerts = (page, type) => page.locator('.notification_' + type).allInnerTexts();
 
 async function finish(page, report) {
 	expect(report.errors).toEqual([]);
@@ -427,7 +427,7 @@ test('broken files show error and do not change document', async ({ page }) => {
 	huge.writeUInt32BE(300000, 14); //height
 	for (const bytes of [Buffer.from('not a psd file <img src=x onerror=alert(1)>'), good.subarray(0, 60), huge, Buffer.alloc(0)]) {
 		await open(page, bytes);
-		const messages = page.locator('.ajs-message.ajs-error');
+		const messages = page.locator('.notification_error');
 		await expect(messages.last()).toContainText('PSD file could not be opened');
 		//click closes message
 		await messages.last().click();

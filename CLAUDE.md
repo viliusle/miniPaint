@@ -38,6 +38,7 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **AI** (`libs/ai/`): local only, use `run_with_progress()`, re-check layer afterwards. Object Select (`tools/object_select.js`): model has 2 files (`decoder` in `models.js`), result of the slow one is kept in worker by `image_id`; object that Shift / Alt correct is found by its selection mask object.
 - **Panels** may float: don't select through `.sidebar_right`; call `update_canvas()` on size changes.
 - **Touch** (`core/base-touch.js`): gets touches of canvas first and sends them to tools a bit later, two fingers (zoom, pan) never reach them. Handles need larger area when `config.mouse.is_touch`. Small screens (`GUI_panels.is_small_screen()`): drawers, menu with one button; sizes for fingers are in `@media (pointer: coarse)`.
+- **Notifications:** `libs/notify.js` (`error/warning/success/message`), content is HTML: escape names of files and texts of errors with `Helper.escapeHtml()`.
 - **Translations:** English text is the key (`languages/*.json`, file name is standard language code: `en-gb` is English (UK), filled by hand); `//no-translate BEGIN/END`; To update translations, run: `npm run i18n:extract`.
 
 ## Conventions

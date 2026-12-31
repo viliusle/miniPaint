@@ -3,7 +3,7 @@ import config from './../config.js';
 import Magic_wand_class from './magic_wand.js';
 import * as Mask from './../libs/selection-mask.js';
 import { confirm_download, get_segment_image, run_with_progress, select_object } from './../libs/ai/ai.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 //click on already analyzed image is fast, progress would only blink
 const PROGRESS_DELAY = 300;
@@ -69,7 +69,7 @@ class Object_select_class extends Magic_wand_class {
 		else {
 			var is_empty = canvas.getContext('2d').getImageData(Math.floor(point.x), Math.floor(point.y), 1, 1).data[3] == 0;
 			if (is_empty) {
-				alertify.error('There is nothing to select here.');
+				notify.error('There is nothing to select here.');
 				return;
 			}
 			if (mode == MODE_INCLUDE) {
@@ -89,12 +89,12 @@ class Object_select_class extends Magic_wand_class {
 			return;
 		}
 		if (this.get_last_action() !== last_action) {
-			alertify.error('Document was changed while processing, change was canceled.');
+			notify.error('Document was changed while processing, change was canceled.');
 			return;
 		}
 		shape = Mask.trim(shape);
 		if (shape == null) {
-			alertify.error('Object was not found.');
+			notify.error('Object was not found.');
 			return;
 		}
 		var result = Mask.combine(object.base, shape, object.mode);

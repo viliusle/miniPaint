@@ -252,7 +252,7 @@ test('File > Recover Unsaved Work: document of this tab is not listed', async ({
 	await h.add_test_layers(page);
 	await wait_saved(page);
 	await menu(page, 'file/recover', 'recover');
-	await expect(page.locator('.ajs-message.ajs-warning')).toHaveText('There is no unsaved work to recover.');
+	await expect(page.locator('.notification_warning')).toHaveText('There is no unsaved work to recover.');
 	await expect(page.locator(NOTICE)).toHaveCount(0);
 	expect(report.errors).toEqual([]);
 });
@@ -291,7 +291,7 @@ test('full storage: one warning, app works, previous copy is kept', async ({ pag
 			throw new DOMException('Full', 'QuotaExceededError');
 		};
 	});
-	const warnings = page.locator('.ajs-message.ajs-warning');
+	const warnings = page.locator('.notification_warning');
 	await menu(page, 'image/flip', 'horizontal');
 	await expect(warnings).toHaveCount(1, { timeout: 10000 });
 	await expect(warnings).toContainText('not enough space');
@@ -331,7 +331,7 @@ test('quick save has no 5 MB limit, quick load after reload and in other tab', a
 	const before = await h.wait_idle(page);
 	expect(await page.evaluate(() => window.FileSave.export_as_json().length)).toBeGreaterThan(6000000);
 	await page.keyboard.press('F9');
-	await expect(page.locator('.ajs-message.ajs-success')).toHaveText('Saved');
+	await expect(page.locator('.notification_success')).toHaveText('Saved');
 
 	const second = await context.newPage();
 	const second_report = await h.open_app(second);
@@ -354,7 +354,7 @@ test('quick save has no 5 MB limit, quick load after reload and in other tab', a
 test('quick save of older version is loaded', async ({ page }) => {
 	const report = await h.open_app(page);
 	await menu(page, 'file/quickload', 'quickload');
-	await expect(page.locator('.ajs-message.ajs-warning')).toHaveText('There is no quick save yet.');
+	await expect(page.locator('.notification_warning')).toHaveText('There is no quick save yet.');
 	await h.add_test_layers(page);
 	const before = await h.wait_idle(page);
 	await page.evaluate(() => localStorage.setItem('quicksave_data', window.FileSave.export_as_json()));

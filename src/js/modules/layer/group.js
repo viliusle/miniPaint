@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import { PASS_THROUGH, get_ancestors } from './../../libs/layer-groups.js';
 import { NO_POSITION } from './mask.js';
 
@@ -117,7 +117,7 @@ class Layer_group_class {
 	ungroup() {
 		var group = this.Base_layers.is_group(config.layer) ? config.layer : this.Base_layers.get_parent(config.layer);
 		if (group == null) {
-			alertify.error('Layer is not in a group.');
+			notify.error('Layer is not in a group.');
 			return;
 		}
 		var parent_id = this.Base_layers.get_parent(group)?.id || 0;

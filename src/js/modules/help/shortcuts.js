@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import Dialog_class from './../../libs/popup.js';
 import Helper_class from './../../libs/helpers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import { fixedShortcuts } from './../../config-shortcuts.js';
 
 //keys that can not be changed, only for information
@@ -199,7 +199,7 @@ class Help_shortcuts_class {
 			return;
 		}
 		if (app.Shortcuts.is_system_key(key)) {
-			alertify.error('This key can not be used.');
+			notify.error('This key can not be used.');
 			return;
 		}
 
@@ -216,13 +216,13 @@ class Help_shortcuts_class {
 			this.keys[other] = this.keys[other].filter((item) => item != key);
 			this.render_keys(other);
 			var name = app.Shortcuts.commands.get(other).path.join(' > ');
-			alertify.warning('Shortcut was removed from: ' + this.Helper.escapeHtml(name));
+			notify.warning('Shortcut was removed from: ' + this.Helper.escapeHtml(name));
 		}
 		this.keys[id][index] = key;
 		this.stop_recording();
 
 		if (app.Shortcuts.is_browser_key(key)) {
-			alertify.warning('Browser uses this shortcut, it will work only in full screen.');
+			notify.warning('Browser uses this shortcut, it will work only in full screen.');
 		}
 	}
 

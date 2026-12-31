@@ -4,7 +4,7 @@ import Image_adjust_class from './adjust.js';
 import { compile_adjustment, count_histogram, get_auto_levels, get_histogram_total } from './../../libs/adjustments.js';
 import { adjust_canvas } from './../../libs/adjustments-gl.js';
 import { apply_effect_to_layer } from './../../libs/filters/effect-area.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 /**
  * Image > Auto Adjust Colors, Auto Contrast: levels calculated from histogram, so the darkest pixels become black and
@@ -27,7 +27,7 @@ class Image_autoAdjust_class {
 
 	apply(options, description) {
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 
@@ -36,7 +36,7 @@ class Image_autoAdjust_class {
 		var height = layer.height_original;
 		var selection = app.Selection.get_layer_selection(layer, width, height);
 		if (selection != null && selection.rect == null) {
-			alertify.error('Selection does not cover the layer.');
+			notify.error('Selection does not cover the layer.');
 			return;
 		}
 
@@ -45,12 +45,12 @@ class Image_autoAdjust_class {
 			{ smoothing: false });
 		var histogram = count_histogram(pixels);
 		if (get_histogram_total(histogram) == 0) {
-			alertify.error('There are no visible pixels to adjust.');
+			notify.error('There are no visible pixels to adjust.');
 			return;
 		}
 		var data = get_auto_levels(histogram, options);
 		if (compile_adjustment(data) == null) {
-			alertify.message('Colors already use full range, nothing to adjust.');
+			notify.message('Colors already use full range, nothing to adjust.');
 			return;
 		}
 

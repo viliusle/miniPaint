@@ -1,6 +1,6 @@
 import app from './../app.js';
 import config from './../config.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 import { Base_action } from './base.js';
 import {
 	Image_patch,
@@ -69,7 +69,7 @@ export class Update_layer_image_action extends Base_action {
 		}
 		var is_mask = this.target == 'mask' || this.target == 'gray';
 		if (layer.type != 'image' && !app.Layers.is_mask_edit(layer) && !(is_mask && layer.mask != null)) {
-			alertify.error('Error: layer must be image.');
+			notify.error('Error: layer must be image.');
 			throw new Error('Aborted - layer is not an image');
 		}
 		return layer;
@@ -91,7 +91,7 @@ export class Update_layer_image_action extends Base_action {
 			}
 			this.property = this.target == 'link' ? 'link' : 'mask';
 			if (this.property == 'mask' && layer.mask == null) {
-				alertify.error('Layer has no mask.');
+				notify.error('Layer has no mask.');
 				throw new Error('Aborted - layer has no mask');
 			}
 			var gray = this.target == 'gray';

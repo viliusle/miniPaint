@@ -6,7 +6,7 @@ import Base_selection_class from './../core/base-selection.js';
 import Base_selection_mask_class from './../core/base-selection-mask.js';
 import Helper_class from './../libs/helpers.js';
 import * as Mask from './../libs/selection-mask.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 var instance = null;
 
@@ -240,11 +240,11 @@ class Selection_class extends Base_tools_class {
 		var layer = config.layer;
 
 		if (!app.Layers.has_pixels(layer)) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		if (!this.Selection.has_selection()) {
-			alertify.error('Nothing is selected.');
+			notify.error('Nothing is selected.');
 			return;
 		}
 

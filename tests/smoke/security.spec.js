@@ -49,6 +49,13 @@ for (const [name, json] of Object.entries(ATTACKS)) {
 	});
 }
 
+test('HTML in name of unknown layer property is shown as text', async ({ page }) => {
+	await open_remote(page, create_document({ id: 1, [PAYLOAD]: 1 }));
+	expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+	await expect(page.locator('.notification img')).toHaveCount(0);
+	expect(await h.get_alert_errors(page)).toContain('Error: wrong key: ' + PAYLOAD);
+});
+
 test('ids written as text are opened as numbers', async ({ page }) => {
 	var json = create_document({ id: '7', parent_id: 'x', filters: [{ id: '5', name: 'blur', params: { value: 1 } }] });
 	json.info.layer_active = '7';

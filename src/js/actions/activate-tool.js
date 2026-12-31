@@ -1,7 +1,7 @@
 import app from './../app.js';
 import config from './../config.js';
 import { Base_action } from './base.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 export class Activate_tool_action extends Base_action {
 	/**
@@ -48,7 +48,7 @@ export class Activate_tool_action extends Base_action {
 
 			//check module
 			if (app.GUI.GUI_tools.tools_modules[key] == undefined) {
-				alertify.error('Tools class not found: ' + key);
+				notify.error('Tools class not found: ' + key);
 				return;
 			}
 

@@ -125,7 +125,7 @@ test('mask edit picks gray of mask', async ({ page }) => {
 
 test('clipboard only if enabled, with notification', async ({ page }) => {
 	const report = await setup(page);
-	const notifications = page.locator('.ajs-message');
+	const notifications = page.locator('.notification');
 	await click(page, 12, 12);
 	await page.waitForTimeout(300);
 	await expect(notifications).toHaveCount(0);

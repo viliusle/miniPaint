@@ -2,7 +2,7 @@ import config from './../config.js';
 import app from './../app.js';
 import Remove_class from './remove.js';
 import { heal_canvas } from './../libs/inpaint/inpaint.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 /**
  * Healing brush: painted spots get texture from other place, but keep colors of surroundings. Texture is found
@@ -42,7 +42,7 @@ class Heal_class extends Remove_class {
 	 */
 	set_source() {
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		var layer = config.layer;
@@ -50,7 +50,7 @@ class Heal_class extends Remove_class {
 			.transformPoint(new DOMPoint(config.mouse.x, config.mouse.y));
 		this.source = { layer_id: layer.id, x: position.x, y: position.y };
 		config.need_render = true;
-		alertify.success('Source coordinates saved.');
+		notify.success('Source coordinates saved.');
 	}
 
 	stroke_start(e, point, input) {
@@ -62,7 +62,7 @@ class Heal_class extends Remove_class {
 				return false;
 			}
 			if (this.source == null || this.source.layer_id != config.layer.id) {
-				alertify.error('Source is empty, use Alt + click or right click on image to save source position.');
+				notify.error('Source is empty, use Alt + click or right click on image to save source position.');
 				return false;
 			}
 			if (!this.busy) {

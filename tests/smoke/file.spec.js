@@ -296,7 +296,7 @@ test('file changed or deleted by other program, no permission, failed write', as
 	expect((await page.evaluate(() => window.__info('photo.png'))).color).toEqual(RED);
 
 	await flip(page);
-	const errors = page.locator('.ajs-message.ajs-error');
+	const errors = page.locator('.notification_error');
 	await page.evaluate(() => {
 		var handle = window.DocumentFile.file.handle;
 		handle.queryPermission = async () => 'prompt';
@@ -546,7 +546,7 @@ test('wrong files show error and do not change document', async ({ page }) => {
 			await window.__write(name, new Blob(['<b>wrong</b>']));
 			await window.__open(name);
 		}, name);
-		await expect(page.locator('.ajs-message.ajs-error').last()).toContainText(text);
+		await expect(page.locator('.notification_error').last()).toContainText(text);
 	}
 	expect((await h.wait_idle(page)).document).toEqual(before.document);
 	expect(await title(page)).toBe('photo.png - miniPaint');

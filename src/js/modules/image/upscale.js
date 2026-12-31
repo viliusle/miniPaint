@@ -3,7 +3,7 @@ import config from './../../config.js';
 import Dialog_class from './../../libs/popup.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Image_resize_class from './resize.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import { get_source_size } from './../../libs/layer-image.js';
 import { scale_styles } from './../../libs/layer-styles.js';
 import { upscale_canvas, run_with_progress } from './../../libs/ai/ai.js';
@@ -49,7 +49,7 @@ class Image_upscale_class {
 	async do_upscale(scale, all) {
 		var layers = all ? config.layers.slice() : [config.layer];
 		if (!all && (config.layer == null || config.layer.type != 'image' || !get_source_size(config.layer.link))) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 		var ignore_locks = all;
@@ -59,7 +59,7 @@ class Image_upscale_class {
 
 		var images = layers.filter((layer) => layer.type == 'image' && get_source_size(layer.link));
 		if (images.length == 0) {
-			alertify.error('There are no image layers. Use Image > Resize.');
+			notify.error('There are no image layers. Use Image > Resize.');
 			return;
 		}
 		var sizes = images.map((layer) => get_source_size(layer.link));
@@ -68,7 +68,7 @@ class Image_upscale_class {
 		}
 		if (sizes.some((size) => Math.max(size.width, size.height) * scale > MAX_SIZE
 			|| size.width * size.height * scale * scale > MAX_PIXELS)) {
-			alertify.error('Image is too big to be enlarged this much.');
+			notify.error('Image is too big to be enlarged this much.');
 			return;
 		}
 
@@ -97,7 +97,7 @@ class Image_upscale_class {
 			return;
 		}
 		if (get_last_step() !== last_step) {
-			alertify.error('Document was changed while processing, change was canceled.');
+			notify.error('Document was changed while processing, change was canceled.');
 			return;
 		}
 
@@ -122,7 +122,7 @@ class Image_upscale_class {
 			}
 		}
 		if (skips > 0) {
-			alertify.error(skips + ' layer(s) were skipped.');
+			notify.error(skips + ' layer(s) were skipped.');
 		}
 		if (all) {
 			actions.push(...this.Resize.resize_gui(resize_params));

@@ -1221,12 +1221,46 @@ canvas{
 	height: 0;
 	border: none;
 }
-.alertify-notifier{
-	color: black;
+.notifications{
+	position: fixed;
+	right: 10px;
+	bottom: 10px;
+	z-index: 2000; /* above popups */
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 290px;
+	max-width: calc(100vw - 20px);
+	pointer-events: none;
 }
-.alertify-notifier .ajs-message{
-	/* plain alertify.message() has no background by default, typed ones (success, error, warning) override it */
+.notification{
+	padding: 15px;
+	color: black;
 	background: rgba(255, 255, 255, 0.95);
+	overflow-wrap: anywhere;
+	cursor: pointer;
+	pointer-events: auto;
+	transition: opacity 0.2s, transform 0.2s;
+}
+.notification_error{
+	background: rgba(226, 106, 99, 0.95);
+}
+.notification_warning{
+	background: rgba(255, 244, 200, 0.95);
+}
+.notification_success{
+	background: rgba(104, 190, 120, 0.95);
+}
+.notification_closing{
+	opacity: 0;
+	transform: translateX(30px);
+	pointer-events: none;
+}
+@starting-style{
+	.notification{
+		opacity: 0;
+		transform: translateX(30px);
+	}
 }
 .ai_progress{
 	display: flex;

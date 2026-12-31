@@ -3,7 +3,7 @@ import Base_tools_class from './../../core/base-tools.js';
 import Dialog_class from './../../libs/popup.js';
 import Tools_translate_class from './../tools/translate.js';
 import menu_definition from './../../config-menu.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 /**
  * Effects > Effect browser: thumbnails of all effects of Effects menu, grouped like in menu, with search.
@@ -20,7 +20,7 @@ class Effects_browser_class extends Base_tools_class {
 
 	async browser() {
 		if (!app.Layers.has_pixels()) {
-			alertify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
+			notify.error('This layer must contain an image. Please convert it to raster to apply this tool.');
 			return;
 		}
 

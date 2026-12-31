@@ -9,7 +9,7 @@ const SKIP = {
 	media: 'external image search',
 };
 
-//expected alertify errors when tool is used without extra setup
+//expected error notifications when tool is used without extra setup
 const ALLOWED_ALERTS = {
 	clone: ['Source is empty'], //needs right click to set source first
 };

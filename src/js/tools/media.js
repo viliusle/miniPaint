@@ -5,7 +5,7 @@ import File_open_class from './../modules/file/open.js';
 import Tools_settings_class from './../modules/tools/settings.js';
 import Dialog_class from './../libs/popup.js';
 import Helper_class from './../libs/helpers.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 //service requires to cache results for 24 hours, addresses of images are valid for the same time
 const CACHE_TIME = 24 * 3600 * 1000;
@@ -156,7 +156,7 @@ class Media_class extends Base_tools_class {
 						var data = cached.data;
 
 						if (parseInt(data.totalHits) == 0) {
-							alertify.error('Your search did not match any images.');
+							notify.error('Your search did not match any images.');
 						}
 
 						var pages = Math.ceil(data.totalHits / _this.per_page);
@@ -171,14 +171,14 @@ class Media_class extends Base_tools_class {
 						_this.cache[URL] = { data: data, time: created || Date.now() };
 
 						if (parseInt(data.totalHits) == 0) {
-							alertify.error('Your search did not match any images.');
+							notify.error('Your search did not match any images.');
 						}
 
 						var pages = Math.ceil(data.totalHits / _this.per_page);
 						_this.search(params.query, data.hits, pages);
 					})
 					.fail(function () {
-						alertify.error('Error connecting to service.');
+						notify.error('Error connecting to service.');
 					});
 				}
 			},

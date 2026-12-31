@@ -5,7 +5,7 @@ import Base_selection_mask_class from './../../core/base-selection-mask.js';
 import GUI_tools_class from './../../core/gui/gui-tools.js';
 import * as Mask from './../../libs/selection-mask.js';
 import { apply_mask } from './../../libs/layer-mask.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 class Layer_new_class {
 
@@ -31,7 +31,7 @@ class Layer_new_class {
 		var layer = config.layer;
 
 		if (mask == null || layer.type != 'image') {
-			alertify.error('Empty selection or type not image.');
+			notify.error('Empty selection or type not image.');
 			return;
 		}
 

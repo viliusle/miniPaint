@@ -11,7 +11,7 @@ import { get_free_name, get_output_name, get_output_size, get_output_type } from
 import { can_pick_folder, get_file_type, get_type_info, has_file, pick_folder, write_new_file } from './../../libs/file-access.js';
 import { copy_to_layer_canvas, create_canvas, get_source_size } from './../../libs/layer-image.js';
 import { Zip_writer } from './../../libs/zip.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import filesaver from './../../../../node_modules/file-saver/dist/FileSaver.min.js';
 
 const SAME_TYPE = 'Same as original';
@@ -136,7 +136,7 @@ class File_batch_class {
 			return;
 		}
 		if (images.length == 0) {
-			alertify.error('No images found.');
+			notify.error('No images found.');
 			return;
 		}
 		this.files = images;
@@ -196,12 +196,12 @@ class File_batch_class {
 		var show_again = () => setTimeout(() => this.show_dialog(), 0);
 
 		if (this.files.length == 0) {
-			alertify.error('Select images first.');
+			notify.error('Select images first.');
 			return;
 		}
 		var error = this.get_params_error(params);
 		if (error != null) {
-			alertify.error(error);
+			notify.error(error);
 			show_again();
 			return;
 		}
@@ -214,7 +214,7 @@ class File_batch_class {
 			folder = await pick_folder();
 			if (!folder) {
 				if (folder === null) {
-					alertify.error('Browser does not allow to save to this folder.');
+					notify.error('Browser does not allow to save to this folder.');
 				}
 				show_again();
 				return;
@@ -295,7 +295,7 @@ class File_batch_class {
 
 		if (job.is_canceled) {
 			//files in folder stay there
-			alertify.message('<span class="trn">Batch process was canceled. Saved files</span>: ' + (folder != null ? job.done : 0));
+			notify.message('<span class="trn">Batch process was canceled. Saved files</span>: ' + (folder != null ? job.done : 0));
 			return;
 		}
 		this.show_result(job);

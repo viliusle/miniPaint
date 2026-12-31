@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 class Layer_raster_class {
 
@@ -11,13 +11,13 @@ class Layer_raster_class {
 
 	raster() {
 		if (this.Base_layers.is_adjustment(config.layer)) {
-			alertify.error('Adjustment layer has no pixels. Use Merge Down to apply it.');
+			notify.error('Adjustment layer has no pixels. Use Merge Down to apply it.');
 			return;
 		}
 		var current_layer = config.layer;
 		var is_group = this.Base_layers.is_group(current_layer);
 		if (is_group && this.Base_layers.get_group_layers(current_layer).length == 0) {
-			alertify.error('Group is empty.');
+			notify.error('Group is empty.');
 			return;
 		}
 		//trim also removes white borders, group must look the same

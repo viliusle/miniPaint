@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 import { create_mask, mask_from_alpha, invert_mask, apply_mask } from './../../libs/layer-mask.js';
 
 //adjustment layer without mask
@@ -31,15 +31,15 @@ class Layer_mask_class {
 	get_layer(need_mask) {
 		var layer = config.layer;
 		if (!this.Base_layers.can_have_mask(layer)) {
-			alertify.error('Layer is empty.');
+			notify.error('Layer is empty.');
 			return null;
 		}
 		if (need_mask && layer.mask == null) {
-			alertify.error('Layer has no mask.');
+			notify.error('Layer has no mask.');
 			return null;
 		}
 		if (!need_mask && layer.mask != null) {
-			alertify.error('Layer already has a mask.');
+			notify.error('Layer already has a mask.');
 			return null;
 		}
 		return layer;
@@ -185,11 +185,11 @@ class Layer_mask_class {
 			return;
 		}
 		if (this.Base_layers.is_adjustment(layer)) {
-			alertify.error('Mask can not be applied to adjustment layer.');
+			notify.error('Mask can not be applied to adjustment layer.');
 			return;
 		}
 		if (layer.type != 'image') {
-			alertify.error('Mask can be applied only to image layer. Convert layer to raster first.');
+			notify.error('Mask can be applied only to image layer. Convert layer to raster first.');
 			return;
 		}
 		var actions = [];

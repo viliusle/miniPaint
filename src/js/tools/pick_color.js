@@ -3,7 +3,7 @@ import Base_tools_class from './../core/base-tools.js';
 import Base_layers_class from './../core/base-layers.js';
 import Helper_class from './../libs/helpers.js';
 import Base_gui_class from './../core/base-gui.js';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 /**
  * Pick color: click or drag sets current color from document.
@@ -160,12 +160,12 @@ class Pick_color_class extends Base_tools_class {
 
 	copy_color_to_clipboard(color) {
 		if (navigator.clipboard == undefined || navigator.clipboard.writeText == undefined) {
-			alertify.error('Browser does not allow to write to Clipboard.');
+			notify.error('Browser does not allow to write to Clipboard.');
 			return;
 		}
 		navigator.clipboard.writeText(color).then(
-			() => alertify.success('<span class="trn">Copied to clipboard</span>: ' + this.Helper.escapeHtml(color), 2),
-			() => alertify.error('Browser does not allow to write to Clipboard.')
+			() => notify.success('<span class="trn">Copied to clipboard</span>: ' + this.Helper.escapeHtml(color), 2),
+			() => notify.error('Browser does not allow to write to Clipboard.')
 		);
 	}
 

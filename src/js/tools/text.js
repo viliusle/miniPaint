@@ -8,7 +8,7 @@ import Helper_class from './../libs/helpers.js';
 import Dialog_class from './../libs/popup.js';
 import { split_letters, get_glyphs, get_levels, get_visual_order, has_rtl, is_arabic } from './../libs/text-direction.js';
 import WebFont from 'webfontloader';
-import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../libs/notify.js';
 
 /**
  * TODO
@@ -78,7 +78,7 @@ function load_font_family({ family, variants }, successCallback) {
 					resolve();
 				},
 				fontinactive: (family) => {
-					alertify.error('Font ' + family + ' could not be loaded.');
+					notify.error('Font ' + new Helper_class().escapeHtml(family) + ' could not be loaded.');
 					fontLoadPromiseMap.delete(family);
 					reject();
 				}
@@ -2171,7 +2171,7 @@ class Google_fonts_search_class {
 					this.fontListFiltered = data.items;
 					this.render_font_list();
 				}).fail(function () {
-					alertify.error('Error loading the list of fonts from Google.');
+					notify.error('Error loading the list of fonts from Google.');
 				});
 			},
 			on_finish: () => {

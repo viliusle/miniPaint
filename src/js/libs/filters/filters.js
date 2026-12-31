@@ -11,7 +11,7 @@ import config from './../../config.js';
 import ImageFilters from './../imagefilters.js';
 import { create_canvas } from './../layer-image.js';
 import { clip_rect, get_effect_area, save_effect_area } from './effect-area.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../notify.js';
 
 const MAX_WORKERS = 8;
 const MIN_STRIP_ROWS = 16;
@@ -444,7 +444,7 @@ export async function apply_filter_to_layer(name, args, layer_id, description) {
 	config.background_tasks++;
 	var message = null;
 	var message_timer = setTimeout(function () {
-		message = alertify.message('Applying effect...', 0);
+		message = notify.message('Applying effect...', 0);
 	}, PROGRESS_MESSAGE_DELAY);
 	try {
 		//like Layers.convert_layer_to_canvas(layer_id, true), but CPU backed canvas: reading and writing its
@@ -456,7 +456,7 @@ export async function apply_filter_to_layer(name, args, layer_id, description) {
 
 		layer = app.Layers.get_layer(layer_id);
 		if (!layer || app.Layers.get_pixel_source(layer) !== link) {
-			alertify.error('Layer was changed while effect was running, effect was not applied.');
+			notify.error('Layer was changed while effect was running, effect was not applied.');
 			return;
 		}
 		var area_after = get_effect_area(layer, width, height);
@@ -464,7 +464,7 @@ export async function apply_filter_to_layer(name, args, layer_id, description) {
 			|| area_after.x + area_after.width > area.x + area.width
 			|| area_after.y + area_after.height > area.y + area.height))) {
 			//not computed pixels could be inside new area (selection or layer position changed)
-			alertify.error('Selection was changed while effect was running, effect was not applied.');
+			notify.error('Selection was changed while effect was running, effect was not applied.');
 			return;
 		}
 		//changed area is already known, so action does not need to compare pixels again

@@ -1,7 +1,7 @@
 import app from './../../app.js';
 import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
-import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
+import notify from './../../libs/notify.js';
 
 class Layer_clear_class {
 
@@ -11,7 +11,7 @@ class Layer_clear_class {
 
 	clear() {
 		if (this.Base_layers.is_group(config.layer)) {
-			alertify.error('Group can not be cleared.');
+			notify.error('Group can not be cleared.');
 			return;
 		}
 		return app.State.do_action(
