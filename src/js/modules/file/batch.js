@@ -205,6 +205,10 @@ class File_batch_class {
 			show_again();
 			return;
 		}
+		if (this.action != null && !await app.Recorder.confirm_models(this.action)) {
+			show_again();
+			return;
+		}
 		var folder = null;
 		if (params.output == OUTPUT_FOLDER) {
 			folder = await pick_folder();
@@ -312,6 +316,8 @@ class File_batch_class {
 			if (frame == null) {
 				throw new Error('Actions, PSD and JSON files can not be processed: miniPaint could not be started in a frame.');
 			}
+			//models that user has agreed to download
+			frame.AppConfig.ai_models = config.ai_models;
 			var result = await frame.Layers.Base_gui.modules['file/batch'].process_document(file, canvas, action);
 			if (result.error != undefined) {
 				var step = result.step != null ? app.Recorder.get_step_title(action.steps, result.step) : null;
@@ -362,7 +368,7 @@ class File_batch_class {
 			await app.State.free(Infinity, Infinity);
 
 			if (action != null) {
-				var is_played = await app.Recorder.play(app.Recorder.check_action(action));
+				var is_played = await app.Recorder.play(app.Recorder.check_action(action), { is_confirmed: true });
 				//also if other steps are done: result would be different from what user expects
 				var [step_error] = app.Recorder.step_errors;
 				if (!is_played || step_error != undefined) {

@@ -67,6 +67,8 @@ const PREPARE = {
 	'layer/mask.apply': add_mask,
 	'layer/mask.delete': add_mask,
 	'layer/group.ungroup': () => window.Layers.Base_gui.modules['layer/group'].group(),
+	'layer/adjustment.edit': () => window.Layers.insert({ type: 'adjustment', name: 'Exposure', x: null, y: null, width: null,
+		height: null, color: null, data: { kind: 'exposure', exposure: 0, offset: 0, gamma: 1 } }),
 	'layer/style.clear': () => {
 		window.AppConfig.layer.styles = { stroke: { enabled: true, size: 3, color: '#ff0000', opacity: 100, position: 'outside' } };
 	},
@@ -80,7 +82,25 @@ const VALUES = {
 	'layer/composition.composition': { composition: 'multiply' },
 	'layer/rename.rename': { name: 'Other name' },
 	'edit/selection.color_range': { tolerance: 100 },
+	'image/adjust.levels': { gamma: 2, in_white: 200 },
+	'layer/adjustment.brightness_contrast': { brightness: 50, legacy: true },
+	'layer/adjustment.levels': { gamma: 2, in_white: 200 },
+	'layer/adjustment.exposure': { exposure: 1.5 },
+	'layer/adjustment.vibrance': { saturation: -60 },
+	'layer/adjustment.hue_saturation': { hue: 90 },
+	'layer/adjustment.color_balance': { midtones_red: 70, preserve_luminosity: false },
+	'layer/adjustment.black_white': { reds: 200, tint: true, tint_color: '#ff0000' },
+	'layer/adjustment.channel_mixer': { red: 20, blue: 90 },
+	'layer/adjustment.selective_color': { cyan: 80 },
+	'layer/adjustment.gradient_map': { stop_color: '#00ff00', reverse: true },
+	'layer/adjustment.edit': { exposure: 2 },
+	'layer/style.drop_shadow': { color: '#0000ff', distance: 20 },
+	'layer/style.inner_glow': { size: 20, composition: 'multiply' },
+	'layer/style.bevel': { style: 'Pillow Emboss', size: 9 },
+	'layer/style.stroke': { size: 8, color: '#00ff00' },
 };
+//point is added by click
+const CURVES = /\.curves$/;
 //layers that are selected or active before command
 const DISTRIBUTE = /^layer\/align\.distribute_/;
 
@@ -121,8 +141,12 @@ async function set_values(page, values) {
 				el.dispatchEvent(new Event('change'));
 			}, values[name]);
 		}
+		else if (type == 'checkbox') {
+			await field.setChecked(values[name]);
+		}
 		else {
 			await field.fill(String(values[name]));
+			await field.dispatchEvent('change');
 		}
 	}
 }
@@ -146,7 +170,11 @@ test('commands are in menu or have shortcut', async ({ page }) => {
 	expect(await page.evaluate(() => window.Recorder.get_commands())).toEqual(commands);
 });
 
-for (const target of commands) {
+//they are not run by menu, or need AI model: see tests below and ai.spec.js
+const OTHER = ['layer/select.select', 'image/crop.crop', 'image/remove_background.remove_background',
+	'image/remove_background.select_subject', 'image/upscale.upscale'];
+
+for (const target of commands.filter((target) => !OTHER.includes(target))) {
 	test('record and play [' + target + ']', async ({ page, context }) => {
 		const report = await open_document(page);
 		await prepare(page, target);
@@ -156,6 +184,9 @@ for (const target of commands) {
 		await page.waitForTimeout(100);
 		if (await popup(page).count() > 0) {
 			await set_values(page, VALUES[target] || {});
+			if (CURVES.test(target)) {
+				await page.locator('#adjustment_curve').click({ position: { x: 100, y: 60 } });
+			}
 			await ok(page);
 		}
 		const recorded = await h.wait_idle(page);
@@ -263,6 +294,179 @@ test('sizes are saved in pixels, settings do not change', async ({ page }) => {
 	const state = await play(page);
 	expect([state.document.width, state.document.height]).toEqual([250, 100]);
 	expect(await settings({})).toBe(true);
+});
+
+const step = (target, params = null) => ({ target, parameter: null, params });
+const import_action = (page, steps, name = 'Test') => page.evaluate((text) => window.Recorder.import_actions(text) != null,
+	JSON.stringify({ type: 'miniPaint actions', version: 1, actions: [{ name, steps }] }));
+const play_action = (page) => page.evaluate(() => window.Recorder.play(window.Recorder.actions.at(-1)));
+
+test('adjustment layer: all sections of dialog, one step, cancel and undo remove it', async ({ page, context }) => {
+	const report = await open_document(page);
+	await record(page);
+	await menu(page, 'layer/adjustment.levels');
+	await expect(steps(page)).toHaveText(['Adjustment Layer: Levels']);
+	await popup(page).locator('[data-id="popup_cancel"]').click();
+	await expect(steps(page)).toHaveCount(0);
+
+	await menu(page, 'layer/adjustment.levels');
+	await set_values(page, { gamma: 2 });
+	await popup(page).locator('#pop_data_channel').selectOption('Red');
+	await set_values(page, { in_black: 90 });
+	await ok(page);
+	await h.wait_idle(page);
+	await expect(steps(page)).toHaveCount(1);
+	await page.evaluate(() => window.State.undo_action());
+	await expect(steps(page)).toHaveCount(0);
+	await page.evaluate(() => window.State.redo_action());
+	await expect(steps(page)).toHaveCount(1);
+
+	//opened from layers panel
+	await page.locator('#layers #layer_adjustment').first().click();
+	await popup(page).locator('#pop_data_channel').selectOption('Blue');
+	await set_values(page, { out_white: 50 });
+	await ok(page);
+	await expect(steps(page)).toHaveCount(2);
+	const recorded = await h.wait_idle(page);
+	await stop(page);
+	expect((await messages(page)).join()).not.toContain('not recorded');
+	const [action] = await get_actions(page);
+	expect(action.steps.map((item) => item.target)).toEqual(['layer/adjustment.levels', 'layer/adjustment.edit']);
+	expect(action.steps[0].params.data).toMatchObject({ kind: 'levels', rgb: { gamma: 2 }, red: { in_black: 90, gamma: 1 } });
+
+	const other = await context.newPage();
+	await open_document(other);
+	const played = await play(other);
+	//number of layer is different, because of canceled one
+	const clean = (state) => ({ ...state.document, layers: state.document.layers.map((layer) => ({ ...layer, id: 0, order: 0, name: '' })) });
+	expect(clean(played)).toEqual(clean(recorded));
+	expect(report.errors).toEqual([]);
+});
+
+test('LUT file is saved in action', async ({ page }) => {
+	const report = await open_document(page);
+	const lines = ['LUT_3D_SIZE 2'];
+	for (let i = 0; i < 8; i++) {
+		lines.push([1 - (i & 1), i >> 1 & 1, i >> 2].join(' '));
+	}
+	await record(page);
+	await menu(page, 'layer/adjustment.color_lookup');
+	await page.locator('#adjustment_lut_file').setInputFiles({ name: 'Red.cube', mimeType: 'text/plain', buffer: Buffer.from(lines.join('\n')) });
+	await expect(page.locator('#adjustment_lut_name')).toHaveText('Red');
+	await ok(page);
+	const recorded = await h.wait_idle(page);
+	await stop(page);
+	await page.evaluate(() => window.State.undo_action());
+	await h.wait_idle(page);
+	expect((await play(page)).document.pixels).toBe(recorded.document.pixels);
+	//text of file is the same data
+	expect(await page.evaluate(() => {
+		var action = window.Recorder.actions[0];
+		var [copy] = window.Recorder.import_actions(window.Recorder.export_actions([action]));
+		return JSON.stringify(copy) == JSON.stringify(action);
+	})).toBe(true);
+	expect(report.errors).toEqual([]);
+});
+
+test('settings of adjustments and styles from file are checked', async ({ page }) => {
+	const report = await open_document(page);
+	const add = (kind, data, method = kind) => import_action(page, [step('layer/adjustment.' + method, { data: { kind, ...data } })]);
+	for (const [kind, data, method] of [
+		['levels', { rgb: { gamma: 'a' } }], ['levels', { rgb: null }], ['levels', {}, 'curves'], ['constructor', {}, 'edit'],
+		['curves', { rgb: [[0, 0]] }], ['curves', { rgb: [[0, 0], [255, 999]] }], ['curves', { rgb: 'a' }],
+		['gradient_map', { stops: [[0, '<b>'], [255, '#ffffff']] }], ['black_white', { tint_color: 'red' }],
+		['exposure', { exposure: null }], ['color_lookup', { size: 2, table: 'AAAA' }], ['color_lookup', { size: 1000 }],
+	]) {
+		expect(await add(kind, data, method), JSON.stringify([kind, data])).toBe(false);
+	}
+	expect(await import_action(page, [step('image/flip.vertical', { data: { kind: 'levels' } })])).toBe(false);
+	expect(await import_action(page, [step('image/adjust.curves', { data: { kind: 'levels' } })])).toBe(false);
+
+	//unknown values are removed, missing ones are default
+	expect(await add('exposure', { exposure: 1, other: '<b>' })).toBe(true);
+	expect(await play_action(page)).toBe(true);
+	expect(await page.evaluate(() => window.AppConfig.layer.data)).toEqual({ kind: 'exposure', exposure: 1, offset: 0, gamma: 1 });
+	//active layer has other kind
+	expect(await add('levels', {}, 'edit')).toBe(true);
+	expect(await play_action(page)).toBe(false);
+
+	//style of resized document can be bigger than range of dialog
+	await page.evaluate(() => window.Layers.select(window.AppConfig.layers[0].id));
+	expect(await import_action(page, [step('layer/style.stroke', { size: 300, position: 'Inside', color: '#ff0000', opacity: 100 })])).toBe(true);
+	expect(await play_action(page)).toBe(true);
+	expect(await page.evaluate(() => window.AppConfig.layer.styles.stroke)).toEqual({ size: 300, position: 'inside', color: '#ff0000', opacity: 100 });
+	expect(await import_action(page, [step('layer/style.stroke', { color: 'red' })])).toBe(true);
+	expect(await play_action(page)).toBe(false);
+	expect(report.errors).toEqual([]);
+});
+
+test('selected layers are recorded by their place', async ({ page, context }) => {
+	const report = await open_document(page);
+	const row = (page, name) => page.locator('#layers .layer_name', { hasText: name });
+	await record(page);
+	await row(page, 'Smoke background').click();
+	await menu(page, 'effects/common/invert.invert');
+	await ok(page);
+	await h.wait_idle(page);
+	await row(page, 'Smoke top').click({ modifiers: ['Control'] });
+	await menu(page, 'layer/group.group');
+	const recorded = await h.wait_idle(page);
+	await stop(page);
+	expect((await messages(page)).join()).not.toContain('not recorded');
+	await expect(steps(page)).toHaveText(['Select Layer', /Negative/, 'Select Layer', /Group/]);
+	const [action] = await get_actions(page);
+	expect([action.steps[0].params, action.steps[2].params]).toEqual([{ position: 0, selected: '' }, { position: 0, selected: '1' }]);
+
+	const other = await context.newPage();
+	await open_document(other);
+	const played = await play(other);
+	expect(played.document).toEqual(recorded.document);
+
+	//there is no such layer
+	for (const params of [{ position: 9 }, { position: 0, selected: '1,9' }, { position: 'length' }, null]) {
+		expect(await import_action(other, [step('layer/select.select', params)])).toBe(true);
+		expect(await play_action(other)).toBe(false);
+	}
+	expect(report.errors).toEqual([]);
+});
+
+test('crop keeps its proportions in document of other size', async ({ page, context }) => {
+	const report = await open_document(page);
+	await record(page);
+	await page.keyboard.press('c');
+	await h.wait_idle(page);
+	const box = await h.get_canvas_box(page);
+	const scale = await page.evaluate((width) => width / window.AppConfig.WIDTH, box.width);
+	await page.mouse.move(box.x + 40 * scale, box.y + 30 * scale);
+	await page.mouse.down();
+	await page.mouse.move(box.x + 240 * scale, box.y + 130 * scale, { steps: 3 });
+	await page.mouse.up();
+	await h.wait_idle(page);
+	await expect(steps(page)).toHaveCount(0);
+	await page.evaluate(() => window.Layers.Base_gui.GUI_tools.tools_modules.crop.object.on_params_update());
+	const recorded = await h.wait_idle(page);
+	await expect(steps(page)).toHaveText(['Crop']);
+	await stop(page);
+	expect((await messages(page)).join()).not.toContain('not recorded');
+
+	const other = await context.newPage();
+	await open_document(other);
+	const start = await h.wait_idle(other);
+	const played = await play(other);
+	expect(played.document).toEqual(recorded.document);
+	await h.check_undo_redo(other, start, played);
+
+	const get_area = (params, width, height) => other.evaluate(([params, width, height]) =>
+		window.Layers.Base_gui.modules['image/crop'].get_area(params, width, height), [params, width, height]);
+	const square = { x: 50, y: 0, width: 300, height: 300, document_width: 400, document_height: 300 };
+	expect(await get_area(square, 800, 600)).toEqual({ x: 100, y: 0, width: 600, height: 600 });
+	expect(await get_area(square, 300, 400)).toEqual({ x: 0, y: 50, width: 300, height: 300 });
+	expect(await get_area({ ...square, x: 100 }, 1000, 100)).toEqual({ x: 575, y: 0, width: 100, height: 100 });
+	for (const params of [null, {}, { ...square, x: -1 }, { ...square, width: 1000 }]) {
+		expect(await import_action(other, [step('image/crop.crop', params)])).toBe(true);
+		expect(await play_action(other)).toBe(false);
+	}
+	expect(report.errors).toEqual([]);
 });
 
 //playing

@@ -10,6 +10,9 @@ import Helper_class from './../../libs/helpers.js';
 import Tools_translate_class from './../../modules/tools/translate.js';
 import filesaver from './../../../../node_modules/file-saver/dist/FileSaver.min.js';
 
+//longer data of step is not shown whole
+const MAX_VALUE = 300;
+
 var template = `
 	<div class="layers_toolbar actions_toolbar" role="toolbar">
 		<button type="button" class="action_record trn" id="action_record" title="Record / Stop" aria-pressed="false"></button>
@@ -145,7 +148,8 @@ class GUI_actions_class {
 			var row = document.createElement('li');
 			var name = document.createElement('span');
 			name.className = 'step_name';
-			name.title = Object.entries(step.params || {}).map(([key, value]) => key + ': ' + (value ?? '')).join('\n');
+			name.title = Object.entries(step.params || {}).map(([key, value]) => key + ': '
+				+ (value != null && typeof value == 'object' ? JSON.stringify(value).slice(0, MAX_VALUE) : value ?? '')).join('\n');
 			app.Recorder.get_step_names(step).forEach((text, i) => {
 				if (i > 0) {
 					name.append(': ');

@@ -108,7 +108,7 @@ class Image_adjust_class {
 				}
 				data = new_data;
 				draw();
-				app.State.do_action(
+				return app.State.do_action(
 					new app.Actions.Bundle_action(kind, ACTIONS[kind], [
 						new app.Actions.Update_layer_image_action(canvas, layer.id),
 					])

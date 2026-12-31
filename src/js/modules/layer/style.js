@@ -4,7 +4,7 @@ import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import {
 	STYLE_TITLES, STROKE_POSITIONS, GLOW_SOURCES, BEVEL_STYLES, BEVEL_DIRECTIONS, GRADIENT_STYLES, get_default_style,
-	get_valid_styles,
+	get_valid_styles, get_value_limits,
 } from './../../libs/layer-styles.js';
 import { BLEND_MODES } from './../../libs/adjustments.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
@@ -255,6 +255,7 @@ class Layer_style_class {
 			live: true,
 			params: this.get_params(type, values),
 			on_load: (params) => {
+				opened = { layer_id: layer_id, close: () => this.POP.hide(false) };
 				set_styles(get_styles(params));
 			},
 			on_change: (params) => {
@@ -267,7 +268,7 @@ class Layer_style_class {
 					|| (old_style && JSON.stringify(styles) == JSON.stringify(original))) {
 					return;
 				}
-				this.save(layer_id, styles, (old_style ? 'Edit ' : 'Add ') + STYLE_TITLES[type]);
+				return this.save(layer_id, styles, (old_style ? 'Edit ' : 'Add ') + STYLE_TITLES[type]);
 			},
 			on_close: () => {
 				opened = null;
@@ -277,7 +278,6 @@ class Layer_style_class {
 				}
 			},
 		});
-		opened = { layer_id: layer_id, close: () => this.POP.hide(false) };
 	}
 
 	/**
@@ -330,7 +330,9 @@ class Layer_style_class {
 				result.type = 'color';
 			}
 			else if (Array.isArray(range)) {
-				result.range = [Math.min(range[0], value), Math.max(range[1], value)];
+				//recorded action can have bigger value, if document of its layer was resized
+				result.range = app.Recorder.is_playing() ? get_value_limits(type, name)
+					: [Math.min(range[0], value), Math.max(range[1], value)];
 				//resized with document
 				result.step = Number.isInteger(value) ? 1 : 0.1;
 			}

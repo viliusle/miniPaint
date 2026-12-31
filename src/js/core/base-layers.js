@@ -916,6 +916,7 @@ class Base_layers_class {
 	set_extra_selection(ids) {
 		ids = ids.map((id) => parseInt(id)).filter((id) => config.layer != null && id !== config.layer.id);
 		this.extra_selection = ids.length > 0 ? { active_id: config.layer.id, ids: ids } : null;
+		app.Recorder.on_extra_selection();
 		this.Base_gui.GUI_layers.render_layers();
 		config.need_render = true;
 	}

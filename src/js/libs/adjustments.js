@@ -124,6 +124,64 @@ export function get_default_data(kind) {
 	return data;
 }
 
+/**
+ * checks data that can be from any file
+ *
+ * @param {*} data
+ * @returns {object|null} new data with only known values, missing ones are default. Null if any value is wrong.
+ */
+export function get_valid_data(data) {
+	try {
+		var result = get_default_data(data.kind);
+	}
+	catch {
+		return null;
+	}
+	var is_byte = (value) => Number.isFinite(value) && value >= 0 && value <= 255;
+	var is_list = (value, callback) => Array.isArray(value) && value.length >= 2 && value.length <= 256
+		&& value.every((item) => Array.isArray(item) && item.length == 2 && callback(item));
+	var is_color = (value) => typeof value == 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+	if (data.kind == 'color_lookup') {
+		var { name = '', size = 0, table = null, curve = null } = data;
+		if (typeof name != 'string' || !Number.isInteger(size) || size < 0 || size > MAX_TABLE_SIZE
+			|| (table !== null && (size < 2 || decode_bytes(table, size ** 3 * 3) == null))
+			|| (curve !== null && decode_bytes(curve, 256 * 3) == null)) {
+			return null;
+		}
+		return Object.assign(result, { name: name.slice(0, 200), size, table, curve });
+	}
+
+	//returns false if something is wrong
+	var copy = (from, to) => Object.keys(to).every((key) => {
+		var value = from[key];
+		if (value === undefined) {
+			return true;
+		}
+		var is_valid = typeof value == typeof to[key];
+		if (key == 'stops') {
+			is_valid = is_list(value, ([position, color]) => is_byte(position) && is_color(color));
+		}
+		else if (Array.isArray(to[key])) {
+			is_valid = is_list(value, (point) => point.every(is_byte));
+		}
+		else if (typeof to[key] == 'object') {
+			return value !== null && typeof value == 'object' && copy(value, to[key]);
+		}
+		else if (typeof to[key] == 'number') {
+			is_valid = Number.isFinite(value);
+		}
+		else if (key == 'tint_color') {
+			is_valid = is_color(value);
+		}
+		if (is_valid) {
+			to[key] = Array.isArray(value) ? value.map((item) => [...item]) : value;
+		}
+		return is_valid;
+	});
+	return copy(data, result) ? result : null;
+}
+
 function clamp(value, min = 0, max = 1) {
 	return value < min ? min : (value > max ? max : value);
 }

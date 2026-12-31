@@ -91,6 +91,16 @@ export function get_default_style(type) {
 }
 
 /**
+ * @param {string} type key of STYLE_TITLES
+ * @param {string} name number field of style
+ * @returns {int[]} [min, max]
+ */
+export function get_value_limits(type, name) {
+	var kind = STYLES[type].fields[name][0];
+	return { size: [0, MAX_SIZE], percent: [0, 100], angle: [-360, 360], altitude: [0, 90] }[kind] || kind;
+}
+
+/**
  * returns style with valid values, colors are [r, g, b]
  */
 function normalize_style(type, value) {
@@ -112,7 +122,7 @@ function normalize_style(type, value) {
 			item = kind.includes(item) ? item : default_value;
 		}
 		else {
-			var [min, max] = { size: [0, MAX_SIZE], percent: [0, 100], angle: [-360, 360], altitude: [0, 90] }[kind] || kind;
+			var [min, max] = get_value_limits(type, name);
 			item = parseFloat(item);
 			item = isNaN(item) ? default_value : Math.min(max, Math.max(min, item));
 		}

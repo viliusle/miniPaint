@@ -83,7 +83,8 @@ Spec files:
   broken files, cancel, recorded actions (same result as in opened document, failed steps), PSD and JSON, current document and
   settings do not change.
 - **actions.spec.js** - recorded actions: every command of `COMMANDS` in `core/base-actions.js` is recorded, played on new document and
-  gives the same document, with undo/redo. Undo and cancel while recording, not recorded changes, units, failed step, wrong files.
+  gives the same document, with undo/redo. Undo and cancel while recording, not recorded changes, units, failed step, wrong files,
+  settings of adjustments and styles, LUT, selected layers, crop in document of other size. AI commands are in ai.spec.js.
 - **autosave.spec.js** - documents saved in browser (IndexedDB): Quick Save / Quick Load, autosave, restoring after tab was closed,
   several tabs, full storage.
 - **sample.spec.js** - sample document (Help > Open Sample Image, `images/sample.json`) and JSON saved by version 4.7.1
@@ -96,7 +97,8 @@ Spec files:
   Help > Keyboard Shortcuts), History panel, panels (collapse, order, floating, hidden, width, remembered layout), preview (proportions, navigation, zoom), status bar, themes.
 - **colors.spec.js** - colors panel and color picker dialog: hex input, alpha, exact slider values, swatches, recent colors.
 - **ai.spec.js** - remove background, select subject (with a tiny model made in the test, nothing is downloaded), AI upscale with the
-  real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU.
+  real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU,
+  recorded actions and batch with AI.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
   (only selected part is computed).
 - **results.spec.js** - exact results of older tools and modules: fill (colors, contiguous, layers bigger than document, rotated,

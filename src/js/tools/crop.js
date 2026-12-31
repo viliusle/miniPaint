@@ -171,7 +171,7 @@ class Crop_class extends Base_tools_class {
 	}
 
 	/**
-	 * do actual crop
+	 * button "Crop"
 	 */
 	async on_params_update() {
 		var params = this.getParams();
@@ -190,6 +190,18 @@ class Crop_class extends Base_tools_class {
 		selection.width = Math.min(selection.width, config.WIDTH - selection.x);
 		selection.height = Math.min(selection.height, config.HEIGHT - selection.y);
 
+		var area = { x: selection.x, y: selection.y, width: selection.width, height: selection.height };
+		await app.Recorder.record_change('image/crop.crop',
+			{ ...area, document_width: config.WIDTH, document_height: config.HEIGHT }, () => this.crop(area));
+	}
+
+	/**
+	 * do actual crop
+	 *
+	 * @param {{x: number, y: number, width: number, height: number}} selection inside of document
+	 * @returns {Promise<object>} result of State.do_action()
+	 */
+	async crop(selection) {
 		let actions = [];
 
 		for (var i in config.layers) {
@@ -294,7 +306,7 @@ class Crop_class extends Base_tools_class {
 		if (selection_action) {
 			actions.push(selection_action);
 		}
-		await app.State.do_action(
+		return app.State.do_action(
 			new app.Actions.Bundle_action('crop_tool', 'Crop Tool', actions),
 			{ ignore_locks: true }
 		);

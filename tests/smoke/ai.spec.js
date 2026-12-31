@@ -615,3 +615,105 @@ test('remove tool AI: content of lower resolution is refined with details of ima
 	expect(await h.get_alert_errors(page)).toEqual([]);
 	expect(app.errors).toEqual([]);
 });
+
+//recorded actions
+
+const import_action = (page, targets) => page.evaluate((steps) => {
+	window.Recorder.import_actions(JSON.stringify({ type: 'miniPaint actions', version: 1, actions: [{ name: 'AI', steps }] }));
+}, targets.map((target) => ({ target, params: target == 'image/upscale.upscale' ? { scale: '2x', layers: 'All' } : null })));
+
+test('AI commands are recorded and played, download is asked once before action starts', async ({ page }) => {
+	const app = await setup(page);
+	await page.evaluate(() => window.__add_subject());
+	const before = await h.wait_idle(page);
+	await page.evaluate(() => window.Recorder.record());
+	expect((await run_ai(page, SUBJECT)).asked).toBe(true);
+	await run_ai(page, REMOVE);
+	const { state: recorded } = await run_ai(page, 'image/upscale.upscale');
+	await page.evaluate(() => window.Recorder.stop());
+	const action = await page.evaluate(() => window.Recorder.actions[0]);
+	expect(action.steps).toEqual([
+		{ target: SUBJECT, parameter: null, params: null },
+		{ target: REMOVE, parameter: null, params: null },
+		{ target: 'image/upscale.upscale', parameter: null, params: { scale: '2x', layers: 'All' } },
+	]);
+
+	await page.evaluate(async () => {
+		await window.State.go_to(window.State.action_history_index - 3);
+		for (var name of await caches.keys()) await caches.delete(name);
+	});
+	expect((await h.wait_idle(page)).document).toEqual(before.document);
+	const play = () => page.evaluate(() => {
+		window.__played = null;
+		window.Recorder.play(window.Recorder.actions[0]).then((result) => {
+			window.__played = result;
+		});
+	});
+	const popup = page.locator('#popups .popup');
+	await play();
+	await expect(popup).toContainText('models.test');
+	await page.click('#popups [data-id="popup_cancel"]');
+	await page.waitForFunction(() => window.__played === false);
+	expect((await h.wait_idle(page)).document).toEqual(before.document);
+	await expect(page.locator('.actions_blocker')).toHaveCount(0);
+
+	await play();
+	await page.click('#popups [data-id="popup_ok"]');
+	await page.waitForFunction(() => window.__played === true, null, { timeout: 50000 });
+	await expect(popup).toHaveCount(0);
+	const played = await h.wait_idle(page);
+	expect(played.document).toEqual(recorded.document);
+	expect(played.history).toBe(before.history + 1);
+	expect(await h.get_alert_errors(page)).toEqual([]);
+	expect(app.errors).toEqual([]);
+});
+
+test('canceled AI step stops the action', async ({ page }) => {
+	const app = await setup(page, { respond: () => {} }); //download never ends
+	await page.evaluate(() => window.__add_subject());
+	const before = await h.wait_idle(page);
+	await import_action(page, [REMOVE, 'image/flip.vertical']);
+	await page.evaluate(() => {
+		window.Recorder.play(window.Recorder.actions[0]).then((result) => {
+			window.__played = result;
+		});
+	});
+	await page.click('#popups [data-id="popup_ok"]');
+	await page.locator('.ai_progress button').click();
+	await page.waitForFunction(() => window.__played === false);
+	expect((await h.wait_idle(page)).document).toEqual(before.document);
+	expect((await h.get_alert_errors(page)).join()).toContain('step failed: 1.');
+	expect(app.errors).toEqual([]);
+});
+
+test('batch with AI: asks once before start, all files are processed', async ({ page }) => {
+	const app = await setup(page);
+	await import_action(page, [REMOVE]);
+	const images = await page.evaluate(() => [200, 240].map((width) => window.__canvas(width, 100, (ctx) => {
+		ctx.fillRect(0, 0, width, 100);
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(50, 25, 100, 50);
+	}).toDataURL().split(',')[1]));
+	await run_menu(page, 'file/batch.batch');
+	await page.locator('#batch_files').setInputFiles(images.map((data, i) => (
+		{ name: i + '.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })));
+	await page.locator('#pop_data_action').selectOption({ label: 'AI' });
+	const ok = page.locator('#popups [data-id="popup_ok"]');
+
+	//canceled: settings are shown again
+	await ok.click();
+	await expect(page.locator('#popups .popup')).toContainText('models.test');
+	await page.click('#popups [data-id="popup_cancel"]');
+	await expect(page.locator('#batch_count')).toHaveText('2');
+	expect(app.downloads).toBe(0);
+
+	await ok.click();
+	await expect(page.locator('#popups .popup')).toContainText('models.test');
+	const [download] = await Promise.all([page.waitForEvent('download', { timeout: 50000 }), ok.click()]);
+	expect(download.suggestedFilename()).toBe('images.zip');
+	await expect(page.locator('#batch_status')).toContainText('Saved files: 2');
+	await expect(page.locator('#batch_errors')).toHaveCount(0);
+	expect(app.downloads).toBe(1);
+	expect(app.external).toEqual([]);
+	expect(app.errors).toEqual([]);
+});

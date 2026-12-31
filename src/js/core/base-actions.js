@@ -6,6 +6,8 @@
 import app from './../app.js';
 import Tools_translate_class from './../modules/tools/translate.js';
 import Helper_class from './../libs/helpers.js';
+import { get_valid_data } from './../libs/adjustments.js';
+import { ask_download } from './../libs/ai/ai.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 
 const STORAGE_KEY = 'actions';
@@ -17,21 +19,26 @@ const MAX_TEXT = 1000;
 
 /**
  * Commands that can be recorded: module => methods. Command must return result of State.do_action() (also from on_finish
- * of its dialog), and must not have own data in dialog. Everything else is not recorded.
+ * of its dialog). If dialog has own data, on_record must return it. Everything else is not recorded.
  */
 const COMMANDS = {
 	'edit/fill': ['fill'],
 	'edit/selection': ['delete', 'select_all', 'deselect', 'reselect', 'invert', 'color_range', 'path_to_selection', 'border',
 		'smooth', 'feather', 'expand', 'contract'],
+	'image/remove_background': ['remove_background', 'select_subject'],
+	'image/crop': ['crop'],
 	'image/size': ['size'],
 	'image/trim': ['trim'],
 	'image/resize': ['resize'],
+	'image/upscale': ['upscale'],
 	'image/rotate': ['rotate', 'left', 'right'],
 	'image/skew': ['skew'],
 	'image/flip': ['vertical', 'horizontal'],
+	'image/adjust': ['levels', 'curves'],
 	'image/vibrance': ['vibrance'],
 	'image/auto_adjust': ['auto_adjust', 'auto_contrast'],
 	'image/decrease_colors': ['decrease_colors'],
+	'layer/select': ['select'],
 	'layer/new': ['new', 'new_selection'],
 	'layer/duplicate': ['duplicate', 'via_copy', 'via_cut'],
 	'layer/visibility': ['toggle'],
@@ -46,7 +53,10 @@ const COMMANDS = {
 	'layer/clip': ['clip'],
 	'layer/rename': ['rename'],
 	'layer/clear': ['clear'],
-	'layer/style': ['clear'],
+	'layer/adjustment': ['brightness_contrast', 'levels', 'curves', 'exposure', 'vibrance', 'hue_saturation', 'color_balance',
+		'black_white', 'channel_mixer', 'selective_color', 'gradient_map', 'color_lookup', 'edit'],
+	'layer/style': ['drop_shadow', 'inner_shadow', 'outer_glow', 'inner_glow', 'bevel', 'stroke', 'color_overlay',
+		'gradient_overlay', 'clear'],
 	'layer/group': ['new', 'group', 'ungroup'],
 	'layer/mask': ['add', 'add_hidden', 'edit', 'toggle_enabled', 'invert', 'apply', 'delete'],
 	'layer/differences': ['differences'],
@@ -99,14 +109,41 @@ const COMMANDS = {
 	'tools/replace_color': ['replace_color'],
 };
 
-//commands without dialog that depend on other settings: module has get_params(), method gets them as second argument
-const COMMANDS_WITH_PARAMS = ['edit/fill.fill'];
+//commands without dialog that depend on other settings: module has get_params()
+const COMMANDS_WITH_SETTINGS = ['edit/fill.fill'];
+
+//modules without dialog while action is playing: methods get saved values as second argument
+const MODULES_WITH_PARAMS = ['edit/fill', 'image/crop', 'layer/adjustment', 'layer/select'];
+
+//modules that save params.data: settings of adjustment, see libs/adjustments.js
+const MODULES_WITH_DATA = ['image/adjust', 'layer/adjustment'];
+
+//steps that are not menu commands, they are recorded by other code: command => name
+const OTHER_STEPS = {
+	'layer/select.select': 'Select Layer',
+	'image/crop.crop': 'Crop',
+};
+
+//commands that need AI model from other website, see libs/ai/models.js
+const COMMAND_MODELS = {
+	'image/remove_background.remove_background': 'background',
+	'image/remove_background.select_subject': 'background',
+};
 
 //history steps that are not changes of document
-const SILENT_ACTIONS = ['activate_tool'];
+const SILENT_ACTIONS = ['activate_tool', 'set_selection'];
 
 //user must not change the document while action is playing
 const BLOCKED_EVENTS = ['keydown', 'keyup', 'paste', 'drop'];
+
+/**
+ * @param {Base_action} parent
+ * @param {Base_action} action
+ * @returns {boolean} true if it is the same action, or it was merged into parent
+ */
+function contains_action(parent, action) {
+	return parent === action || (parent?.actions_to_do || []).some((child) => contains_action(child, action));
+}
 
 var instance = null;
 
@@ -136,7 +173,7 @@ class Base_actions_class {
 		this.recording = null; //{action, steps}: steps also have history action, and done: false if it is undone
 		this.command = null; //recorded command, while its method is called
 		this.running = new Set(); //recorded commands that are changing the document
-		this.unclaimed = []; //history actions that do not belong to finished commands
+		this.unclaimed = []; //{action, params} history actions that do not belong to finished commands
 		this.notice = null;
 		this.playing = false;
 		this.replay = null; //played step, while its method is called
@@ -250,6 +287,26 @@ class Base_actions_class {
 		return config;
 	}
 
+	/**
+	 * For commands that show dialog later, not immediately when they are called: dialog will still belong to the command.
+	 * If command already changed the document, dialog must merge its change into the same history step.
+	 *
+	 * @param {function} callback shows dialog
+	 * @returns {function}
+	 */
+	keep_command(callback) {
+		var command = this.command;
+		return (...args) => {
+			this.command = command;
+			try {
+				return callback(...args);
+			}
+			finally {
+				this.command = null;
+			}
+		};
+	}
+
 	//recording
 
 	record() {
@@ -285,14 +342,8 @@ class Base_actions_class {
 	}
 
 	record_command(object, method, target, parameter) {
-		var command = {
-			recording: this.recording,
-			target: target,
-			parameter: parameter,
-			params: COMMANDS_WITH_PARAMS.includes(target) ? this.clean_params(object.get_params()) : null,
-			has_dialog: false,
-			promise: null,
-		};
+		var params = COMMANDS_WITH_SETTINGS.includes(target) ? this.clean_params(object.get_params()) : null;
+		var command = this.create_command(target, parameter, params);
 		this.run_recorded(command, () => {
 			this.command = command;
 			try {
@@ -302,6 +353,33 @@ class Base_actions_class {
 				this.command = null;
 			}
 		});
+	}
+
+	create_command(target, parameter, params) {
+		return {
+			recording: this.recording,
+			target: target,
+			parameter: parameter,
+			params: params,
+			has_dialog: false,
+			promise: null,
+			step: null, //recorded step
+		};
+	}
+
+	/**
+	 * records change that is not made by menu command
+	 *
+	 * @param {string} target command that repeats it, one of OTHER_STEPS
+	 * @param {object} params
+	 * @param {function} callback makes the change, returns result of State.do_action()
+	 * @returns {*} result of callback
+	 */
+	record_change(target, params, callback) {
+		if (!this.is_recording()) {
+			return callback();
+		}
+		return this.run_recorded(this.create_command(target, null, this.clean_params(params)), callback);
 	}
 
 	/**
@@ -340,14 +418,55 @@ class Base_actions_class {
 		if (this.recording == null || this.recording !== command.recording) {
 			return;
 		}
-		this.recording.steps.push({
+		if (command.step != null) {
+			//dialog of command that already has a step, see keep_command(). If its change was not merged into that step,
+			//something else was done before it, so it stays not recorded.
+			if (contains_action(action, command.step.action)) {
+				command.step.params = command.params;
+				command.step.action = action;
+				this.update_recorded();
+			}
+			return;
+		}
+		command.step = {
 			target: command.target,
 			parameter: command.parameter,
 			params: command.params,
 			action: action,
 			done: true,
-		});
+		};
+		this.recording.steps.push(command.step);
 		this.update_recorded();
+	}
+
+	/**
+	 * Selected layers, as params of step. Layers have other ids and names in other documents, so their places are used:
+	 * 0 is the lowest layer, layers of groups are counted too.
+	 *
+	 * @returns {{position: int, selected: string}} selected: places of other selected layers, separated by comma
+	 */
+	get_selected_params() {
+		var layers = app.Layers.get_sorted_layers().reverse();
+		var [position, ...selected] = app.Layers.get_selected_layers().map((layer) => layers.indexOf(layer));
+		return { position: position, selected: selected.join(',') };
+	}
+
+	/**
+	 * other layers were selected together with active one, it is not in history
+	 */
+	on_extra_selection() {
+		if (!this.is_recording() || this.running.size > 0 || app.Layers.get_selected_layers().length == 0) {
+			return;
+		}
+		var target = 'layer/select.select';
+		var last = this.recording.steps.filter((step) => step.done).pop();
+		if (last?.target == target && last.action == null) {
+			//only the last selection matters
+			last.params = this.get_selected_params();
+			this.update_recorded();
+			return;
+		}
+		this.add_step(this.create_command(target, null, this.get_selected_params()));
 	}
 
 	/**
@@ -367,21 +486,27 @@ class Base_actions_class {
 	 */
 	on_action(action) {
 		if (this.is_recording() && !SILENT_ACTIONS.includes(action.action_id)) {
-			this.unclaimed.push(action);
+			//layers can change until running commands are finished
+			var params = action.action_id == 'select_layer' ? this.get_selected_params() : null;
+			this.unclaimed.push({ action, params });
 			this.check_unclaimed();
 		}
 	}
 
 	/**
-	 * warns about changes that were not made by recorded commands
+	 * warns about changes that were not made by recorded commands. Selecting of layer is recorded.
 	 */
 	check_unclaimed() {
 		if (this.running.size > 0 || !this.is_recording()) {
 			return;
 		}
 		var claimed = this.recording.steps.map((step) => step.action);
-		var is_lost = this.unclaimed.some((action) => !claimed.includes(action));
+		var unclaimed = this.unclaimed.filter(({ action }) => !claimed.includes(action));
 		this.unclaimed = [];
+		for (var { action, params } of unclaimed.filter((item) => item.params != null)) {
+			this.add_step(this.create_command('layer/select.select', null, params), action);
+		}
+		var is_lost = unclaimed.some((item) => item.params == null);
 		if (is_lost) {
 			this.warn_not_recorded();
 		}
@@ -408,15 +533,13 @@ class Base_actions_class {
 			return;
 		}
 		var { action_history, action_history_index } = app.State;
-		//next change can be merged into last history step
-		var contains = (parent, action) => parent === action
-			|| (parent.actions_to_do || []).some((child) => contains(child, action));
 		var changed = false;
 		this.recording.steps = this.recording.steps.filter((step) => {
 			if (step.action == null) {
 				return true;
 			}
-			var index = action_history.findIndex((parent) => contains(parent, step.action));
+			//next change can be merged into last history step
+			var index = action_history.findIndex((parent) => contains_action(parent, step.action));
 			if (index == -1) {
 				//too old for history, or it was undone and can not be returned anymore
 				return step.done;
@@ -434,28 +557,51 @@ class Base_actions_class {
 	//playing
 
 	/**
+	 * asks before AI models that action needs are downloaded first time. Steps do not ask while action is playing.
+	 *
+	 * @param {object} action
+	 * @returns {Promise<boolean>} false if user does not want it
+	 */
+	async confirm_models(action) {
+		var models = new Set(action.steps.map((step) => COMMAND_MODELS[step.target]).filter(Boolean));
+		for (var name of models) {
+			if (!await ask_download(name)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * plays action on current document, one undo step
 	 *
 	 * @param {object} action
+	 * @param {object} [options]
+	 * @param {boolean} [options.is_confirmed] confirm_models() was already called
 	 * @returns {Promise<boolean>} false if it was not played, or stopped at failed step
 	 */
-	async play(action) {
+	async play(action, { is_confirmed = false } = {}) {
 		if (this.playing || this.is_recording() || action.steps.length == 0
 			|| document.querySelector('#popups .popup') != null) {
 			return false;
 		}
 		this.playing = true;
 		this.step_errors = [];
-		var unblock = this.block_user();
+		var unblock = null;
 		this.update_gui();
 		try {
+			if (!is_confirmed && action.steps.some((step) => COMMAND_MODELS[step.target] != undefined)
+				&& !await this.confirm_models(action)) {
+				return false;
+			}
+			unblock = this.block_user();
 			await app.GUI.finish_tool_changes();
 			await app.State.queue;
 			return await app.State.run_as_one_step('play_action', action.name, () => this.play_steps(action.steps));
 		}
 		finally {
 			this.playing = false;
-			unblock();
+			unblock?.();
 			this.update_gui();
 		}
 	}
@@ -493,7 +639,7 @@ class Base_actions_class {
 		var replay = { step: step, has_dialog: false, result: undefined };
 		this.last_error = null;
 		try {
-			var args = COMMANDS_WITH_PARAMS.includes(step.target) && step.params != null ? [step.params] : [];
+			var args = MODULES_WITH_PARAMS.includes(module) && step.params != null ? [step.params] : [];
 			this.replay = replay;
 			try {
 				var result = app.GUI.modules[module][method](step.parameter, ...args);
@@ -629,6 +775,9 @@ class Base_actions_class {
 	 * @returns {string[]} names of submenus and menu item, in English
 	 */
 	get_step_names(step) {
+		if (Object.hasOwn(OTHER_STEPS, step.target)) {
+			return [OTHER_STEPS[step.target]];
+		}
 		return app.Shortcuts.commands.get(app.Shortcuts.get_menu_command(step.target, step.parameter)).path;
 	}
 
@@ -695,7 +844,12 @@ class Base_actions_class {
 			return null;
 		}
 		var parameter = step.parameter ?? null;
-		if ((parameter !== null && typeof parameter != 'string')
+		if (Object.hasOwn(OTHER_STEPS, step.target)) {
+			if (parameter !== null) {
+				return null;
+			}
+		}
+		else if ((parameter !== null && typeof parameter != 'string')
 			|| !app.Shortcuts.commands.has(app.Shortcuts.get_menu_command(step.target, parameter))) {
 			return null;
 		}
@@ -705,9 +859,18 @@ class Base_actions_class {
 		if (typeof step.params != 'object' || Array.isArray(step.params)) {
 			return null;
 		}
-		var entries = Object.entries(step.params);
+		var [module, method] = step.target.split('.');
+		var { data, ...values } = step.params;
+		if (data !== undefined) {
+			data = MODULES_WITH_DATA.includes(module) ? get_valid_data(data) : null;
+			if (data == null || (method != 'edit' && data.kind != method)) {
+				return null;
+			}
+			values.data = data;
+		}
+		var entries = Object.entries(values);
 		var is_valid = entries.length <= MAX_PARAMS && entries.every(([name, value]) => /^[a-z]\w*$/i.test(name)
-			&& (value === null || typeof value == 'boolean' || Number.isFinite(value)
+			&& (value === data || value === null || typeof value == 'boolean' || Number.isFinite(value)
 				|| (typeof value == 'string' && value.length <= MAX_TEXT)));
 		return is_valid ? { target: step.target, parameter: parameter, params: Object.fromEntries(entries) } : null;
 	}
@@ -760,8 +923,11 @@ class Base_actions_class {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(this.actions));
 		}
 		catch (error) {
-			//storage is disabled, actions work until page is closed
+			//storage is disabled or full, actions work until page is closed
 			console.warn(error);
+			if (error.name == 'QuotaExceededError') {
+				alertify.error('Actions are not saved: browser storage is full. Export them to a file.');
+			}
 		}
 	}
 

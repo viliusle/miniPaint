@@ -3,6 +3,7 @@
  * never sent anywhere. Worker, its runtime and models are loaded on first use.
  */
 
+import app from './../../app.js';
 import models from './models.js';
 import config from './../../config.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
@@ -59,12 +60,23 @@ export async function needs_download(name) {
 }
 
 /**
- * asks user before the first download of model from other website
+ * Asks user before the first download of model. Nothing is asked while recorded action is playing: it was done for all its
+ * steps before, see app.Recorder.confirm_models().
  *
  * @param {string} name
  * @returns {Promise<boolean>} true if model can be used
  */
 export async function confirm_download(name) {
+	return app.Recorder.is_playing() || ask_download(name);
+}
+
+/**
+ * asks user before the first download of model from other website
+ *
+ * @param {string} name
+ * @returns {Promise<boolean>} true if model can be used
+ */
+export async function ask_download(name) {
 	if (!await needs_download(name)) {
 		return true;
 	}
@@ -293,6 +305,7 @@ export async function inpaint_canvas_ai(source, mask_canvas, bounds, options) {
  * @param {string} title what is done, e.g. 'Upscaling'
  * @param {function} task async function({on_progress, signal})
  * @returns {Promise<*>} result of task, undefined if it failed or was canceled
+ * @throws {Canceled_error} only while recorded action is playing: it must stop
  */
 export async function run_with_progress(title, task) {
 	if (running) {
@@ -340,6 +353,9 @@ export async function run_with_progress(title, task) {
 		if (!(error instanceof Canceled_error)) {
 			console.warn(error);
 			alertify.error(Helper.escapeHtml(error.message));
+		}
+		else if (app.Recorder.is_playing()) {
+			throw error;
 		}
 	}
 	finally {

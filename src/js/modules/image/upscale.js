@@ -36,7 +36,7 @@ class Image_upscale_class {
 				},
 			],
 			on_finish: (params) => {
-				this.do_upscale(parseInt(params.scale), params.layers == 'All');
+				return this.do_upscale(parseInt(params.scale), params.layers == 'All');
 			},
 		});
 	}

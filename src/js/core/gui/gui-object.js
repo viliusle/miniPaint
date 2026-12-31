@@ -372,7 +372,7 @@ class GUI_object_class {
 		if (app.Layers.is_adjustment(layer)) {
 			return [{
 				key: 'edit_adjustment', title: 'Edit settings...', item: { type: 'button' }, layers: [layer],
-				run: () => app.GUI.modules['layer/adjustment'].edit(),
+				run: () => app.Recorder.run_command('layer/adjustment.edit'),
 			}];
 		}
 		if (tool == undefined || is_group(layer) || layer.type == 'image') {

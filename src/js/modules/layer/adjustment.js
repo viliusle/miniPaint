@@ -73,52 +73,52 @@ class Layer_adjustment_class {
 		this.Layer_mask = new Layer_mask_class();
 	}
 
-	levels() {
-		return this.add('levels');
+	levels(parameter, params) {
+		return this.add('levels', params);
 	}
 
-	curves() {
-		return this.add('curves');
+	curves(parameter, params) {
+		return this.add('curves', params);
 	}
 
-	hue_saturation() {
-		return this.add('hue_saturation');
+	hue_saturation(parameter, params) {
+		return this.add('hue_saturation', params);
 	}
 
-	exposure() {
-		return this.add('exposure');
+	exposure(parameter, params) {
+		return this.add('exposure', params);
 	}
 
-	color_balance() {
-		return this.add('color_balance');
+	color_balance(parameter, params) {
+		return this.add('color_balance', params);
 	}
 
-	brightness_contrast() {
-		return this.add('brightness_contrast');
+	brightness_contrast(parameter, params) {
+		return this.add('brightness_contrast', params);
 	}
 
-	vibrance() {
-		return this.add('vibrance');
+	vibrance(parameter, params) {
+		return this.add('vibrance', params);
 	}
 
-	black_white() {
-		return this.add('black_white');
+	black_white(parameter, params) {
+		return this.add('black_white', params);
 	}
 
-	channel_mixer() {
-		return this.add('channel_mixer');
+	channel_mixer(parameter, params) {
+		return this.add('channel_mixer', params);
 	}
 
-	selective_color() {
-		return this.add('selective_color');
+	selective_color(parameter, params) {
+		return this.add('selective_color', params);
 	}
 
-	gradient_map() {
-		return this.add('gradient_map');
+	gradient_map(parameter, params) {
+		return this.add('gradient_map', params);
 	}
 
-	color_lookup() {
-		return this.add('color_lookup');
+	color_lookup(parameter, params) {
+		return this.add('color_lookup', params);
 	}
 
 	/**
@@ -126,12 +126,17 @@ class Layer_adjustment_class {
 	 * from selection.
 	 *
 	 * @param {string} kind
+	 * @param {object} [params] values of recorded action, then dialog is not shown
+	 * @param {object} [params.data]
+	 * @returns {Promise<object>} result of State.do_action()
 	 */
-	async add(kind) {
+	async add(kind, params) {
+		//layer is added first, dialog is shown later
+		var show_dialog = app.Recorder.keep_command((layer) => this.show_dialog(layer, true));
 		var settings = {
 			type: 'adjustment',
 			name: TITLES[kind] + ' #' + this.Base_layers.auto_increment,
-			data: get_default_data(kind),
+			data: params?.data ? JSON.parse(JSON.stringify(params.data)) : get_default_data(kind),
 			color: null,
 			...NO_POSITION,
 		};
@@ -146,9 +151,10 @@ class Layer_adjustment_class {
 		var result = await app.State.do_action(
 			new app.Actions.Bundle_action('new_adjustment_layer', 'New Adjustment Layer', actions)
 		);
-		if (result.status == 'completed') {
-			this.show_dialog(config.layer, true);
+		if (result.status == 'completed' && !app.Recorder.is_playing()) {
+			show_dialog(config.layer);
 		}
+		return result;
 	}
 
 	/**
@@ -211,7 +217,12 @@ class Layer_adjustment_class {
 				if (restore() == null || JSON.stringify(original) == JSON.stringify(data)) {
 					return;
 				}
-				app.State.do_action(
+				if (data.kind != original.kind) {
+					//recorded action
+					alertify.error('Active layer is other type of adjustment layer.');
+					return;
+				}
+				return app.State.do_action(
 					new app.Actions.Bundle_action('edit_adjustment_layer', 'Edit Adjustment Layer', [
 						new app.Actions.Update_layer_action(layer_id, { data: data }),
 					]),
@@ -246,7 +257,7 @@ class Layer_adjustment_class {
 	 *     smaller image.
 	 * @param {function} options.pick_color (x, y) in document -> [r, g, b] color that is adjusted there, or null
 	 * @param {function} options.on_preview called with new data object after each change
-	 * @param {function} options.on_finish called with new data object
+	 * @param {function} options.on_finish called with new data object, returns result of State.do_action()
 	 * @param {function} options.on_cancel
 	 * @param {function} options.on_abort dialog was closed without Ok or Cancel
 	 */
@@ -484,10 +495,15 @@ class Layer_adjustment_class {
 				}
 				changed();
 			},
-			on_finish: function () {
+			on_finish: function (params) {
 				finished = true;
-				options.on_finish(get_result());
+				if (params.data !== undefined) {
+					//recorded action, dialog was not shown
+					data = params.data;
+				}
+				return options.on_finish(get_result());
 			},
+			on_record: () => ({ data: get_result() }),
 			on_cancel: function () {
 				finished = true;
 				options.on_cancel();
