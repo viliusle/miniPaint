@@ -10,7 +10,7 @@ import { create_canvas } from './../layer-image.js';
 import { is_group } from './../layer-groups.js';
 import { read_psd_file } from './psd-file.js';
 import { text_from_psd } from './psd-text.js';
-import { composition_from_psd, adjustment_from_psd, effects_from_psd, color_from_psd } from './psd-values.js';
+import { composition_from_psd, adjustment_from_psd, effects_from_psd, gradient_from_psd, color_from_psd } from './psd-values.js';
 
 const NO_POSITION = { x: null, y: null, width: null, height: null, width_original: null, height_original: null, rotate: null };
 
@@ -209,15 +209,22 @@ class Psd_converter_class {
 		}
 		if (!image && fill && !psd_layer.has_vector_mask) {
 			//fill layer: covers whole document
-			if (fill.type != 'color') {
-				this.warn('gradient and pattern fill layers (skipped)');
+			if (fill.type == 'solid' || fill.type == 'noise') {
+				var gradient = this.add_layer(Object.assign(settings,
+					gradient_from_psd(fill, this.get_fill_bounds(psd_layer), this.warn)), parent_id);
+				this.add_frame_mask(gradient, psd_layer, gradient.x, gradient.y);
+				return;
+			}
+			var fill_style = fill.type == 'color' ? color_from_psd(fill.color) : this.get_pattern(fill);
+			if (fill_style == null) {
+				this.warn('pattern fill layers without pattern (skipped)');
 				return;
 			}
 			image = create_canvas(this.psd.width, this.psd.height);
 			left = 0;
 			top = 0;
 			var ctx = image.getContext('2d');
-			ctx.fillStyle = color_from_psd(fill.color);
+			ctx.fillStyle = fill_style;
 			ctx.fillRect(0, 0, image.width, image.height);
 		}
 		if (psd_layer.has_vector_mask && !psd_layer.mask && (!fill || !image)) {
@@ -234,6 +241,34 @@ class Psd_converter_class {
 		this.add_layer(settings, parent_id);
 		var { mask, enabled } = this.get_mask(psd_layer, group_masks, left, top, image.width, image.height);
 		this.set_image(image, left, top, mask, enabled);
+	}
+
+	/**
+	 * returns area that gradient fill is aligned to: document, or visible part of layer if mask hides everything around it
+	 */
+	get_fill_bounds({ vectorFill, mask, id }) {
+		if (vectorFill.align !== false && mask && !mask.disabled && mask.defaultColor == 0 && this.images.has(id + 'mask')) {
+			var { width, height } = this.images.get(id + 'mask');
+			return { x: mask.left, y: mask.top, width: width, height: height };
+		}
+		return { x: 0, y: 0, width: this.psd.width, height: this.psd.height };
+	}
+
+	/**
+	 * @param {object} fill vectorFill of PSD layer
+	 * @returns {CanvasPattern|null} null if file does not have it
+	 */
+	get_pattern(fill) {
+		var image = this.images.get((this.psd.patterns.indexOf(fill.id) + 1) + 'pattern');
+		if (!image) {
+			return null;
+		}
+		this.warn('pattern fill layers (opened as images)');
+		var scale = fill.scale > 0 ? fill.scale : 1;
+		var phase = fill.phase || { x: 0, y: 0 };
+		var pattern = create_canvas(1, 1).getContext('2d').createPattern(image, 'repeat');
+		pattern.setTransform(new DOMMatrix().translate(phase.x, phase.y).rotate(-(fill.angle || 0)).scale(scale));
+		return pattern;
 	}
 
 	/**

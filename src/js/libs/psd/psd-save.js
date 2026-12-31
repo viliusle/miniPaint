@@ -1,5 +1,5 @@
 /*
- * Saves document as PSD file: groups, masks, adjustment layers, layer styles, shadows and text stay editable. Other
+ * Saves document as PSD file: groups, masks, adjustment layers, layer styles, shadows, gradients and text stay editable. Other
  * vector layers, rotated and scaled images, and layers with filters are saved as pixels, as they look in document.
  */
 
@@ -11,7 +11,7 @@ import { get_valid_styles } from './../layer-styles.js';
 import { Psd_writer_class } from './psd-file.js';
 import { text_to_psd } from './psd-text.js';
 import { get_layer_area, add_document_area, create_area_context, render_layer } from './psd-pixels.js';
-import { composition_to_psd, adjustment_to_psd, effects_to_psd } from './psd-values.js';
+import { composition_to_psd, adjustment_to_psd, effects_to_psd, gradient_to_psd } from './psd-values.js';
 
 //vector layers of painting tools, nobody expects them to be vectors in PSD
 const PAINTED_TYPES = ['image', 'text', 'brush', 'pencil'];
@@ -84,11 +84,27 @@ class Psd_builder_class {
 				return result;
 			}
 		}
-		else if (layer.is_vector && !PAINTED_TYPES.includes(layer.type)) {
+		var fill = layer.type == 'gradient' && filters.length == 0 ? this.get_fill(layer) : null;
+		if (fill != null) {
+			result.vectorFill = fill;
+			if (layer.mask != null) {
+				result.image_id = ++this.image_count;
+				result.mask = this.get_mask(app.Layers.get_pixel_layer(layer), result.image_id, 0);
+			}
+			return result;
+		}
+		if (!app.Layers.is_group(layer) && layer.is_vector && !PAINTED_TYPES.includes(layer.type)) {
 			this.warn('vector shapes (saved as pixels)');
 		}
 		this.add_pixels(layer, result, filters);
 		return result;
+	}
+
+	/**
+	 * @returns {object|null} fill of gradient layer, null if it must be saved as pixels
+	 */
+	get_fill(layer) {
+		return gradient_to_psd(layer, { x: 0, y: 0, width: config.WIDTH, height: config.HEIGHT });
 	}
 
 	/**

@@ -3,6 +3,7 @@ import config from './../config.js';
 import Base_tools_class from './../core/base-tools.js';
 import Base_layers_class from './../core/base-layers.js';
 import Helper_class from './../libs/helpers.js';
+import { get_valid_params, get_drawn_box, get_layer_line, fill_gradient, reverse_stops } from './../libs/gradient.js';
 
 class Gradient_class extends Base_tools_class {
 
@@ -19,9 +20,17 @@ class Gradient_class extends Base_tools_class {
 		this.default_events();
 	}
 
+	/**
+	 * @returns {object} parameters of new gradient, see libs/gradient.js
+	 */
+	get_gradient_params() {
+		return get_valid_params(Object.fromEntries(Object.entries(config.TOOL.attributes)
+			.map(([key, item]) => [key, item !== null && typeof item == 'object' ? item.value : item])));
+	}
+
 	mousedown(e) {
 		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
+		var params = this.get_gradient_params();
 		if (mouse.click_valid == false)
 			return;
 		if (app.Layers.is_mask_edit(config.layer) && app.Layers.warn_if_locked()) {
@@ -29,25 +38,20 @@ class Gradient_class extends Base_tools_class {
 			return;
 		}
 
-		var name = this.name;
-		var is_vector = false;
-		if (params.radial == true) {
-			name = 'Radial gradient';
-			is_vector = true;
-		}
+		var name = params.style == 'linear' ? this.name : params.style + ' gradient';
 
 		//register new object - current layer is not ours or params changed
 		var previous_layer = config.layer;
 		this.layer = {
 			type: this.name,
 			name: this.Helper.ucfirst(name) + ' #' + this.Base_layers.auto_increment,
-			params: this.clone(this.getParams()),
+			params: params,
 			status: 'draft',
 			render_function: [this.name, 'render'],
 			x: mouse.x,
 			y: mouse.y,
 			rotate: null,
-			is_vector: is_vector,
+			is_vector: true,
 			color: null,
 			data: {
 				center_x: mouse.x,
@@ -65,63 +69,39 @@ class Gradient_class extends Base_tools_class {
 
 	mousemove(e) {
 		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
 		if (mouse.is_drag == false)
 			return;
 		if (mouse.click_valid == false) {
 			return;
 		}
 
-		var width = mouse.x - this.layer.x;
-		var height = mouse.y - this.layer.y;
-
-		if (params.radial == true) {
-			config.layer.x = this.layer.data.center_x - width;
-			config.layer.y = this.layer.data.center_y - height;
-			config.layer.width = width * 2;
-			config.layer.height = height * 2;
-		}
-		else {
-			config.layer.width = width;
-			config.layer.height = height;
-		}
+		Object.assign(config.layer, this.get_box(mouse));
 
 		this.Base_layers.render();
 	}
 
+	/**
+	 * @returns {object} position and size of layer while it is drawn
+	 */
+	get_box(mouse) {
+		var { params, data } = this.layer;
+		return get_drawn_box(params.style, data.center_x, data.center_y, mouse.x - data.center_x, mouse.y - data.center_y);
+	}
+
 	async mouseup(e) {
 		var mouse = this.get_mouse_info(e);
-		var params = this.getParams();
 		if (mouse.click_valid == false) {
 			config.layer.status = null;
 			return;
 		}
 
-		var width = mouse.x - this.layer.x;
-		var height = mouse.y - this.layer.y;
-
-		if (width == 0 && height == 0) {
+		if (mouse.x == this.layer.x && mouse.y == this.layer.y) {
 			//same coordinates - cancel
 			app.State.scrap_last_action();
 			return;
 		}
 
-		let new_settings = {};
-		if (params.radial == true) {
-			new_settings = {
-				x: this.layer.data.center_x - width,
-				y: this.layer.data.center_y - height,
-				width: width * 2,
-				height: height * 2
-			}
-		}
-		else {
-			new_settings = {
-				width,
-				height
-			}
-		}
-		new_settings.status = null;
+		let new_settings = Object.assign(this.get_box(mouse), { status: null });
 
 		var layer = config.layer;
 		await app.State.do_action(
@@ -137,56 +117,10 @@ class Gradient_class extends Base_tools_class {
 		if (layer.width == 0 && layer.height == 0)
 			return;
 
-		var params = layer.params;
-		var power = params.radial_power;
-		if(power > 99){
-			power = 99;
-		}
-		var alpha = params.alpha / 100 * 255;
-		if(power > 255){
-			power = 255;
-		}
-
-		var color1 = params.color_1;
-		var color2 = params.color_2;
-		var radial = params.radial;
-
-		var color2_rgb = this.Helper.hexToRgb(color2);
-
-		var width = layer.x + layer.width - 1;
-		var height = layer.y + layer.height - 1;
-
-		if (radial == false) {
-			//linear
-			ctx.beginPath();
-			ctx.rect(0, 0, config.WIDTH, config.HEIGHT);
-			var grd = ctx.createLinearGradient(
-				layer.x, layer.y,
-				width, height);
-
-			grd.addColorStop(0, color1);
-			grd.addColorStop(1, "rgba(" + color2_rgb.r + ", " + color2_rgb.g + ", "
-				+ color2_rgb.b + ", " + alpha / 255 + ")");
-			ctx.fillStyle = grd;
-			ctx.fill();
-		}
-		else {
-			//radial
-			var dist_x = layer.width;
-			var dist_y = layer.height;
-			var center_x = layer.x + Math.round(layer.width / 2);
-			var center_y = layer.y + Math.round(layer.height / 2);
-			var distance = Math.sqrt((dist_x * dist_x) + (dist_y * dist_y));
-			var radgrad = ctx.createRadialGradient(
-				center_x, center_y, distance * power / 100,
-				center_x, center_y, distance);
-
-			radgrad.addColorStop(0, color1);
-			radgrad.addColorStop(1, "rgba(" + color2_rgb.r + ", " + color2_rgb.g + ", "
-				+ color2_rgb.b + ", " + alpha / 255 + ")");
-			ctx.fillStyle = radgrad;
-			ctx.fillRect(0, 0, config.WIDTH, config.HEIGHT);
-		}
+		var params = get_valid_params(layer.params);
+		var line = get_layer_line({ ...layer, params });
+		var stops = params.reverse ? reverse_stops(params.stops) : params.stops;
+		fill_gradient(ctx, params.style, stops, line, { x: 0, y: 0, width: config.WIDTH, height: config.HEIGHT });
 	}
 
 }

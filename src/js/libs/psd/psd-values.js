@@ -9,6 +9,8 @@
 import { PASS_THROUGH } from './../layer-groups.js';
 import { CHANNELS, HUE_RANGES, INK_RANGES, INKS, get_default_data, get_valid_stops } from './../adjustments.js';
 import { parse_cube, create_cube } from './../cube-lut.js';
+import { GRADIENT_STYLES, get_valid_params, merge_stops, get_bounds_line, get_bounds_settings, get_layer_box,
+	get_layer_line } from './../gradient.js';
 
 //PSD blend mode => composition. Modes without exact match are replaced with similar one.
 const BLEND_MODES = {
@@ -464,6 +466,115 @@ export function adjustment_to_psd(data, warn) {
 		};
 	}
 	throw new Error('Unknown adjustment: ' + data.kind);
+}
+
+//gradient fill layers
+
+//scale that Photoshop can use
+const MIN_GRADIENT_SCALE = 0.01;
+const MAX_GRADIENT_SCALE = 10;
+
+/**
+ * adds stops in places where middle value is not in the middle
+ *
+ * @param {object[]} stops of PSD, with location and midpoint
+ * @param {function} get_stop function(stop) returns gradient stop
+ * @param {function} get_middle function(a, b) returns gradient stop with average value
+ */
+function get_stops_with_midpoints(stops, get_stop, get_middle) {
+	stops = stops.slice().sort((a, b) => a.location - b.location);
+	return stops.flatMap((stop, i) => {
+		var next = stops[i + 1];
+		var midpoint = stop.midpoint == null ? 0.5 : stop.midpoint;
+		if (!next || Math.abs(midpoint - 0.5) <= 0.01) {
+			return [get_stop(stop)];
+		}
+		var middle = get_middle(get_stop(stop), get_stop(next));
+		middle[0] = round(stop.location + (next.location - stop.location) * midpoint);
+		return [get_stop(stop), middle];
+	});
+}
+
+/**
+ * @param {object} fill vectorFill of PSD layer, type is solid or noise
+ * @param {{x, y, width, height}} bounds area that gradient is aligned to
+ * @param {function} warn
+ * @returns {object} settings of gradient layer
+ */
+export function gradient_from_psd(fill, bounds, warn) {
+	var colors = [];
+	var opacity = [];
+	if (fill.type == 'solid') {
+		colors = get_stops_with_midpoints(fill.colorStops || [], (stop) => [round(stop.location), color_from_psd(stop.color), 100],
+			(a, b) => {
+				var from = parse_color(a[1]);
+				var to = parse_color(b[1]);
+				return [0, color_from_psd({ r: (from.r + to.r) / 2, g: (from.g + to.g) / 2, b: (from.b + to.b) / 2 }), 100];
+			});
+		opacity = get_stops_with_midpoints(fill.opacityStops || [], (stop) => [round(stop.location), '#000000', to_percent(stop.opacity)],
+			(a, b) => [0, '#000000', (a[2] + b[2]) / 2]);
+	}
+	if (colors.length == 0) {
+		//random colors: only their range is used
+		warn('noise gradients');
+		var is_rgb = fill.type == 'noise' && (fill.colorModel == null || fill.colorModel == 'rgb') && fill.min && fill.max;
+		colors = [is_rgb ? fill.min : [0, 0, 0], is_rgb ? fill.max : [1, 1, 1]]
+			.map(([r, g, b], i) => [i, color_from_psd({ r: r * 255, g: g * 255, b: b * 255 }), 100]);
+	}
+	if (opacity.length == 0) {
+		opacity = [[0, '#000000', 100]];
+	}
+	if (['perceptual', 'linear'].includes(fill.interpolationMethod) || (fill.aspectRatio != null && fill.aspectRatio != 1)) {
+		warn('some settings of gradient fill layers');
+	}
+	var style = GRADIENT_STYLES.includes(fill.style) ? fill.style : 'linear';
+	var offset = fill.offset || { x: 0, y: 0 };
+	var line = get_bounds_line(style, bounds, fill.angle == null ? 90 : fill.angle, fill.scale > 0 ? fill.scale : 1,
+		{ x: offset.x || 0, y: offset.y || 0 });
+	return {
+		type: 'gradient',
+		render_function: ['gradient', 'render'],
+		is_vector: true,
+		color: null,
+		rotate: null,
+		params: { stops: merge_stops(colors, opacity), style: style, reverse: fill.reverse === true, radial_power: 0 },
+		data: { center_x: line.from.x, center_y: line.from.y },
+		...get_layer_box(style, line.from, line.to),
+	};
+}
+
+/**
+ * @param {object} layer gradient layer
+ * @param {{x, y, width, height}} bounds document
+ * @returns {object|null} vectorFill of PSD layer, null if Photoshop can not have such gradient
+ */
+export function gradient_to_psd(layer, bounds) {
+	var params = get_valid_params(layer.params);
+	var line = get_layer_line({ ...layer, params });
+	var settings = get_bounds_settings(params.style, bounds, line);
+	if (settings == null || !(settings.scale >= MIN_GRADIENT_SCALE && settings.scale <= MAX_GRADIENT_SCALE)) {
+		return null;
+	}
+	var { stops, reverse } = params;
+	if (line.inner > 0) {
+		//solid center becomes part of gradient
+		var get_position = (position) => reverse ? position * (1 - line.inner) : line.inner + position * (1 - line.inner);
+		stops = stops.map(([position, ...color]) => [get_position(position), ...color]);
+	}
+	return {
+		type: 'solid',
+		name: 'Custom',
+		smoothness: 0, //linear
+		style: params.style,
+		angle: settings.angle,
+		scale: settings.scale,
+		offset: settings.offset,
+		reverse: reverse,
+		dither: false,
+		align: false,
+		colorStops: stops.map(([position, color]) => ({ color: color_to_psd(color), location: position, midpoint: 0.5 })),
+		opacityStops: stops.map(([position, , opacity]) => ({ opacity: opacity / 100, location: position, midpoint: 0.5 })),
+	};
 }
 
 //layer styles

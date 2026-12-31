@@ -3,9 +3,10 @@ import config from './../../config.js';
 import Base_layers_class from './../../core/base-layers.js';
 import Dialog_class from './../../libs/popup.js';
 import {
-	STYLE_TITLES, STROKE_POSITIONS, GLOW_SOURCES, BEVEL_STYLES, BEVEL_DIRECTIONS, GRADIENT_STYLES, get_default_style,
+	STYLE_TITLES, STROKE_POSITIONS, GLOW_SOURCES, BEVEL_STYLES, BEVEL_DIRECTIONS, get_default_style,
 	get_valid_styles, get_value_limits,
 } from './../../libs/layer-styles.js';
+import { GRADIENT_STYLES } from './../../libs/gradient.js';
 import { BLEND_MODES } from './../../libs/adjustments.js';
 import alertify from './../../../../node_modules/alertifyjs/build/alertify.min.js';
 

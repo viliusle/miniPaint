@@ -44,6 +44,7 @@ const LIB_SPECS = {
 	'libs/layer-mask': ['mask', 'layer-masks-select'],
 	'libs/layer-groups': ['group'],
 	'libs/layer-styles': ['style'],
+	'libs/gradient': ['gradient', 'style', 'psd', 'adjustment'],
 	'libs/distance-field': ['style'],
 	'libs/psd/': ['psd'],
 	'libs/ai/': ['ai'],

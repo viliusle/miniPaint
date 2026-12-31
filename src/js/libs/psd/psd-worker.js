@@ -4,7 +4,7 @@
  *
  * Read:  in  {type: 'read', buffer}
  *        out {type: 'document', psd}, then for each image {type: 'image', id, target, image}, then {type: 'done'}
- *        target is 'layer', 'mask' (alpha = mask value) or 'document'. Layers in psd have "id" in this list.
+ *        target is 'layer', 'mask' (alpha = mask value), 'document' or 'pattern' (id is index in psd.patterns + 1). Layers in psd have "id" in this list.
  * Write: in  {type: 'image', id, target, image} for each image, then {type: 'write', psd}, layers have "image_id"
  *        out {type: 'done', buffer}
  * Both:  out {type: 'error', message}
@@ -85,6 +85,16 @@ function read(buffer) {
 	var is_flat = children.length == 0 || (children.length == 1 && !children[0].name && !children[0].children
 		&& !children[0].adjustment && !children[0].vectorFill && !(children[0].right > children[0].left));
 	var resources = psd.imageResources || {};
+	//only patterns of fill layers are needed
+	var used_patterns = new Set();
+	var find_patterns = (layer) => {
+		if (layer.vectorFill && layer.vectorFill.type == 'pattern') {
+			used_patterns.add(layer.vectorFill.id);
+		}
+		(layer.children || []).forEach(find_patterns);
+	};
+	children.forEach(find_patterns);
+	var patterns = (psd.patterns || []).filter((pattern) => used_patterns.has(pattern.id));
 	self.postMessage({
 		type: 'document',
 		psd: {
@@ -92,6 +102,7 @@ function read(buffer) {
 			height: psd.height,
 			children: is_flat ? [] : psd.children.map(copy_layer),
 			guides: (resources.gridAndGuidesInformation && resources.gridAndGuidesInformation.guides) || [],
+			patterns: patterns.map((pattern) => pattern.id),
 			global_angle: resources.globalAngle,
 			global_altitude: resources.globalAltitude,
 			//only 8 bit RGB can be saved
@@ -99,6 +110,12 @@ function read(buffer) {
 		},
 	});
 
+	patterns.forEach((pattern, index) => {
+		var { w, h } = pattern.bounds;
+		if (check_size(w, h)) {
+			send_image(index + 1, 'pattern', { width: w, height: h, data: new Uint8ClampedArray(pattern.data) });
+		}
+	});
 	if (is_flat) {
 		check_size(psd.width, psd.height);
 		if (children.length > 0) {

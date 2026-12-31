@@ -3,9 +3,12 @@
  * format as attributes in config.TOOLS.
  */
 
+import { get_valid_stops, get_css_gradient } from './../../libs/gradient.js';
+import { open_gradient_dialog } from './../components/gradient-editor.js';
+
 /**
  * @param {object} definition
- * @returns {string} number, boolean, color, select or button
+ * @returns {string} number, boolean, color, select, gradient or button
  */
 function get_kind(definition) {
 	var { item } = definition;
@@ -156,6 +159,34 @@ function create_color(definition, value) {
 	};
 }
 
+/**
+ * button that shows gradient and opens its dialog, value is list of stops
+ */
+function create_gradient(definition, value) {
+	var element = document.createElement('button');
+	element.type = 'button';
+	element.id = definition.key;
+	element.className = 'ui_gradient_input';
+	element.setAttribute('aria-labelledby', 'attribute_label_' + definition.key);
+	var set_value = (new_value) => {
+		if (value !== new_value || element.firstChild == null) {
+			value = new_value;
+			element.innerHTML = '<span></span>';
+			element.firstChild.style.background = get_css_gradient(get_valid_stops(value));
+		}
+	};
+	set_value(value);
+	element.addEventListener('click', () => open_gradient_dialog(value, {
+		on_preview: definition.on_preview,
+		on_cancel: definition.on_preview ? definition.on_cancel : null,
+		on_finish: (new_value) => {
+			set_value(new_value);
+			definition.on_change(new_value);
+		},
+	}));
+	return { element, set_value };
+}
+
 function add_defaults(field) {
 	field.is_focused = field.is_focused || (() => false);
 	field.set_disabled = field.set_disabled || ((disabled) => {
@@ -179,6 +210,7 @@ function add_defaults(field) {
  *     disabled
  *     on_change(value, is_typing)
  *     on_finish(), on_cancel() - of number fields, optional
+ *     on_preview(value) - of gradient, optional: value while dialog is opened, on_cancel() follows if it is cancelled
  * @returns {Map<string, object>} key => {element, set_value(value), is_focused(), set_disabled(disabled)}
  */
 export function render_fields(container, definitions) {
@@ -211,7 +243,7 @@ export function render_fields(container, definitions) {
 		}
 		else {
 			create_label(definition, parent);
-			var create = { number: create_number, select: create_select, color: create_color }[kind];
+			var create = { number: create_number, select: create_select, color: create_color, gradient: create_gradient }[kind];
 			if (create == undefined) {
 				throw new Error('Unsupported attribute type: ' + kind + ', ' + definition.key);
 			}

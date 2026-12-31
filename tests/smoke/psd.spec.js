@@ -464,3 +464,118 @@ test('save dialog writes PSD file', async ({ page }) => {
 	expect(await types()).not.toContain('JSON');
 	await finish(page, report);
 });
+
+const rgb = (r, g, b) => ({ r, g, b });
+
+test('gradient fill layers', async ({ page }) => {
+	const report = await setup(page);
+	const fill = { type: 'solid', name: 'x', style: 'linear', angle: 0, scale: 1, align: true, colorStops: [
+		{ color: rgb(255, 0, 0), location: 0, midpoint: 0.5 }, { color: rgb(0, 0, 255), location: 1, midpoint: 0.5 }],
+		opacityStops: [{ opacity: 1, location: 0, midpoint: 0.5 }, { opacity: 1, location: 1, midpoint: 0.5 }] };
+	await open(page, make_psd({ width: 100, height: 60, children: [
+		{ name: 'Linear', vectorFill: fill },
+		{ name: 'Up', hidden: true, vectorFill: { ...fill, angle: 90, scale: 0.5, offset: { x: 0, y: 0.25 }, reverse: true } },
+		{ name: 'Radial', hidden: true, vectorFill: { ...fill, style: 'radial', angle: 30, colorStops: [
+			{ color: rgb(0, 0, 0), location: 0, midpoint: 0.25 }, { color: rgb(200, 200, 200), location: 1, midpoint: 0.5 }],
+			opacityStops: [{ opacity: 1, location: 0.5, midpoint: 0.5 }, { opacity: 0.5, location: 1, midpoint: 0.5 }] } },
+		{ name: 'Masked', hidden: true, vectorFill: fill, mask: { left: 20, top: 10, right: 60, bottom: 40, defaultColor: 0,
+			imageData: image(40, 30, [255, 255, 255, 255]) } },
+		{ name: 'Noise', hidden: true, vectorFill: { type: 'noise', name: 'n', style: 'linear', angle: 0, min: [0, 0, 0, 0], max: [1, 0.5, 0, 1] } },
+	] }));
+	const layers = await page.evaluate(() => ['Linear', 'Up', 'Radial', 'Masked', 'Noise'].map((name) => {
+		var { type, x, y, width, height, params, mask } = window.__layer(name);
+		return { type, box: [x, y, width, height].map((value) => Math.round(value * 100) / 100), params, has_mask: mask != null };
+	}));
+	expect(layers.map((layer) => layer.type)).toEqual(Array(5).fill('gradient'));
+	expect(layers[0].box).toEqual([0, 30, 101, 1]);
+	expect(layers[0].params).toEqual({ stops: [[0, '#ff0000', 100], [1, '#0000ff', 100]], style: 'linear', reverse: false, radial_power: 0 });
+	//30 px up, center is 15 px below center of document
+	expect(layers[1].box).toEqual([50, 60, 1, -29]);
+	expect(layers[1].params.reverse).toBe(true);
+	expect(layers[2].params.stops).toEqual([[0, '#000000', 100], [0.25, '#646464', 100], [0.5, '#858585', 100], [1, '#c8c8c8', 50]]);
+	expect(layers[3].box).toEqual([20, 25, 41, 1]);
+	expect(layers[3].has_mask).toBe(true);
+	expect(layers[4].params.stops).toEqual([[0, '#000000', 100], [1, '#ff8000', 100]]);
+	expect((await alerts(page, 'warning')).join()).toContain('noise gradients');
+
+	const [left, middle] = await page.evaluate(() => [window.__color(1, 5), window.__color(50, 55)]);
+	expect(left[0]).toBeGreaterThan(245);
+	expect(Math.abs(middle[0] - 127)).toBeLessThan(4);
+	const masked = await page.evaluate(() => {
+		window.__layer('Linear').visible = false;
+		window.__layer('Masked').visible = true;
+		return [[10, 25], [21, 25], [58, 25], [70, 25]].map(([x, y]) => window.__color(x, y));
+	});
+	expect([masked[0][3], masked[3][3]]).toEqual([0, 0]);
+	expect(masked[1][0]).toBeGreaterThan(240);
+	expect(masked[2][2]).toBeGreaterThan(235);
+	await finish(page, report);
+});
+
+test('gradient layers are saved as fill layers', async ({ page }) => {
+	const report = await setup(page);
+	const stops = [[0, '#ff0000', 100], [0.3, '#ffff00', 40], [0.3, '#00ff00', 80], [1, '#0000ff', 100]];
+	const styles = ['linear', 'radial', 'angle', 'reflected', 'diamond'];
+	for (const [index, style] of styles.entries()) {
+		await new_document(page);
+		await page.evaluate(async ({ style, stops, reverse }) => {
+			var mask = window.__make(300, 200, (ctx) => ctx.fillRect(30, 20, 220, 150));
+			await window.Layers.insert({ id: 20, name: 'Gradient', type: 'gradient', render_function: ['gradient', 'render'],
+				is_vector: true, rotate: null, color: null, x: 60, y: 50, width: 150, height: 70,
+				params: { stops, style, reverse, radial_power: 20 }, mask: mask, mask_x: -60, mask_y: -50, mask_enabled: true }, false);
+		}, { style, stops, reverse: index % 2 == 1 });
+		await h.wait_idle(page);
+		const { psd, warnings } = await round_trip(page, style == 'angle' || style == 'diamond' ? 40 : 6, 0.5);
+		expect(warnings, style).toEqual([]);
+		const layer = psd.children.find((item) => item.name == 'Gradient');
+		expect(layer.vectorFill.type).toBe('solid');
+		expect(layer.vectorFill.style).toBe(style);
+		expect(layer.mask).toBeTruthy();
+		expect(await page.evaluate(() => window.__layer('Gradient').type)).toBe('gradient');
+	}
+
+	//too long for Photoshop
+	await new_document(page);
+	await page.evaluate(() => window.Layers.insert({ id: 20, name: 'Long', type: 'gradient', render_function: ['gradient', 'render'],
+		is_vector: true, rotate: null, color: null, x: 0, y: 0, width: 9000, height: 1,
+		params: { stops: [[0, '#ff0000', 100], [1, '#0000ff', 100]], style: 'linear' } }, false));
+	await h.wait_idle(page);
+	const { psd } = await round_trip(page);
+	expect(psd.children.find((item) => item.name == 'Long').vectorFill).toBe(undefined);
+	await finish(page, report);
+});
+
+test('pattern fill layers', async ({ page }) => {
+	const report = await setup(page);
+	//left half is red, right half is half transparent blue
+	const data = new Uint8Array(4 * 4 * 4);
+	for (let i = 0; i < 16; i++) data.set(i % 4 < 2 ? [255, 0, 0, 255] : [0, 0, 255, 128], i * 4);
+	const fill = { type: 'pattern', name: 'p', id: 'abc-1', scale: 1, angle: 0, phase: { x: 0, y: 0 } };
+	await open(page, make_psd({
+		patterns: [{ name: 'other', id: 'zzz', x: 0, y: 0, bounds: { x: 0, y: 0, w: 4, h: 4 }, data },
+			{ name: 'p', id: 'abc-1', x: 0, y: 0, bounds: { x: 0, y: 0, w: 4, h: 4 }, data }],
+		children: [
+			{ name: 'Plain', vectorFill: fill },
+			{ name: 'Moved', hidden: true, vectorFill: { ...fill, phase: { x: 2, y: 0 } } },
+			{ name: 'Big', hidden: true, vectorFill: { ...fill, scale: 4 } },
+			{ name: 'Missing', vectorFill: { ...fill, id: 'none' } },
+			{ name: 'Masked', hidden: true, vectorFill: fill, mask: { left: 0, top: 0, right: 10, bottom: 10, defaultColor: 0,
+				imageData: image(10, 10, [255, 255, 255, 255]) } },
+		],
+	}));
+	const get = (name, points) => page.evaluate(({ name, points }) => {
+		for (var layer of window.AppConfig.layers) layer.visible = layer.name == name;
+		return points.map(([x, y]) => window.__color(x, y));
+	}, { name, points });
+	const RED = [255, 0, 0, 255];
+	const BLUE = [0, 0, 255, 128];
+	expect(await get('Plain', [[0, 0], [1, 5], [2, 0], [39, 29]])).toEqual([RED, RED, BLUE, BLUE]);
+	expect(await get('Moved', [[0, 0], [2, 0]])).toEqual([BLUE, RED]);
+	expect(await get('Big', [[4, 4], [12, 4], [20, 20]])).toEqual([RED, BLUE, RED]);
+	expect(await get('Masked', [[1, 1], [20, 20]])).toEqual([RED, [0, 0, 0, 0]]);
+	expect(await page.evaluate(() => window.__layer('Missing') == null)).toBe(true);
+	const warnings = (await alerts(page, 'warning')).join();
+	expect(warnings).toContain('pattern fill layers (opened as images)');
+	expect(warnings).toContain('pattern fill layers without pattern (skipped)');
+	await finish(page, report);
+});

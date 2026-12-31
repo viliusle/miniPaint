@@ -8,12 +8,12 @@
 import { draw_bands } from './distance-field.js';
 import { fill_color, blend_image } from './adjustments-gl.js';
 import { BLEND_MODES } from './adjustments.js';
+import { GRADIENT_STYLES, fill_gradient, get_bounds_line, reverse_stops } from './gradient.js';
 
 export const STROKE_POSITIONS = ['outside', 'center', 'inside'];
 export const GLOW_SOURCES = ['edge', 'center'];
 export const BEVEL_STYLES = ['inner', 'outer', 'emboss', 'pillow'];
 export const BEVEL_DIRECTIONS = ['up', 'down'];
-export const GRADIENT_STYLES = ['linear', 'radial', 'angle', 'reflected', 'diamond'];
 const MAX_SIZE = 1000;
 
 /*
@@ -584,17 +584,10 @@ function blend(ctx, image, opacity, composition) {
  */
 export function draw_gradient(ctx, style, area) {
 	var { bounds, matrix } = area;
-	var colors = [to_css(style.color_1), to_css(style.color_2)];
+	var stops = [[0, to_hex(style.color_1), 100], [1, to_hex(style.color_2), 100]];
 	if (style.reverse) {
-		colors.reverse();
+		stops = reverse_stops(stops);
 	}
-	var angle = style.angle * Math.PI / 180;
-	var direction = { x: Math.cos(angle), y: -Math.sin(angle) };
-	var normal = { x: -direction.y, y: direction.x };
-	var center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-	var length = (Math.abs(bounds.width * direction.x) + Math.abs(bounds.height * direction.y)) * style.scale / 100;
-	var half = Math.max(length / 2, 1e-3);
-	var at = (point, vector, distance) => [point.x + vector.x * distance, point.y + vector.y * distance];
 
 	ctx.setTransform(matrix);
 	//whole canvas in document coordinates
@@ -605,50 +598,8 @@ export function draw_gradient(ctx, style, area) {
 	var top = Math.min(...corners.map((point) => point.y)) - 1;
 	var right = Math.max(...corners.map((point) => point.x)) + 1;
 	var bottom = Math.max(...corners.map((point) => point.y)) + 1;
-	var fill = (gradient, stops) => {
-		stops.forEach((color, i) => gradient.addColorStop(i / (stops.length - 1), color));
-		ctx.fillStyle = gradient;
-		ctx.fillRect(left, top, right - left, bottom - top);
-	};
-
-	if (style.style == 'linear') {
-		fill(ctx.createLinearGradient(...at(center, direction, -half), ...at(center, direction, half)), colors);
-	}
-	else if (style.style == 'reflected') {
-		//start color in center
-		fill(ctx.createLinearGradient(...at(center, direction, -half), ...at(center, direction, half)),
-			[colors[1], colors[0], colors[1]]);
-	}
-	else if (style.style == 'radial') {
-		fill(ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, half), colors);
-	}
-	else if (style.style == 'angle') {
-		//counterclockwise from direction of angle
-		fill(ctx.createConicGradient(-angle, center.x, center.y), [colors[1], colors[0]]);
-	}
-	else {
-		//diamond: each quarter is linear gradient
-		var far = Math.hypot(right - left, bottom - top) * 2;
-		for (var sign_x of [-1, 1]) {
-			for (var sign_y of [-1, 1]) {
-				var u = { x: direction.x * sign_x, y: direction.y * sign_x };
-				var v = { x: normal.x * sign_y, y: normal.y * sign_y };
-				ctx.save();
-				ctx.beginPath();
-				//1 px over the border, so there is no gap between quarters
-				var start = { x: center.x - (u.x + v.x), y: center.y - (u.y + v.y) };
-				ctx.moveTo(start.x, start.y);
-				ctx.lineTo(...at(start, u, far));
-				ctx.lineTo(...at({ x: start.x + u.x * far, y: start.y + u.y * far }, v, far));
-				ctx.lineTo(...at(start, v, far));
-				ctx.closePath();
-				ctx.clip();
-				var w = { x: (u.x + v.x) * half / 2, y: (u.y + v.y) * half / 2 };
-				fill(ctx.createLinearGradient(center.x, center.y, center.x + w.x, center.y + w.y), colors);
-				ctx.restore();
-			}
-		}
-	}
+	var line = get_bounds_line(style.style, bounds, style.angle, style.scale / 100);
+	fill_gradient(ctx, style.style, stops, line, { x: left, y: top, width: right - left, height: bottom - top });
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 

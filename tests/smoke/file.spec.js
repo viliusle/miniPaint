@@ -560,7 +560,7 @@ test('PSD with parts that were not opened exactly asks before overwriting', asyn
 	const pixels = { width: 40, height: 30, data: new Uint8ClampedArray(40 * 30 * 4).fill(255) };
 	const bytes = Buffer.from(writePsdUint8Array({ width: 40, height: 30, children: [
 		{ name: 'One', left: 0, top: 0, imageData: pixels },
-		{ name: 'Fill', vectorFill: { type: 'solid', colorStops: [], opacityStops: [], name: 'x', style: 'linear' } },
+		{ name: 'Fill', vectorFill: { type: 'pattern', name: 'x', id: 'missing' } },
 	] }));
 	const report = await setup(page);
 	const open = (name) => page.evaluate(async ({ name, data }) => {
@@ -570,7 +570,7 @@ test('PSD with parts that were not opened exactly asks before overwriting', asyn
 	await open('work.psd');
 	await h.wait_idle(page);
 	await page.keyboard.press('Control+s');
-	await expect(popup(page)).toContainText('gradient and pattern fill layers');
+	await expect(popup(page)).toContainText('pattern fill layers');
 	await ok(page);
 	await expect(popup(page)).toHaveCount(0);
 	await expect.poll(() => page.evaluate(() => window.DocumentFile.saving)).toBe(false);

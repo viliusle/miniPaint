@@ -74,6 +74,35 @@
     pointer-events: none;
 }
 
+.ui_gradient_input, .gradient_presets button {
+	padding: 0;
+	overflow: hidden;
+	cursor: pointer;
+	border: .2rem solid var(--input-background-color);
+	background: repeating-conic-gradient(#bbb 0% 25%, #fff 0% 50%) 0 0 / 10px 10px;
+}
+
+.ui_gradient_input {
+	width: 8rem;
+	height: 2.4rem;
+	vertical-align: middle;
+}
+
+.ui_gradient_input span, .gradient_presets span {
+	display: block;
+	height: 100%;
+}
+
+.gradient_presets {
+	display: flex;
+	gap: 5px;
+}
+
+.gradient_presets button {
+	width: 32px;
+	height: 24px;
+}
+
 /**************************\
 | UI Color Picker Gradient |
 \**************************/

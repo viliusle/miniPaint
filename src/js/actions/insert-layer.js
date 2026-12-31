@@ -4,6 +4,7 @@ import { Base_action } from './base.js';
 import alertify from './../../../node_modules/alertifyjs/build/alertify.min.js';
 import { copy_to_layer_canvas, is_canvas_source, is_image_element, decode_image } from './../libs/layer-image.js';
 import { mask_from_alpha } from './../libs/layer-mask.js';
+import { get_valid_params } from './../libs/gradient.js';
 import { normalize_composition } from './../modules/layer/composition.js';
 
 /**
@@ -108,6 +109,10 @@ export class Insert_layer_action extends Base_action {
 		if (layer.composition === 'source-atop') {
 			// Was used for clipping before layers had "clipped"
 			layer.clipped = true;
+		}
+		if (layer.type === 'gradient') {
+			// Had only 2 colors
+			layer.params = get_valid_params(layer.params);
 		}
 		layer.composition = normalize_composition(layer.composition);
 		if (typeof layer.mask == 'string') {

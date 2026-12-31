@@ -38,7 +38,7 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
 - **AI that runs locally**: remove background, select subject, AI upscale (x4) and AI object removal. No uploads, 
   WebGPU when available.
 - **Professional tools**: brush engine with hardness, spacing, smoothing, presets and pen pressure; healing brush, 
-  dodge/burn, smudge, gradient; free transform with perspective and warp.
+  dodge/burn, smudge, gradient with many colors; free transform with perspective and warp.
 - **Photoshop files**: open and save PSD with layers.
 - **New workspace**: dark theme, dockable and floating panels, history panel, rulers and draggable guides, customizable 
   shortcuts, multi-layer selection with align and distribute.

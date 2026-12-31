@@ -11,6 +11,7 @@ import Tools_translate_class from './../../modules/tools/translate.js';
 import { COMPOSITION_TITLES, get_composition_sections, get_shared_composition } from './../../modules/layer/composition.js';
 import { is_group } from './../../libs/layer-groups.js';
 import { is_path } from './../../libs/path.js';
+import { get_box_of_style } from './../../libs/gradient.js';
 import { render_fields, get_attributes_layout, get_title } from './attribute-fields.js';
 
 //value changed with buttons or wheel is saved after this pause, ms
@@ -31,7 +32,7 @@ const GEOMETRY_KEYS = ['x', 'y', 'width', 'height'];
 const STROKE_TYPES = ['brush', 'pencil'];
 
 //layer properties that fields change
-const EDITED_KEYS = [...GEOMETRY_KEYS, 'rotate', 'color', 'params', 'data', 'opacity', 'composition'];
+const EDITED_KEYS = [...GEOMETRY_KEYS, 'rotate', 'color', 'params', 'data', 'opacity', 'composition', 'mask_x', 'mask_y'];
 
 //attributes of text tool that belong to letters => key of their style
 const TEXT_STYLES = {
@@ -87,7 +88,7 @@ class GUI_object_class {
 		}
 		document.addEventListener('pointerdown', (event) => {
 			//other action starts, e.g. layer is dragged
-			if (this.edit != null && !event.target.closest('.ui_number_input')) {
+			if (this.edit != null && !event.target.closest('.ui_number_input, #popups')) {
 				this.commit();
 			}
 		}, true);
@@ -398,7 +399,10 @@ class GUI_object_class {
 			result.push(this.create(key, get_title(key), item,
 				//layer of older version has no line style
 				(layer) => is_switch ? !!layer.params[key] : layer.params[key] ?? (key == 'line_style' ? 'Solid' : undefined),
-				(layer, value) => ({ params: Object.assign({}, layer.params, { [key]: value }) }), {
+				(layer, value) => ({
+					params: Object.assign({}, layer.params, { [key]: value }),
+					...(tool.name == 'gradient' && key == 'style' ? get_gradient_position(layer, value) : {}),
+				}), {
 					hide_label, joined,
 					save_default: is_same_tool ? (value) => app.GUI.GUI_tools.set_attribute_value(tool, key, value) : null,
 				}));
@@ -535,6 +539,7 @@ class GUI_object_class {
 				this.commit();
 				this.sync(true);
 			},
+			on_preview: (value) => this.preview(definition, value),
 			on_cancel: () => this.cancel(),
 		})));
 		return definitions.map((definition) => ({ definition, field: fields.get(definition.key) }));
@@ -772,6 +777,18 @@ class GUI_object_class {
 		);
 	}
 
+}
+
+/**
+ * position of gradient in other style, its mask stays in place
+ */
+function get_gradient_position(layer, style) {
+	var box = get_box_of_style(layer, style);
+	if (layer.mask_x != null) {
+		box.mask_x = layer.mask_x + layer.x - box.x;
+		box.mask_y = layer.mask_y + layer.y - box.y;
+	}
+	return box;
 }
 
 /**
