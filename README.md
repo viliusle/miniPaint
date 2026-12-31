@@ -32,10 +32,10 @@ Version 5 is the biggest update in miniPaint's history: much of the editor has b
   layer groups with their own blend mode and opacity.
 - **Layer styles**: drop shadow, inner shadow, outer and inner glow, bevel and emboss, stroke, color and gradient 
   overlay, copy and paste of styles.
-- **Real selections**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, select subject (AI), with 
+- **Real selections**: rectangle, ellipse, lasso, polygonal lasso, magic wand, object select (AI), color range, select subject (AI), with 
   add / subtract / intersect, feather, border, smooth, expand, contract and quick mask. Every tool and filter respects 
   the selection.
-- **AI that runs locally**: remove background, select subject, AI upscale (x4) and AI object removal. No uploads, 
+- **AI that runs locally**: remove background, select subject or any clicked object, AI upscale (x4) and AI object removal. No uploads, 
   WebGPU when available.
 - **Professional tools**: brush engine with hardness, spacing, smoothing, presets and pen pressure; healing brush, 
   dodge/burn, smudge, gradient with many colors; free transform with perspective and warp.
@@ -55,7 +55,7 @@ export to PNG, JPG, AVIF, WEBP, BMP, TIFF, animated GIF, JSON (layers data), pri
 
 **Edit**: undo/redo with history panel, cut, copy, paste, fill.
 
-**Select**: rectangle, ellipse, lasso, polygonal lasso, magic wand, color range, subject (AI), path to selection, invert, border, smooth, 
+**Select**: rectangle, ellipse, lasso, polygonal lasso, magic wand, object select (AI), color range, subject (AI), path to selection, invert, border, smooth, 
 feather, expand, contract, quick mask.
 
 **Image**: information, EXIF, canvas size, trim, resize (Lanczos, basic), AI upscale, rotate, free transform, skew,

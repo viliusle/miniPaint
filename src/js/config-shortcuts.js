@@ -11,6 +11,7 @@ const shortcutsDefinition = {
 	'tool/selection': ['M'],
 	'tool/lasso': ['L'],
 	'tool/magic_wand': ['W'],
+	'tool/object_select': ['Shift+W'],
 	'tool/brush': ['B'],
 	'tool/pencil': ['Shift+B'],
 	'tool/pick_color': ['I'],

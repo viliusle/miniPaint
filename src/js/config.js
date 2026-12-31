@@ -230,6 +230,18 @@ config.TOOLS = [
 		on_leave: 'on_leave',
 	},
 	{
+		name: 'object_select',
+		title: 'Object Select',
+		attributes: {
+			sample_all_layers: false,
+			mode: {
+				value: 'Replace',
+				values: ['Replace', 'Add', 'Subtract', 'Intersect'],
+			},
+		},
+		on_leave: 'on_leave',
+	},
+	{
 		name: 'brush',
 		on_update: 'on_params_update',
 		attributes: {

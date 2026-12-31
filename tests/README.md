@@ -98,7 +98,7 @@ Spec files:
 - **colors.spec.js** - colors panel and color picker dialog: hex input, alpha, exact slider values, swatches, recent colors.
 - **ai.spec.js** - remove background, select subject (with a tiny model made in the test, nothing is downloaded), AI upscale with the
   real model: masks, selection, moved and rotated layers, download errors, cancel, changes while running, CPU without WebGPU,
-  recorded actions and batch with AI.
+  recorded actions and batch with AI. Object Select tool: clicks, corrections with Shift and Alt, modes.
 - **filters.spec.js** - effects running in workers equal the main thread result exactly, also with a selection
   (only selected part is computed).
 - **results.spec.js** - exact results of older tools and modules: fill (colors, contiguous, layers bigger than document, rotated,

@@ -336,3 +336,214 @@ export function bytes_to_image(bytes) {
 	}
 	return data;
 }
+
+//size of masks made by MobileSAM
+const SEGMENT_SIZE = 256;
+//colors that MobileSAM was trained with
+const SEGMENT_MEAN = [123.675, 116.28, 103.53];
+const SEGMENT_STD = [58.395, 57.12, 57.375];
+//stability of mask, see choose_segment(): it is used without looking at others, and it can be used at all
+const GOOD_STABILITY = 0.8;
+const MIN_STABILITY = 0.5;
+//separate areas with less cells are removed
+const MIN_AREA = 20;
+
+/**
+ * converts opaque image to square tensor: image is at top left, the rest is 0
+ *
+ * @param {Uint8ClampedArray} data RGBA
+ * @param {int} width up to size
+ * @param {int} height up to size
+ * @param {int} size
+ * @returns {Float32Array} planar RGB
+ */
+export function image_to_padded_tensor(data, width, height, size) {
+	var tensor = new Float32Array(size * size * 3);
+	for (var channel = 0; channel < 3; channel++) {
+		for (var y = 0; y < height; y++) {
+			var k = (channel * size + y) * size;
+			for (var i = y * width * 4 + channel, end = i + width * 4; i < end; i += 4) {
+				tensor[k++] = (data[i] - SEGMENT_MEAN[channel]) / SEGMENT_STD[channel];
+			}
+		}
+	}
+	return tensor;
+}
+
+/**
+ * Stability of mask (0-1): how little it changes when threshold changes. Not stable mask is full of holes and dots.
+ */
+function get_stability(mask) {
+	var small = 0;
+	var large = 0;
+	for (var i = 0; i < mask.length; i++) {
+		if (mask[i] > 1) small++;
+		if (mask[i] > -1) large++;
+	}
+	return large > 0 ? small / large : 0;
+}
+
+/**
+ * Chooses one of 4 masks that MobileSAM returns. First mask is for several points, others are for one point, which can
+ * mean a part or whole object. If the first one is not good, for several points others can also be used, but only if they
+ * agree with all points.
+ *
+ * @param {Float32Array} output 4 masks, then 4 scores
+ * @param {Array<{x: int, y: int, include: boolean}>} points cells of mask
+ * @returns {Float32Array} SEGMENT_SIZE x SEGMENT_SIZE, above 0 = object
+ */
+export function choose_segment(output, points) {
+	var length = SEGMENT_SIZE * SEGMENT_SIZE;
+	var items = [0, 1, 2, 3].map(function (i) {
+		var mask = output.subarray(length * i, length * (i + 1));
+		return {
+			mask: mask,
+			score: output[length * 4 + i],
+			stability: get_stability(mask),
+			is_valid: points.every((point) => (mask[point.y * SEGMENT_SIZE + point.x] > 0) == point.include),
+		};
+	});
+	var [main, ...others] = items;
+	if (points.length == 1) {
+		return others.reduce((best, item) => item.score > best.score ? item : best).mask;
+	}
+	if (main.is_valid && main.stability >= GOOD_STABILITY) {
+		return main.mask;
+	}
+	return items.filter((item) => item.is_valid && item.stability >= MIN_STABILITY)
+		.reduce((best, item) => best == null || item.score * item.stability > best.score * best.stability ? item : best, null)
+		?.mask || main.mask;
+}
+
+/**
+ * removes small separate dots from mask, except the largest area and areas with points
+ *
+ * @param {Float32Array} values SEGMENT_SIZE x SEGMENT_SIZE, above 0 = object
+ * @param {Array<{x: int, y: int}>} points cells of mask
+ * @returns {Float32Array} new mask
+ */
+export function remove_dots(values, points) {
+	var result = values.slice();
+	var visited = new Uint8Array(values.length);
+	var keep = new Set(points.map((point) => point.y * SEGMENT_SIZE + point.x));
+	var largest = 0;
+	var dots = [];
+	for (var start = 0; start < values.length; start++) {
+		if (visited[start] || values[start] <= 0) {
+			continue;
+		}
+		var area = [start];
+		visited[start] = 1;
+		for (var i = 0; i < area.length; i++) {
+			var x = area[i] % SEGMENT_SIZE;
+			for (var [next, is_inside] of [[area[i] - 1, x > 0], [area[i] + 1, x < SEGMENT_SIZE - 1],
+				[area[i] - SEGMENT_SIZE, true], [area[i] + SEGMENT_SIZE, true]]) {
+				if (is_inside && values[next] > 0 && !visited[next]) {
+					visited[next] = 1;
+					area.push(next);
+				}
+			}
+		}
+		largest = Math.max(largest, area.length);
+		if (area.length < MIN_AREA && !area.some((cell) => keep.has(cell))) {
+			dots.push(area);
+		}
+	}
+	for (var dot of dots) {
+		if (dot.length < largest) {
+			dot.forEach((cell) => { result[cell] = -values[cell]; });
+		}
+	}
+	return result;
+}
+
+/**
+ * weights of cubic B-spline and its derivative, for 4 neighbor values. It has no corners, unlike linear interpolation, so
+ * outline stays smooth when small mask is enlarged many times.
+ */
+function get_spline_weights(t) {
+	var s = 1 - t;
+	return [
+		s * s * s / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (3 * s * s * s - 6 * s * s + 4) / 6, t * t * t / 6,
+		-s * s / 2, (3 * t * t - 4 * t) / 2, (4 * s - 3 * s * s) / 2, t * t / 2,
+	];
+}
+
+/**
+ * Enlarges mask of MobileSAM to selection mask with smooth outline.
+ *
+ * @param {Float32Array} values SEGMENT_SIZE x SEGMENT_SIZE, above 0 = object
+ * @param {number} part_x part of mask that is covered with image, 0-1, the rest is padding
+ * @param {number} part_y
+ * @param {int} width size of document
+ * @param {int} height
+ * @returns {{x: int, y: int, width: int, height: int, data: Uint8Array}|null} see libs/selection-mask.js, null if empty
+ */
+export function segment_to_mask(values, part_x, part_y, width, height) {
+	var used_x = Math.min(SEGMENT_SIZE, Math.ceil(SEGMENT_SIZE * part_x));
+	var used_y = Math.min(SEGMENT_SIZE, Math.ceil(SEGMENT_SIZE * part_y));
+	var left = used_x, top = used_y, right = -1, bottom = -1;
+	for (var y = 0; y < used_y; y++) {
+		for (var x = 0; x < used_x; x++) {
+			if (values[y * SEGMENT_SIZE + x] > 0) {
+				left = Math.min(left, x);
+				right = Math.max(right, x);
+				top = Math.min(top, y);
+				bottom = y;
+			}
+		}
+	}
+	if (right < 0) {
+		return null;
+	}
+
+	//cells of mask for one pixel of document
+	var step_x = SEGMENT_SIZE * part_x / width;
+	var step_y = SEGMENT_SIZE * part_y / height;
+	var start_x = Math.max(0, Math.floor((left - 1) / step_x));
+	var start_y = Math.max(0, Math.floor((top - 1) / step_y));
+	var end_x = Math.min(width, Math.ceil((right + 2) / step_x));
+	var end_y = Math.min(height, Math.ceil((bottom + 2) / step_y));
+
+	//cells and weights for each pixel of axis
+	var get_axis = function (start, end, step, used) {
+		var items = [];
+		for (var i = start; i < end; i++) {
+			var position = (i + 0.5) * step - 0.5;
+			var cell = Math.floor(position);
+			items.push({
+				cells: [-1, 0, 1, 2].map((shift) => Math.max(0, Math.min(used - 1, cell + shift))),
+				weights: get_spline_weights(position - cell),
+			});
+		}
+		return items;
+	};
+	var columns = get_axis(start_x, end_x, step_x, used_x);
+	var rows = get_axis(start_y, end_y, step_y, used_y);
+
+	var data = new Uint8Array(columns.length * rows.length);
+	var line = new Float32Array(SEGMENT_SIZE); //mask at y of pixel
+	var slope = new Float32Array(SEGMENT_SIZE); //and its change to bottom
+	var k = 0;
+	for (var row of rows) {
+		for (var i = 0; i < used_x; i++) {
+			line[i] = 0;
+			slope[i] = 0;
+			for (var j = 0; j < 4; j++) {
+				var value = values[row.cells[j] * SEGMENT_SIZE + i];
+				line[i] += value * row.weights[j];
+				slope[i] += value * row.weights[j + 4];
+			}
+		}
+		for (var { cells, weights } of columns) {
+			var [a, b, c, d] = cells;
+			var level = line[a] * weights[0] + line[b] * weights[1] + line[c] * weights[2] + line[d] * weights[3];
+			var change_x = (line[a] * weights[4] + line[b] * weights[5] + line[c] * weights[6] + line[d] * weights[7]) * step_x;
+			var change_y = (slope[a] * weights[0] + slope[b] * weights[1] + slope[c] * weights[2] + slope[d] * weights[3]) * step_y;
+			//distance to outline in pixels, so its edge is always 1 pixel wide
+			var distance = level / Math.max(1e-6, Math.sqrt(change_x * change_x + change_y * change_y));
+			data[k++] = Math.max(0, Math.min(255, Math.round((distance + 0.5) * 255)));
+		}
+	}
+	return { x: start_x, y: start_y, width: columns.length, height: rows.length, data: data };
+}

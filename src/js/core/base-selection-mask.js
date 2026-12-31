@@ -405,12 +405,12 @@ class Base_selection_mask_class {
 	}
 
 	/**
-	 * returns RGBA pixels of document size: all visible layers, or one layer as it is rendered
+	 * returns canvas of document size: all visible layers, or one layer as it is rendered
 	 *
 	 * @param {object|null} layer null for all layers
-	 * @returns {ImageData}
+	 * @returns {HTMLCanvasElement}
 	 */
-	get_document_pixels(layer) {
+	get_document_canvas(layer) {
 		var canvas = document.createElement('canvas');
 		canvas.width = config.WIDTH;
 		canvas.height = config.HEIGHT;
@@ -422,7 +422,18 @@ class Base_selection_mask_class {
 		else if (layer.visible !== false && layer.type != null) {
 			app.Layers.render_object(ctx, layer);
 		}
-		return ctx.getImageData(0, 0, canvas.width, canvas.height);
+		return canvas;
+	}
+
+	/**
+	 * returns RGBA pixels of get_document_canvas()
+	 *
+	 * @param {object|null} layer null for all layers
+	 * @returns {ImageData}
+	 */
+	get_document_pixels(layer) {
+		var canvas = this.get_document_canvas(layer);
+		return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
 	}
 
 	/**

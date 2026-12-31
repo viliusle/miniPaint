@@ -51,7 +51,7 @@ const to_document = (page, x, y) => page.evaluate(({ x, y }) => {
 	return window.Layers.get_world_coords(x - offset.x, y - offset.y);
 }, { x, y });
 
-for (const tools of [['select', 'selection', 'lasso', 'magic_wand', 'brush', 'pencil', 'pick_color', 'erase'],
+for (const tools of [['select', 'selection', 'lasso', 'magic_wand', 'object_select', 'brush', 'pencil', 'pick_color', 'erase'],
 	['magic_erase', 'fill', 'rectangle', 'line', 'text', 'gradient', 'clone', 'remove', 'heal'],
 	['transform', 'crop', 'blur', 'sharpen', 'smudge', 'dodge_burn', 'desaturate', 'bulge_pinch']]) {
 	test('pinch and pan change only view: ' + tools.join(', '), async ({ page }) => {

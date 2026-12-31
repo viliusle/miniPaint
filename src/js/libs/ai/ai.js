@@ -1,5 +1,5 @@
 /*
- * AI features: background removal, upscaling and object removal. Models run in a worker on this computer (ai-worker.js), images are
+ * AI features: background removal, upscaling, object removal and selection of objects. Models run in a worker on this computer (ai-worker.js), images are
  * never sent anywhere. Worker, its runtime and models are loaded on first use.
  */
 
@@ -21,6 +21,8 @@ var Helper = new Helper_class();
 var worker = null;
 var close_timer = null;
 var running = false;
+var segment_image = null; //last result of get_segment_image()
+var segment_image_id = 0;
 
 /**
  * error of task stopped by user, see run_with_progress()
@@ -36,7 +38,32 @@ export class Canceled_error extends Error {}
 export function get_model(name) {
 	var model = Object.assign({}, models[name], (config.ai_models || {})[name]);
 	model.url = new URL(model.url, document.baseURI).href;
+	if (model.decoder) {
+		model.decoder = Object.assign({}, model.decoder, { url: new URL(model.decoder.url, document.baseURI).href });
+	}
 	return model;
+}
+
+/**
+ * returns files of model that must be downloaded from other website
+ *
+ * @param {string} name
+ * @returns {Promise<object[]>} items have url, size and host
+ */
+async function get_missing_files(name) {
+	var model = get_model(name);
+	var missing = [];
+	for (var file of [model, model.decoder]) {
+		if (file == null || file.host == null) {
+			continue;
+		}
+		//no cache on pages without https
+		var cached = await Promise.resolve().then(() => window.caches.match(file.url)).catch(() => null);
+		if (cached == null) {
+			missing.push(file);
+		}
+	}
+	return missing;
 }
 
 /**
@@ -46,17 +73,7 @@ export function get_model(name) {
  * @returns {Promise<boolean>}
  */
 export async function needs_download(name) {
-	var model = get_model(name);
-	if (model.host == null) {
-		return false;
-	}
-	try {
-		return await window.caches.match(model.url) == null;
-	}
-	catch (error) {
-		//no cache on pages without https
-		return true;
-	}
+	return (await get_missing_files(name)).length > 0;
 }
 
 /**
@@ -77,10 +94,12 @@ export async function confirm_download(name) {
  * @returns {Promise<boolean>} true if model can be used
  */
 export async function ask_download(name) {
-	if (!await needs_download(name)) {
+	var files = await get_missing_files(name);
+	if (files.length == 0) {
 		return true;
 	}
-	var model = get_model(name);
+	var size = files.reduce((sum, file) => sum + file.size, 0);
+	var hosts = [...new Set(files.map((file) => file.host))].join(', ');
 	var confirmed = false;
 	return new Promise(function (resolve) {
 		new Dialog_class().show({
@@ -89,7 +108,7 @@ export async function ask_download(name) {
 				{
 					title: 'Download:',
 					html: '<span class="trn">This feature needs AI model, it will be downloaded only once.</span><br />'
-						+ Math.round(model.size / 1000 / 1000) + ' MB, ' + model.host,
+						+ Math.round(size / 1000 / 1000) + ' MB, ' + hosts,
 				},
 				{
 					title: 'Privacy:',
@@ -120,6 +139,7 @@ function close_worker() {
  * @param {function} [options.on_progress] function({stage, value, cpu})
  * @param {function} [options.on_tile]
  * @param {AbortSignal} [options.signal]
+ * @param {boolean} [options.keep_image] image of message is used later, so it is copied to worker
  * @returns {Promise<object>} last message of worker
  */
 function run_task(message, options) {
@@ -173,7 +193,7 @@ function run_task(message, options) {
 			event.preventDefault();
 			finish(reject, new Error('AI worker error: ' + (event.message || 'unknown')), false);
 		};
-		worker.postMessage(message, [message.image.data.buffer]);
+		worker.postMessage(message, options.keep_image ? [] : [message.image.data.buffer]);
 	});
 }
 
@@ -300,14 +320,70 @@ export async function inpaint_canvas_ai(source, mask_canvas, bounds, options) {
 }
 
 /**
+ * Prepares image for select_object(). Same object is returned while image looks the same, so caller can use it to find
+ * out that image was changed.
+ *
+ * @param {HTMLCanvasElement} canvas
+ * @returns {{id: int, pixels: ImageData, width: int, height: int}} width, height: size of canvas
+ */
+export function get_segment_image(canvas) {
+	var scale = get_model('segment').input_size / Math.max(canvas.width, canvas.height);
+	var input = create_canvas(canvas.width * scale, canvas.height * scale);
+	var ctx = input.getContext('2d', { willReadFrequently: true });
+	ctx.fillStyle = '#ffffff';
+	ctx.fillRect(0, 0, input.width, input.height);
+	ctx.imageSmoothingQuality = 'high';
+	ctx.drawImage(canvas, 0, 0, input.width, input.height);
+	var pixels = ctx.getImageData(0, 0, input.width, input.height);
+
+	var last = segment_image;
+	if (last != null && last.width == canvas.width && last.height == canvas.height) {
+		var a = new Uint32Array(last.pixels.data.buffer);
+		var b = new Uint32Array(pixels.data.buffer);
+		if (a.length == b.length && a.every((value, i) => value == b[i])) {
+			return last;
+		}
+	}
+	segment_image = { id: ++segment_image_id, pixels: pixels, width: canvas.width, height: canvas.height };
+	return segment_image;
+}
+
+/**
+ * finds object of image
+ *
+ * @param {object} image see get_segment_image()
+ * @param {Array<{x: number, y: number, include: boolean}>} points in pixels of image, include: point is on the object,
+ *     otherwise it is outside of it
+ * @param {object} [options] on_progress, signal, see run_task()
+ * @returns {Promise<object|null>} selection mask (see selection-mask.js), null if nothing was found
+ */
+export async function select_object(image, points, options) {
+	var result = await run_task({
+		type: 'segment',
+		model: get_model('segment'),
+		image: image.pixels,
+		image_id: image.id,
+		points: points.map((point) => ({
+			x: point.x * image.pixels.width / image.width,
+			y: point.y * image.pixels.height / image.height,
+			include: point.include,
+		})),
+		width: image.width,
+		height: image.height,
+	}, Object.assign({}, options, { keep_image: true }));
+	return result.mask;
+}
+
+/**
  * Runs AI task and shows its progress with cancel button. Errors are shown to user.
  *
  * @param {string} title what is done, e.g. 'Upscaling'
  * @param {function} task async function({on_progress, signal})
+ * @param {int} [delay] progress is shown only if task takes longer, in ms
  * @returns {Promise<*>} result of task, undefined if it failed or was canceled
  * @throws {Canceled_error} only while recorded action is playing: it must stop
  */
-export async function run_with_progress(title, task) {
+export async function run_with_progress(title, task, delay = 0) {
 	if (running) {
 		alertify.error('Please wait, previous task is still running.');
 		return;
@@ -326,9 +402,19 @@ export async function run_with_progress(title, task) {
 
 	config.background_tasks++;
 	var finished = false;
-	var notification = alertify.message(content, 0);
-	//click closes other messages, but this one is needed until the end
-	notification.ondismiss = () => finished;
+	var notification = null;
+	var show = function () {
+		notification = alertify.message(content, 0);
+		//click closes other messages, but this one is needed until the end
+		notification.ondismiss = () => finished;
+	};
+	var timer = null;
+	if (delay > 0) {
+		timer = setTimeout(show, delay);
+	}
+	else {
+		show();
+	}
 	try {
 		return await task({
 			signal: controller.signal,
@@ -361,6 +447,9 @@ export async function run_with_progress(title, task) {
 	finally {
 		finished = true;
 		config.background_tasks--;
-		notification.dismiss();
+		clearTimeout(timer);
+		if (notification != null) {
+			notification.dismiss();
+		}
 	}
 }

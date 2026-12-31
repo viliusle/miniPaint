@@ -68,8 +68,7 @@ class Magic_wand_class extends Base_tools_class {
 			this.Selection.update_move(mouse, event.shiftKey);
 		}
 		else if (mouse.valid && mouse.is_drag == false) {
-			var params = this.getParams();
-			var mode = this.Selection.get_event_mode(event, params.mode ? params.mode.value : null);
+			var mode = this.get_mode(event);
 			this.Selection.update_cursor(mode == Mask.MODE_REPLACE ? mouse : null);
 		}
 	}
@@ -85,12 +84,19 @@ class Magic_wand_class extends Base_tools_class {
 		}
 	}
 
+	/**
+	 * returns what click does: selection mode (see libs/selection-mask.js)
+	 */
+	get_mode(event) {
+		var params = this.getParams();
+		return this.Selection.get_event_mode(event, params.mode ? params.mode.value : null);
+	}
+
 	mousedown(e) {
 		var mouse = this.get_mouse_info(e);
 		if (mouse.click_valid == false)
 			return;
-		var params = this.getParams();
-		var mode = this.Selection.get_event_mode(e, params.mode ? params.mode.value : null);
+		var mode = this.get_mode(e);
 		var x = Math.floor(mouse.x);
 		var y = Math.floor(mouse.y);
 		if (x < 0 || y < 0 || x >= config.WIDTH || y >= config.HEIGHT) {
