@@ -15,7 +15,6 @@ module.exports = [
 			'src/js/libs/glfx.js',
 			'src/js/libs/imagefilters.js',
 			'src/js/libs/jquery.translate.js',
-			'src/js/libs/zoomView.js',
 		],
 	},
 	js.configs.recommended,

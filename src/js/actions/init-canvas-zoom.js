@@ -1,6 +1,6 @@
 import app from '../app.js';
 import config from '../config.js';
-import zoomView from '../libs/zoomView.js';
+import zoom_view from '../libs/zoom-view.js';
 import { Base_action } from './base.js';
 
 export class Init_canvas_zoom_action extends Base_action {
@@ -9,18 +9,15 @@ export class Init_canvas_zoom_action extends Base_action {
 	 */
 	constructor() {
 		super('init_canvas_zoom', 'Initialize Canvas Zoom');
-		this.old_bounds = null;
-		this.old_context = null;
+		this.old_document = null;
 		this.old_stable_dimensions = null;
 	}
 
 	async do() {
 		super.do();
-		this.old_bounds = zoomView.getBounds();
-		this.old_context = zoomView.getContext();
+		this.old_document = zoom_view.get_document();
 		this.old_stable_dimensions = app.Layers.stable_dimensions;
-		zoomView.setBounds(0, 0, config.WIDTH, config.HEIGHT);
-		zoomView.setContext(app.Layers.ctx);
+		zoom_view.set_document(app.Layers.ctx, config.WIDTH, config.HEIGHT);
 		app.Layers.stable_dimensions = [
 			config.WIDTH,
 			config.HEIGHT
@@ -29,17 +26,15 @@ export class Init_canvas_zoom_action extends Base_action {
 
 	async undo() {
 		super.undo();
-		zoomView.setBounds(this.old_bounds.top, this.old_bounds.left, this.old_bounds.right, this.old_bounds.bottom);
-		zoomView.setContext(this.old_context);
+		const { ctx, width, height } = this.old_document;
+		zoom_view.set_document(ctx, width, height);
 		app.Layers.stable_dimensions = this.old_stable_dimensions;
-		this.old_bounds = null;
-		this.old_context = null;
+		this.old_document = null;
 		this.old_stable_dimensions = null;
 	}
 
 	free() {
-		this.old_bounds = null;
-		this.old_context = null;
+		this.old_document = null;
 		this.old_stable_dimensions = null;
 	}
 }

@@ -10,7 +10,7 @@ import Base_selection_class from "./base-selection.js";
 import Base_selection_mask_class from "./base-selection-mask.js";
 import Image_trim_class from "./../modules/image/trim.js";
 import View_ruler_class from "./../modules/view/ruler.js";
-import zoomView from "./../libs/zoomView.js";
+import zoom_view from "./../libs/zoom-view.js";
 import Helper_class from "./../libs/helpers.js";
 import Layer_masks_class from "./layers/layer-masks.js";
 import Layers_renderer_class from "./layers/layer-renderer.js";
@@ -150,14 +150,13 @@ class Base_layers_class {
 	}
 
 	init_zoom_lib() {
-		zoomView.setBounds(0, 0, config.WIDTH, config.HEIGHT);
-		zoomView.setContext(this.ctx);
+		zoom_view.set_document(this.ctx, config.WIDTH, config.HEIGHT);
 		this.stable_dimensions = [config.WIDTH, config.HEIGHT];
 	}
 
 	pre_render() {
 		this.ctx.save();
-		zoomView.canvasDefault();
+		this.ctx.setTransform(1, 0, 0, 1, 0, 0);
 		this.ctx.clearRect(
 			0,
 			0,
@@ -192,7 +191,7 @@ class Base_layers_class {
 		config.need_render = false;
 		config.need_render_changed_params = false;
 		this.ctx.restore();
-		zoomView.canvasDefault();
+		this.ctx.setTransform(1, 0, 0, 1, 0, 0);
 	}
 
 	/**
@@ -236,7 +235,7 @@ class Base_layers_class {
 
 			if (this.last_zoom != config.ZOOM) {
 				//change zoom
-				zoomView.scaleAt(
+				zoom_view.zoom_at(
 					this.Base_gui.GUI_preview.zoom_data.x,
 					this.Base_gui.GUI_preview.zoom_data.y,
 					config.ZOOM / this.last_zoom
@@ -244,9 +243,7 @@ class Base_layers_class {
 			}
 			if (this.Base_gui.GUI_preview.zoom_data.move_pos != null) {
 				//move visible window
-				var pos = this.Base_gui.GUI_preview.zoom_data.move_pos;
-				var pos_global = zoomView.toScreen(pos);
-				zoomView.move(-pos_global.x, -pos_global.y);
+				zoom_view.scroll_to(this.Base_gui.GUI_preview.zoom_data.move_pos);
 				this.Base_gui.GUI_preview.zoom_data.move_pos = null;
 			}
 
@@ -256,15 +253,12 @@ class Base_layers_class {
 			//take data
 			var layers_sorted = this.renderer.get_screen_layers();
 
-			zoomView.apply();
+			zoom_view.apply(this.ctx);
 			this.ctx_overlay.translate(
 				(Math.max(this.ctx_overlay.canvas.width, this.ctx.canvas.width) - this.ctx.canvas.width) / 2,
 				(Math.max(this.ctx_overlay.canvas.height, this.ctx.canvas.height) - this.ctx.canvas.height) / 2
 			);
-			this.ctx_overlay.transform(
-				zoomView.matrix[0], zoomView.matrix[1], zoomView.matrix[2],
-				zoomView.matrix[3], zoomView.matrix[4], zoomView.matrix[5]
-			);
+			zoom_view.apply(this.ctx_overlay);
 
 			this.render_main(this.ctx, layers_sorted);
 
@@ -1053,7 +1047,7 @@ class Base_layers_class {
 	 * @returns {object} keys: x, y
 	 */
 	get_world_coords(x, y) {
-		return zoomView.toWorld(x, y);
+		return zoom_view.to_document(x, y);
 	}
 
 	/**

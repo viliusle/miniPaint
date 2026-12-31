@@ -4,7 +4,7 @@
  */
 
 import config from "./../config.js";
-import zoomView from "./zoomView.js";
+import zoom_view from "./zoom-view.js";
 
 /**
  * draws compare preview over rendered document
@@ -20,8 +20,8 @@ export function render_compare_preview(ctx, data) {
 	var px = 1 / config.ZOOM; //one screen pixel in image coordinates
 
 	//visible part of image, in image coordinates
-	var view_top = Math.max(0, zoomView.toWorld(0, 0).y);
-	var view_bottom = Math.min(height, zoomView.toWorld(0, ctx.canvas.height).y);
+	var view_top = Math.max(0, zoom_view.to_document(0, 0).y);
+	var view_bottom = Math.min(height, zoom_view.to_document(0, ctx.canvas.height).y);
 
 	ctx.save();
 	ctx.globalAlpha = 1;
@@ -32,7 +32,7 @@ export function render_compare_preview(ctx, data) {
 
 	if (data.show_original == true) {
 		//only original, without split line
-		var view_left = Math.max(0, zoomView.toWorld(0, 0).x);
+		var view_left = Math.max(0, zoom_view.to_document(0, 0).x);
 		render_label(ctx, data.label_left, view_left + 8 * px, view_top, false);
 		ctx.restore();
 		return;
