@@ -32,6 +32,7 @@ Run lint and tests after core/module changes. Add `SKIP`/`ALLOWED_ALERTS` only w
 - **Shortcuts:** only in `config-shortcuts.js`; no `keydown` listeners in modules, no keys in titles.
 - **Document file:** code replacing the document bundles `Set_document_file_action`; files open via `File_open_class.open_files()`, images are added with `add_image_layer()` (empty document gets image size, otherwise image is centered and fitted); read `DataTransfer` before the first `await`. PSD: new layer properties go into `libs/psd/`, or `warn()` with a fixed string.
 - **Autosave** (`core/base-autosave.js`): copy of unsaved document in IndexedDB (`libs/document-store.js`, also Quick Save), started by history changes. Saves `FileSave.get_document_data()`, same data as JSON file; only new `layer.link` / `layer.mask` objects are encoded. Offered on start only after crash and once, otherwise in File > Recover Unsaved Work. Off in iframe.
+- **Batch** (`modules/file/batch.js`, `libs/batch.js`, `libs/zip.js`): works on files, never uses the current document.
 - **AI** (`libs/ai/`): local only, use `run_with_progress()`, re-check layer afterwards.
 - **Panels** may float: don't select through `.sidebar_right`; call `update_canvas()` on size changes.
 - **Touch** (`core/base-touch.js`): gets touches of canvas first and sends them to tools a bit later, two fingers (zoom, pan) never reach them. Handles need larger area when `config.mouse.is_touch`. Small screens (`GUI_panels.is_small_screen()`): drawers, menu with one button; sizes for fingers are in `@media (pointer: coarse)`.

@@ -71,6 +71,11 @@ const menuDefinition = [
 				target: 'file/print.print'
 			},
 			{
+				name: 'Batch Process',
+				ellipsis: true,
+				target: 'file/batch.batch'
+			},
+			{
 				divider: true
 			},
 			{

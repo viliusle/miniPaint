@@ -25,6 +25,7 @@ const SKIP = {
  * expected alertify errors, e.g. when default parameters are not valid for test document
  */
 const ALLOWED_ALERTS = {
+	'file/batch.batch': ['Select images first'], //see batch.spec.js
 	'layer/new.new_selection': ['Empty selection'], //test document has no selection
 	'edit/selection.delete': ['Nothing is selected'], //test document has no selection, see selection.spec.js
 	'edit/copy.cut': ['Nothing is selected'], //same

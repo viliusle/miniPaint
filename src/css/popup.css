@@ -332,6 +332,20 @@
 	color: var(--text-color-muted);
 }
 
+#popups .popup #batch_count{
+	margin-left: 10px;
+}
+#popups .popup #batch_progress{
+	width: 100%;
+}
+#popups .popup #batch_file, #popups .popup #batch_errors{
+	overflow-wrap: anywhere;
+}
+#popups .popup #batch_errors{
+	margin: 10px 0 0 0;
+	padding-left: 20px;
+}
+
 @media screen and (max-width:500px){
 	#popups .popup {
 		max-height: calc(80vh - 20px); /* Backup support for older browsers */

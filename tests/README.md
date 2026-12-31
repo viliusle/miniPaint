@@ -79,6 +79,8 @@ Spec files:
 - **file.spec.js** - file of document: Save writes to the opened file, Save As, unsaved changes (title, question on exit),
   questions before something is lost, errors, download in browsers without file access, drop and paste. Browser file dialogs
   are replaced with files in private storage of browser; all other tests run without them (`open_app`), so files are downloaded.
+- **batch.spec.js** - File > Batch Process: size, type, transparency and names of files, ZIP (read by its directory, with CRC), folder,
+  broken files, cancel, current document does not change.
 - **autosave.spec.js** - documents saved in browser (IndexedDB): Quick Save / Quick Load, autosave, restoring after tab was closed,
   several tabs, full storage.
 - **sample.spec.js** - sample document (Help > Open Sample Image, `images/sample.json`) and JSON saved by version 4.7.1

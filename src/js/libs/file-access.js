@@ -107,6 +107,67 @@ export async function pick_save_file(file_name, types) {
 }
 
 /**
+ * @returns {boolean} if files can be saved to folder that user selects
+ */
+export function can_pick_folder() {
+	return typeof window.showDirectoryPicker == 'function' && can_pick_files();
+}
+
+/**
+ * asks for folder where files will be saved. Must be called right after user action (click, key).
+ *
+ * @returns {Promise<FileSystemDirectoryHandle|false|null>} false if user canceled, null if browser does not allow it
+ */
+export async function pick_folder() {
+	try {
+		return await window.showDirectoryPicker({ id: 'batch', mode: 'readwrite' });
+	}
+	catch (error) {
+		return error.name == 'AbortError' ? false : null;
+	}
+}
+
+/**
+ * @param {FileSystemDirectoryHandle} folder
+ * @param {string} name
+ * @returns {Promise<boolean>} if folder has file (or folder) with this name
+ */
+export async function has_file(folder, name) {
+	try {
+		await folder.getFileHandle(name);
+		return true;
+	}
+	catch (error) {
+		if (error.name == 'NotFoundError') {
+			return false;
+		}
+		if (error.name == 'TypeMismatchError') {
+			//it is a folder
+			return true;
+		}
+		throw error;
+	}
+}
+
+/**
+ * saves new file. If it fails, nothing is left in folder.
+ *
+ * @param {FileSystemDirectoryHandle} folder
+ * @param {string} name must be free, see has_file()
+ * @param {Blob} blob
+ */
+export async function write_new_file(folder, name, blob) {
+	var handle = await folder.getFileHandle(name, { create: true });
+	try {
+		await write_file(handle, blob);
+	}
+	catch (error) {
+		await folder.removeEntry(name).catch(() => {});
+		throw error;
+	}
+}
+
+/**
  * @param {FileSystemFileHandle} handle
  * @returns {Promise<boolean>} if file can be changed, browser asks user if needed
  */

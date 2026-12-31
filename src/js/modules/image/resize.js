@@ -562,24 +562,9 @@ class Image_resize_class {
 		var canvas = document.createElement('canvas');
 		canvas.width = rect.width;
 		canvas.height = rect.height;
-		var ctx = canvas.getContext("2d");
 
 		//layer pixels (not mask, even if mask is edited)
-		if (params.mode == "Lanczos") {
-			//Pica resize with max quality
-			var pica = await this.get_pica();
-			await pica.resize(layer.link, canvas, { alpha: true });
-		}
-		else {
-			ctx.imageSmoothingQuality = 'high';
-			ctx.drawImage(layer.link, 0, 0, canvas.width, canvas.height);
-		}
-
-		if (params.sharpen == true) {
-			var imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-			var filtered = this.ImageFilters.Sharpen(imageData, 1);	//add effect
-			ctx.putImageData(filtered, 0, 0);
-		}
+		await this.resize_pixels(layer.link, canvas, params);
 
 		var mask_action = this.Base_layers.get_mask_transform_action(layer, canvas.width, canvas.height, (mask_ctx, mask) => {
 			mask_ctx.imageSmoothingQuality = 'high';
@@ -597,6 +582,34 @@ class Image_resize_class {
 				height_original: canvas.height
 			})
 		];
+	}
+
+	/**
+	 * draws resized image, does not use the document
+	 *
+	 * @param {HTMLImageElement|HTMLCanvasElement} source
+	 * @param {HTMLCanvasElement} canvas empty, its size is the new size
+	 * @param {object} params
+	 *     mode: "Lanczos" (best quality) or "Basic"
+	 *     sharpen: true to sharpen the result
+	 */
+	async resize_pixels(source, canvas, params) {
+		var ctx = canvas.getContext("2d");
+		if (params.mode == "Lanczos") {
+			//Pica resize with max quality
+			var pica = await this.get_pica();
+			await pica.resize(source, canvas, { alpha: true });
+		}
+		else {
+			ctx.imageSmoothingQuality = 'high';
+			ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+		}
+
+		if (params.sharpen == true) {
+			var imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+			var filtered = this.ImageFilters.Sharpen(imageData, 1);	//add effect
+			ctx.putImageData(filtered, 0, 0);
+		}
 	}
 
 	/**
