@@ -43,12 +43,19 @@ class Image_flip_class {
 		canvas2.height = height;
 		draw(canvas2.getContext("2d"), layer.link);
 
+		//mirror image of rotated layer is rotated to other side
+		var changes = {};
+		if (layer.rotate) {
+			changes.rotate = (360 - layer.rotate % 360) % 360;
+		}
+
 		//save
 		var actions = [
 			new app.Actions.Update_layer_image_action(canvas2, layer.id, null, { selection: false, target: 'link' }),
 			this.Base_layers.get_mask_transform_action(layer, width, height, draw),
+			layer.rotate ? new app.Actions.Update_layer_action(layer.id, changes) : null,
 			//selection follows flipped content
-			app.Selection.get_layer_transform_action(layer, {}, {
+			app.Selection.get_layer_transform_action(layer, changes, {
 				content: mode == 'vertical' ? new DOMMatrix([1, 0, 0, -1, 0, 1]) : new DOMMatrix([-1, 0, 0, 1, 1, 0]),
 			}),
 		].filter(Boolean);
