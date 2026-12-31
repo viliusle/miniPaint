@@ -18,6 +18,7 @@
     "test": "playwright test",
     "test:changed": "node tests/changed.js",
     "bench": "playwright test --config playwright.bench.config.js",
+    "licenses": "node tools/licenses/licenses.mjs",
     "i18n:extract": "node --no-warnings tools/i18n/i18n.mjs extract",
     "i18n:status": "node --no-warnings tools/i18n/i18n.mjs status"
   },

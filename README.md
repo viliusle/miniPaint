@@ -138,7 +138,7 @@ More: [Wiki > Build instructions](https://github.com/viliusle/miniPaint/wiki/Bui
 </a>
 
 ## License
-MIT License. AI models have their own licenses, see `src/js/libs/ai/models.js`.
+MIT License. Licenses of third party code are in `THIRD-PARTY-LICENSES.txt`. AI models have their own licenses, see `src/js/libs/ai/models.js`.
 
 ## Support
 Please use the GitHub issues for support, feature requests and bug reports, or contact us by sending an email to 
