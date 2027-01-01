@@ -35,6 +35,13 @@ const autosaves = async (page) => (await read_store(page)).documents.filter((ite
 const wait_saved = async (page, count = 1) => {
 	await expect.poll(async () => (await autosaves(page)).length, { timeout: 15000 }).toBe(count);
 };
+/** browser releases locks of closed tab a bit later (up to 1-2 s), until then its document looks opened */
+const wait_locks = async (page, count) => {
+	await expect.poll(() => page.evaluate(async () => {
+		var { held } = await navigator.locks.query();
+		return held.filter((lock) => lock.name.startsWith('minipaint_autosave_')).length;
+	}), { timeout: 15000 }).toBe(count);
+};
 const menu = (page, module, method) => page.evaluate(async ([module, method]) => {
 	await window.Layers.Base_gui.modules[module][method]();
 }, [module, method]);
@@ -191,11 +198,17 @@ for (const has_locks of [true, false]) {
 		await page.close();
 		const third = await context.newPage();
 		await h.open_app(third);
+		if (has_locks) {
+			await wait_locks(third, 1);
+		}
 		await menu(third, 'file/recover', 'recover');
 		await expect(third.locator(NOTICE + ' .recovery_row')).toHaveCount(1);
 
 		//restored in one tab, so the other one can not take it
 		await reload(second);
+		if (has_locks) {
+			await wait_locks(second, 0);
+		}
 		await menu(second, 'file/recover', 'recover');
 		await expect(second.locator(NOTICE + ' .recovery_row')).toHaveCount(2);
 		await third.click(NOTICE + ' .recovery_restore');
