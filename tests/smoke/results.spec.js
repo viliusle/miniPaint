@@ -756,3 +756,41 @@ test('bulge / pinch: size of circle changes, Alt switches mode', async ({ page }
 	}
 	expect(report.errors).toEqual([]);
 });
+
+test('flip: rotated layer is mirrored as it is seen', async ({ page }) => {
+	//center of layer is at 120, 110. Its top left quarter is red
+	const report = await setup(page, [{ width: 40, height: 20, x: 100, y: 100,
+		draw: 'ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 40, 20); ctx.fillStyle = "#f00"; ctx.fillRect(0, 0, 20, 10);' }]);
+	//center of red part, relative to center of layer
+	for (const [rotate, x, y] of [[0, -10, -5], [90, 5, -10], [180, 10, 5], [270, -5, 10], [20, -6, -6]]) {
+		await page.evaluate((rotate) => {
+			window.AppConfig.layer.rotate = rotate;
+			window.Layers.invalidate_render_cache();
+			window.Selection.select_rect(119, 95, 10, 10);
+		}, rotate);
+		const start = await h.wait_idle(page);
+		for (const [mode, sx, sy] of [['horizontal', -1, 1], ['vertical', 1, -1]]) {
+			await page.evaluate((mode) => window.Layers.Base_gui.modules['image/flip'][mode](), mode);
+			const end = await h.wait_idle(page);
+			const result = await page.evaluate((points) => {
+				const canvas = document.createElement('canvas');
+				canvas.width = window.AppConfig.WIDTH;
+				canvas.height = window.AppConfig.HEIGHT;
+				const ctx = canvas.getContext('2d');
+				window.Layers.convert_layers_to_canvas(ctx, null, false);
+				return points.map(([x, y]) => [...ctx.getImageData(120 + x, 110 + y, 1, 1).data]);
+			}, [[x * sx, y * sy], [-x * sx, y * sy], [x * sx, -y * sy], [-x * sx, -y * sy]]);
+			expect(result, mode + ' ' + rotate).toEqual([RED, WHITE, WHITE, WHITE]);
+			if (rotate % 90 == 0) {
+				//selection follows it
+				const bounds = await page.evaluate(() => window.Selection.get_bounds());
+				expect(bounds, 'selection ' + mode + ' ' + rotate).toEqual({
+					x: mode == 'horizontal' ? 111 : 119, y: mode == 'vertical' ? 115 : 95, width: 10, height: 10 });
+			}
+			await h.check_undo_redo(page, start, end);
+			await page.evaluate(() => window.State.undo_action());
+			await h.wait_idle(page);
+		}
+	}
+	expect(report.errors).toEqual([]);
+});
